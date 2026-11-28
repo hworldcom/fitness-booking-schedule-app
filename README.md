@@ -31,6 +31,8 @@ Optional Google Calendar connection and separately enabled confirmed-booking exp
 
 ## Current foundation
 
+The [AI assistant contract](docs/mvp-spec.md#24-ai-assistant) was established under [MOV-302](https://linear.app/movx/issue/MOV-302), with later model/access/budget amendments and runtime owned by [MOV-303](https://linear.app/movx/issue/MOV-303); see [source and ownership discovery](docs/architecture/feature-map.md#ai-assistant). Browser-first coach setup follows chat, then voice, with English/local development first and selected premium UAT coaches later. The selected model is OpenAI `gpt-6-luna`, behind an application-owned adapter boundary for future providers. Premium AI access and one shared EUR5 monthly app budget including VAT/currency/payment fees are planned under MOV-315/MOV-316, with first-account assignment under MOV-317; no account has been assigned by this documentation. Runtime/interface/configuration is not implemented yet. Conversations stay in current-tab memory and clear on reload/tab close; saved chats/cross-chat memory are outside this release. No assistant setup commands or credentials are required yet.
+
 Delivered reusable foundations include:
 
 - a responsive Next.js application shell and native Vercel build;
