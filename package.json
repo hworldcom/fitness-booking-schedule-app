@@ -23,6 +23,7 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "tsx --test tests/*.test.ts && tsx --conditions=react-server --test tests/server/*.test.ts",
+    "test:coach-location-commands-db": "node scripts/rehearse-coach-location-commands-database.mjs",
     "test:assistant-integration": "node scripts/rehearse-notifications-integration.mjs --assistant-only",
     "test:assistant-db": "node scripts/rehearse-assistant-runtime-database.mjs",
     "test:ai-budget-terms-db": "node scripts/rehearse-ai-budget-terms-database.mjs",

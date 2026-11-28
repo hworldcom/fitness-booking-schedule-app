@@ -37,6 +37,8 @@ The [AI assistant contract](docs/mvp-spec.md#24-ai-assistant) was established un
 
 `npm run test:ai-budget-terms-db` validates MOV-319’s worker-only policy proof; `npm run test:assistant-db` validates the real restricted runtime budget ports with mocked provider HTTP. Run these owned Docker55322 rehearsals serially. `npm run test:assistant-integration` adds real browser password/Auth-cookie/API and canonical SQL recovery in a separate owned Supabase project with only local Mailpit/provider wire fixtures; see [setup/prerequisites and cleanup](docs/assistant-setup.md#validation-and-recovery). The default assistant API stays disabled, with no registered production domain tools or paid provider activation; [runtime setup](docs/assistant-setup.md) distinguishes fixture/SQL proof from live acceptance.
 
+`npm run test:coach-location-commands-db` validates MOV-318's additive location command/recovery SQL in exact disposable fresh/upgrade databases. It preserves existing location functions and ordinary editing while proving retry, concurrency, authorization and immutable receipts. Run serially on Docker55322 with Node24, locked dependencies and idle local traffic; see [location commands and cleanup](supabase/README.md#recoverable-coach-location-commands). It never logs in as or edits a retained demo coach. Stage1 location tools remain MOV-304.
+
 Delivered reusable foundations include:
 
 - a responsive Next.js application shell and native Vercel build;
