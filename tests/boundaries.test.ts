@@ -434,3 +434,21 @@ test("blockchain, wallet, legacy funding and social runtime surfaces are absent"
     }
   }
 });
+
+test("AI vendor SDKs and network details stay in server provider adapters", () => {
+  for (const file of sourceFiles(src)) {
+    const relative = path.relative(root, file);
+    if (relative.startsWith("src/server/assistant/providers/")) continue;
+    for (const specifier of imports(file))
+      assert.doesNotMatch(
+        specifier,
+        /^(openai(?:\/|$)|@anthropic-ai\/sdk|@google\/genai)/,
+        relative,
+      );
+    assert.doesNotMatch(
+      readFileSync(file, "utf8"),
+      /https:\/\/api\.(?:openai\.com|anthropic\.com)|\.responses\.create\s*\(/,
+      relative,
+    );
+  }
+});

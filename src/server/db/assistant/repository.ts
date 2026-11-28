@@ -1,0 +1,139 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import postgres from "postgres";
+import { parseDatabaseUrl } from "../config";
+import type { ActorDatabaseTransaction } from "../authorization/repository";
+import type { AuthorizedActor } from "@/server/authorization/contracts";
+import type { AssistantConfig } from "@/server/assistant/config";
+import {
+  AssistantError,
+  type AssistantPrepared,
+  type AssistantProvider,
+  type AssistantUsage,
+} from "@/server/assistant/contracts";
+import { assistantRecord } from "@/domain/assistant";
+
+export async function assistantPremium(tx: ActorDatabaseTransaction) {
+  const [row] = await tx.execute<{ value: unknown }>(
+    sql`select app.current_premium_ai_access() value`,
+  );
+  return assistantRecord(row?.value) && row.value.premium === true;
+}
+export async function assistantBudgetStatus(tx: ActorDatabaseTransaction) {
+  const [row] = await tx.execute<{ value: unknown }>(
+    sql`select app.current_ai_budget_status() value`,
+  );
+  if (
+    !assistantRecord(row?.value) ||
+    typeof row.value.state !== "string" ||
+    !["premium-required", "unavailable", "ready", "exhausted"].includes(
+      row.value.state,
+    )
+  )
+    throw new AssistantError("unavailable");
+  if (
+    Object.keys(row.value).some(
+      (key) => !["state", "resetsAt"].includes(key),
+    ) ||
+    (row.value.resetsAt !== undefined &&
+      (typeof row.value.resetsAt !== "string" ||
+        !Number.isFinite(Date.parse(row.value.resetsAt))))
+  )
+    throw new AssistantError("unavailable");
+  return {
+    state: row.value.state as string,
+    ...(typeof row.value.resetsAt === "string"
+      ? { resetsAt: row.value.resetsAt }
+      : {}),
+  };
+}
+async function budget<T>(
+  config: AssistantConfig,
+  work: (db: postgres.Sql) => Promise<T>,
+) {
+  const parsed = parseDatabaseUrl(config.workerUrl),
+    db = postgres(parsed.connectionString, {
+      ssl: parsed.ssl,
+      max: 1,
+      prepare: false,
+      connect_timeout: 5,
+      connection: { statement_timeout: 5000 },
+      onnotice() {},
+    });
+  try {
+    const [role] =
+      await db`select r.rolsuper or r.rolbypassrls or r.rolcreaterole or r.rolcreatedb or r.rolreplication
+      or current_user<>session_user or exists(select 1 from pg_catalog.pg_roles other
+        where other.rolname not in(session_user,'app_ai_budget_worker')
+        and pg_catalog.pg_has_role(session_user,other.oid,'MEMBER')) unsafe,
+      pg_catalog.pg_has_role(session_user,'app_ai_budget_worker','MEMBER') worker
+      from pg_catalog.pg_roles r where r.rolname=session_user`;
+    if (!role?.worker || role.unsafe) throw new AssistantError("unavailable");
+    return await work(db);
+  } catch (error) {
+    throw error instanceof AssistantError
+      ? error
+      : new AssistantError("unavailable");
+  } finally {
+    await db.end({ timeout: 1 });
+  }
+}
+export async function reserveAssistantBudget(
+  config: AssistantConfig,
+  actor: AuthorizedActor,
+  operation: string,
+  prepared: AssistantPrepared,
+  provider: AssistantProvider,
+): Promise<"admitted" | "recovered" | "limit" | "unavailable"> {
+  return budget(config, async (db) => {
+    const [terms] =
+      await db`select app.ai_budget_policy_terms(${config.authority}::uuid,${config.policy}::uuid,${config.environment}) value`;
+    const p = terms?.value;
+    if (
+      !assistantRecord(p) ||
+      p.provider !== provider.id ||
+      p.model !== provider.model ||
+      !provider.acceptsCostBasis(p)
+    )
+      return "unavailable";
+    const result = await db.begin(async (tx) => {
+      await tx`select set_config('app.current_auth_user_id',${actor.authUserId},true),set_config('app.current_profile_id',${actor.profileId},true),set_config('app.current_run_id',${actor.runId},true),set_config('app.current_run_role',${actor.runRole},true)`;
+      return tx`select app.reserve_ai_budget(${operation}::uuid,${config.authority}::uuid,${config.policy}::uuid,${config.environment},${prepared.inputLimit},${prepared.outputLimit}) value`;
+    });
+    const value = result[0]?.value;
+    if (!assistantRecord(value) || value.operationId !== operation)
+      throw new AssistantError("unknown");
+    if (value.sendAllowed === true && value.state === "reserved")
+      return "admitted";
+    if (value.sendAllowed !== false) throw new AssistantError("unknown");
+    return value.state === "exhausted"
+      ? "limit"
+      : value.reservedNanoeur !== undefined
+        ? "recovered"
+        : "unavailable";
+  });
+}
+export async function settleAssistantBudget(
+  config: AssistantConfig,
+  operation: string,
+  usage: AssistantUsage | null,
+  billing: AssistantProvider["billing"],
+): Promise<boolean> {
+  return budget(config, async (db) => {
+    const payload = usage
+      ? {
+          final: true,
+          provider: config.provider,
+          model: config.model,
+          tier: billing.tier,
+          currency: billing.currency,
+          requestId: usage.reference,
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+        }
+      : null;
+    const [row] =
+      await db`select app.settle_ai_budget(${operation}::uuid,${config.authority}::uuid,${db.json(payload)}::jsonb) value`;
+    return assistantRecord(row?.value) && row.value.state === "settled";
+  });
+}

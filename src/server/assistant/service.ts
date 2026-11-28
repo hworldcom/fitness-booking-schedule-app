@@ -1,0 +1,155 @@
+import "server-only";
+import { createHmac } from "node:crypto";
+import { withAuthorizedActor } from "@/server/authorization/service";
+import { currentActorProjection } from "@/server/db/authorization/repository";
+import {
+  assistantPremium,
+  assistantBudgetStatus,
+  reserveAssistantBudget,
+  settleAssistantBudget,
+} from "@/server/db/assistant/repository";
+import {
+  AssistantError,
+  type AssistantDependencies,
+  type AssistantPrincipal,
+} from "./contracts";
+import { assistantConfig, type AssistantConfig } from "./config";
+import { openAIProvider } from "./providers/openai";
+import type { AuthorizedActor } from "@/server/authorization/contracts";
+
+export function assistantPrincipal(
+  config: AssistantConfig,
+  actor: AuthorizedActor,
+  coachStatus: string,
+  premium: boolean,
+): AssistantPrincipal | null {
+  if (
+    !config.profiles.includes(actor.profileId) ||
+    !["approved", "demo"].includes(coachStatus) ||
+    !premium
+  )
+    return null;
+  const scope = createHmac("sha256", Buffer.from(config.scopeKey, "base64"))
+    .update(
+      JSON.stringify([
+        actor.authUserId,
+        actor.profileId,
+        actor.runId,
+        actor.runRole,
+      ]),
+    )
+    .digest("hex");
+  return { actor, scope };
+}
+
+export function assistantCommand(
+  config: Pick<AssistantConfig, "scopeKey">,
+  scope: string,
+  turnId: string,
+  step: string,
+) {
+  const digest = createHmac("sha256", Buffer.from(config.scopeKey, "base64"))
+    .update(JSON.stringify([scope, turnId, step]))
+    .digest()
+    .subarray(0, 16);
+  digest[6] = (digest[6] & 15) | 64;
+  digest[8] = (digest[8] & 63) | 128;
+  const h = digest.toString("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+async function authorize(
+  config: AssistantConfig,
+  expected?: string,
+): Promise<AssistantPrincipal> {
+  const result = await withAuthorizedActor(async (tx, actor) => {
+    const projection = await currentActorProjection(tx, actor);
+    const principal = assistantPrincipal(
+      config,
+      actor,
+      projection.coachAccess.status,
+      await assistantPremium(tx),
+    );
+    return principal && (!expected || expected === principal.scope)
+      ? principal
+      : null;
+  });
+  if (result.status !== "authorized" || !result.value)
+    throw new AssistantError(
+      result.status === "unavailable" || result.status === "preview"
+        ? "unavailable"
+        : "denied",
+    );
+  return result.value;
+}
+export function assistantDependencies(
+  config: AssistantConfig,
+): AssistantDependencies {
+  return {
+    authorize: (scope) => authorize(config, scope),
+    provider: () => openAIProvider(config.key),
+    command: (principal, turn, step) =>
+      assistantCommand(config, principal.scope, turn, step),
+    reserve: (principal, operation, prepared, provider) =>
+      reserveAssistantBudget(
+        config,
+        principal.actor,
+        operation,
+        prepared,
+        provider,
+      ),
+    settle: (operation, usage, provider) =>
+      settleAssistantBudget(config, operation, usage, provider.billing),
+    // MOV-304 owns real domain adapters and durable command/recovery implementations.
+    tools: [],
+  };
+}
+export async function assistantStatus() {
+  const config = assistantConfig();
+  if (!config) return { state: "unavailable" };
+  try {
+    const principal = await authorize(config);
+    const result = await withAuthorizedActor(async (tx, actor) => {
+      if (
+        actor.authUserId !== principal.actor.authUserId ||
+        actor.profileId !== principal.actor.profileId ||
+        actor.runId !== principal.actor.runId ||
+        actor.runRole !== principal.actor.runRole
+      )
+        return { state: "unavailable" };
+      return assistantBudgetStatus(tx);
+    });
+    return result.status === "authorized"
+      ? { ...result.value, scope: principal.scope }
+      : { state: "unavailable" };
+  } catch (error) {
+    return {
+      state:
+        error instanceof AssistantError && error.code === "denied"
+          ? "denied"
+          : "unavailable",
+    };
+  }
+}
+
+// Best-effort process pressure control, never the shared spending authority.
+const active = new Map<
+  string,
+  { started: number; count: number; running: boolean }
+>();
+export function assistantPressure(scope: string, now = Date.now()): () => void {
+  for (const [key, value] of active)
+    if (!value.running && now - value.started >= 60000) active.delete(key);
+  const entry = active.get(scope) ?? { started: now, count: 0, running: false };
+  if (
+    (active.size >= 512 && !active.has(scope)) ||
+    entry.running ||
+    entry.count >= 6
+  )
+    throw new AssistantError("limit");
+  entry.count++;
+  entry.running = true;
+  active.set(scope, entry);
+  return () => {
+    entry.running = false;
+  };
+}

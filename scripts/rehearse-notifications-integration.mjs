@@ -1,3 +1,7 @@
+import {
+  prepareAssistantIntegration,
+  rehearseAssistantIntegration,
+} from "./lib/assistant-integration.mjs";
 import { rehearsePortableRecovery } from "./lib/portable-recovery-integration.mjs";
 import { rehearseStaffCoachApproval } from "./lib/staff-coach-approval-integration.mjs";
 import { verifiedDatabaseFingerprints } from "./lib/database-fingerprints.mjs";
@@ -37,10 +41,13 @@ assert.ok(
         "--booking-rescheduling",
         "--booking-rescheduling-only",
         "--password-recovery-only",
+        "--assistant-only",
       ].includes(arg),
     ),
 );
 const webpack = process.argv.includes("--webpack");
+const assistantOnly = process.argv.includes("--assistant-only");
+let assistantFixture;
 const recoveryOnly = process.argv.includes("--password-recovery-only");
 const adminOnly = process.argv.includes("--admin-only");
 const bookingOnly = process.argv.includes("--booking-rescheduling-only");
@@ -423,7 +430,9 @@ try {
   // Local copies satisfy Turbopack's project-root policy; no package update.
   phase = "production build";
   console.log(
-    "Building unchanged production application with isolated public configuration.",
+    assistantOnly
+      ? "Building disposable assistant fixture application with isolated public configuration."
+      : "Building unchanged production application with isolated public configuration.",
   );
   if (process.platform === "darwin")
     await command("/bin/cp", [
@@ -441,6 +450,15 @@ try {
         verbatimSymlinks: true,
       },
     );
+  if (assistantOnly)
+    assistantFixture = await prepareAssistantIntegration({
+      checkout,
+      database,
+      dbUrl,
+      appEnv,
+      secrets,
+      base,
+    });
   // Inspect only current source, excluding retained ignored work/evidence copies.
   // Policy tests need the normal checked-in config; startup/runtime keep QA ports.
   const configPath = path.join(checkout, "supabase/config.toml");
@@ -469,6 +487,8 @@ try {
   for (const key of [
     "DATABASE_URL",
     "NOTIFICATION_DATABASE_URL",
+    "AI_BUDGET_WORKER_DATABASE_URL",
+    "OPENAI_API_KEY",
     "CRON_SECRET",
   ])
     delete buildEnv[key];
@@ -728,14 +748,29 @@ try {
       output,
     });
   }
-  if (adminOnly || bookingOnly || recoveryOnly) {
+  if (assistantOnly) {
+    phase = "real assistant API/SQL acceptance";
+    await rehearseAssistantIntegration({
+      base,
+      browser,
+      database,
+      coach,
+      athlete,
+      stranger,
+      pass,
+      fixture: assistantFixture,
+    });
+  }
+  if (adminOnly || bookingOnly || recoveryOnly || assistantOnly) {
     assert.deepEqual(errors, []);
     pass(
-      recoveryOnly
-        ? "focused cross-device recovery acceptance without the independent five-minute message journey"
-        : bookingOnly
-          ? "focused coach rescheduling acceptance without repeating the independent five-minute message journey"
-          : "focused two-app admin acceptance without repeating unchanged five-minute message journey",
+      assistantOnly
+        ? "focused real Auth/API assistant acceptance without the independent five-minute message journey"
+        : recoveryOnly
+          ? "focused cross-device recovery acceptance without the independent five-minute message journey"
+          : bookingOnly
+            ? "focused coach rescheduling acceptance without repeating the independent five-minute message journey"
+            : "focused two-app admin acceptance without repeating unchanged five-minute message journey",
     );
   } else {
     phase = "real inquiry capture and recipient authorization";
