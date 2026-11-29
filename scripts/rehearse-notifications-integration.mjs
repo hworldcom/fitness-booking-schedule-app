@@ -1,3 +1,4 @@
+import { rehearsePremiumOperator } from "./lib/premium-ai-integration.mjs";
 import {
   prepareAssistantIntegration,
   rehearseAssistantIntegration,
@@ -42,11 +43,13 @@ assert.ok(
         "--booking-rescheduling-only",
         "--password-recovery-only",
         "--assistant-only",
+        "--premium-ai-only",
       ].includes(arg),
     ),
 );
 const webpack = process.argv.includes("--webpack");
 const assistantOnly = process.argv.includes("--assistant-only");
+const premiumOnly = process.argv.includes("--premium-ai-only");
 let assistantFixture;
 const recoveryOnly = process.argv.includes("--password-recovery-only");
 const adminOnly = process.argv.includes("--admin-only");
@@ -67,7 +70,7 @@ const cli = path.join(root, "node_modules/.bin/supabase");
 const cleanEnv = Object.fromEntries(
   Object.entries(process.env).filter(
     ([key]) =>
-      !/SUPABASE|DATABASE|MOVX|AUTH|NEXT_PUBLIC|RESEND|NOTIFICATION|CRON_SECRET|SMTP|MUX|COACH_REVIEW|OPENAI_API_KEY/.test(
+      !/SUPABASE|DATABASE|MOVX|AUTH|NEXT_PUBLIC|RESEND|NOTIFICATION|CRON_SECRET|SMTP|MUX|COACH_REVIEW|OPENAI_API_KEY|PREMIUM_AI_OPERATOR/.test(
         key,
       ),
   ),
@@ -748,6 +751,21 @@ try {
       output,
     });
   }
+  if (premiumOnly) {
+    phase = "premium owner CLI real Auth/SQL acceptance";
+    await rehearsePremiumOperator({
+      checkout,
+      project,
+      dbUrl,
+      runtimeUrl: appEnv.DATABASE_URL,
+      database,
+      coach,
+      athlete,
+      stranger,
+      pass,
+      output,
+    });
+  }
   if (assistantOnly) {
     phase = "real assistant API/SQL acceptance";
     await rehearseAssistantIntegration({
@@ -761,16 +779,24 @@ try {
       fixture: assistantFixture,
     });
   }
-  if (adminOnly || bookingOnly || recoveryOnly || assistantOnly) {
+  if (
+    adminOnly ||
+    bookingOnly ||
+    recoveryOnly ||
+    assistantOnly ||
+    premiumOnly
+  ) {
     assert.deepEqual(errors, []);
     pass(
-      assistantOnly
-        ? "focused real Auth/API assistant acceptance without the independent five-minute message journey"
-        : recoveryOnly
-          ? "focused cross-device recovery acceptance without the independent five-minute message journey"
-          : bookingOnly
-            ? "focused coach rescheduling acceptance without repeating the independent five-minute message journey"
-            : "focused two-app admin acceptance without repeating unchanged five-minute message journey",
+      premiumOnly
+        ? "focused premium owner CLI real Auth/SQL acceptance without the independent five-minute message journey"
+        : assistantOnly
+          ? "focused real Auth/API assistant acceptance without the independent five-minute message journey"
+          : recoveryOnly
+            ? "focused cross-device recovery acceptance without the independent five-minute message journey"
+            : bookingOnly
+              ? "focused coach rescheduling acceptance without repeating the independent five-minute message journey"
+              : "focused two-app admin acceptance without repeating unchanged five-minute message journey",
     );
   } else {
     phase = "real inquiry capture and recipient authorization";
