@@ -745,3 +745,303 @@ test("explicit domain verification needs current owner scope and never reserves 
   );
   assert.equal(reads, 1);
 });
+
+test("commit versions preserve numeric revisions and exact SQL timestamps", () => {
+  const operationId = randomUUID();
+  for (const revision of [
+    0,
+    1,
+    Number.MAX_SAFE_INTEGER,
+    "2026-11-29T10:11:12.123456+00:00",
+    "2026-11-29T10:11:12.123457+00:00",
+    "2026-11-29T10:11:12.000001Z",
+    "2026-11-29T10:11:12.012300+01:00",
+    "2026-11-29T10:11:12.1-04:30",
+    "2026-11-29T10:11:12Z",
+    "2000-02-29T23:59:59.999999+15:59",
+    "0001-01-01T00:00:00-15:59",
+    "9999-12-31T23:59:59Z",
+  ]) {
+    const result = {
+      state: "committed",
+      operationId,
+      target: "fixture",
+      revision,
+    };
+    assert.deepEqual(parseAssistantToolResult(result, operationId), result);
+    assert.equal(
+      parseAssistantToolResult(result, operationId)?.revision,
+      revision,
+    );
+    assert.equal(parseAssistantToolResult(result, randomUUID()), null);
+  }
+});
+
+test("malformed or normalized-away versions cannot prove a commit", () => {
+  const operationId = randomUUID();
+  for (const revision of [
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    NaN,
+    Infinity,
+    undefined,
+    null,
+    {},
+    new Date("2026-11-29T10:11:12Z"),
+    "",
+    "1",
+    "1732875072123",
+    "2026-11-29",
+    "2026-11-29T10:11:12",
+    "2026-11-29T10:11:12.1234567Z",
+    "2026-11-29T10:11:12.Z",
+    "0000-01-01T00:00:00Z",
+    "2026-00-01T00:00:00Z",
+    "2026-13-01T00:00:00Z",
+    "2026-02-00T00:00:00Z",
+    "2026-02-29T00:00:00Z",
+    "1900-02-29T00:00:00Z",
+    "2026-04-31T00:00:00Z",
+    "2026-11-29T24:00:00Z",
+    "2026-11-29T10:60:00Z",
+    "2026-11-29T10:11:60Z",
+    "2026-11-29T10:11:12+16:00",
+    "2026-11-29T10:11:12-16:00",
+    "2026-11-29T10:11:12+01:60",
+    "2026-11-29T10:11:12+0100",
+    "2026-11-29T10:11:12Z\n",
+    " 2026-11-29T10:11:12Z",
+    "2026-11-29T10:11:12Z ",
+  ])
+    assert.equal(
+      parseAssistantToolResult(
+        { state: "committed", operationId, target: "fixture", revision },
+        operationId,
+      ),
+      null,
+      String(revision),
+    );
+});
+
+test("both channels/providers preserve microseconds through execution, NDJSON and continuation", async () => {
+  for (const kind of ["openai", "different"])
+    for (const channel of ["chat", "voice"] as const)
+      for (const revision of [
+        "2026-11-29T10:11:12.123456+00:00",
+        "2026-11-29T10:11:12.123457+01:00",
+      ]) {
+        let sends = 0,
+          writes = 0;
+        let continued: unknown;
+        const other = scripted([[call()]]);
+        const provider: AssistantProvider =
+          kind === "openai"
+            ? openAIProvider("fixture-secret", async (_url, init) => {
+                const body = JSON.parse(String(init?.body));
+                const output = body.input.find(
+                  (item: { type?: string }) =>
+                    item.type === "function_call_output",
+                );
+                if (output) continued = JSON.parse(output.output).revision;
+                return streamResponse(
+                  sse(
+                    sends++ === 0
+                      ? [
+                          {
+                            type: "function_call",
+                            status: "completed",
+                            call_id: "native_private_call",
+                            name: "read_settings",
+                            arguments: "{}",
+                          },
+                        ]
+                      : [],
+                    `resp_${sends}`,
+                  ),
+                );
+              })
+            : {
+                ...other,
+                prepare(conversation, tools, context) {
+                  sends++;
+                  for (const item of conversation)
+                    if ("kind" in item && item.kind === "result")
+                      continued = item.result.revision;
+                  return other.prepare(conversation, tools, context);
+                },
+              };
+        const write: AssistantTool = {
+          ...readTool,
+          mutation: true,
+          bind: async () => null,
+          recover: async () => {
+            throw Error("must not recover during execution");
+          },
+          execute: async (_p, _args, operationId) => {
+            writes++;
+            return {
+              state: "committed",
+              operationId,
+              target: "location:fixture",
+              revision,
+            };
+          },
+        };
+        const f = fixture(provider, [write]),
+          input = { ...request(), channel };
+        const response = await assistantHttp(
+          new Request("http://localhost:3100/api/assistant", {
+            method: "POST",
+            headers: {
+              origin: "http://localhost:3100",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify(input),
+          }),
+          "http://localhost:3100",
+          f.deps,
+          () => () => {},
+        );
+        assert.equal(response.status, 200);
+        const events: AssistantEvent[] = (await response.text())
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line));
+        const result = events.find((e) => e.type === "tool")?.result;
+        assert.equal(result?.state, "committed");
+        assert.equal(result?.revision, revision);
+        assert.equal(
+          result?.operationId,
+          assistantCommand(config, scope, input.turnId, "tool:read_settings"),
+        );
+        assert.ok(
+          events.every((e) => e.scope === scope && e.turnId === input.turnId),
+        );
+        assert.equal(events.at(-1)?.type, "done");
+        assert.equal(continued, revision);
+        assert.equal(writes, 1);
+        assert.equal(sends, 2);
+        assert.equal(f.holds.size, 2);
+        assert.equal(f.charges.length, 2);
+      }
+});
+
+test("binding and verification recover timestamp commits without another domain write", async () => {
+  for (const revision of [1, "2026-11-29T10:11:12.000001-04:30"]) {
+    let writes = 0,
+      recoveries = 0;
+    const committed = (operationId: string) => ({
+      state: "committed",
+      operationId,
+      target: "fixture",
+      revision,
+    });
+    const tool: AssistantTool = {
+      ...readTool,
+      mutation: true,
+      bind: async (_p, _a, id) => committed(id),
+      recover: async (_p, _a, id) => {
+        recoveries++;
+        return committed(id);
+      },
+      execute: async () => {
+        writes++;
+        throw Error("must not write");
+      },
+    };
+    const f = fixture(scripted([[call()]]), [tool]),
+      input = request();
+    const events = await run(f.deps, input),
+      result = events.find((e) => e.type === "tool")?.result;
+    assert.equal(result?.state, "committed");
+    assert.equal(result?.revision, revision);
+    assert.equal(events.at(-1)?.type, "done");
+    assert.equal(f.holds.size, 1);
+    assert.equal(f.charges.length, 1);
+    const verified = await verifyAssistantTool(
+      {
+        scope,
+        tool: tool.definition.name,
+        operationId: result!.operationId!,
+        args: {},
+      },
+      f.deps,
+      new AbortController().signal,
+    );
+    assert.deepEqual(verified, result);
+    assert.equal(recoveries, 1);
+    assert.equal(writes, 0);
+    assert.equal(f.holds.size, 1);
+    assert.equal(f.charges.length, 1);
+    await assert.rejects(
+      verifyAssistantTool(
+        {
+          scope: "other",
+          tool: tool.definition.name,
+          operationId: result!.operationId!,
+          args: {},
+        },
+        f.deps,
+        new AbortController().signal,
+      ),
+      /denied/,
+    );
+    assert.equal(recoveries, 1);
+  }
+});
+
+test("invalid timestamp receipts stay unknown with the exact operation in every recovery path", async () => {
+  for (const path of ["execute", "bind", "recover"])
+    for (const invalid of ["date", "operation", "target", "extra"]) {
+      let command = "",
+        writes = 0;
+      const bad = (operationId: string) => ({
+        state: "committed",
+        operationId: invalid === "operation" ? randomUUID() : operationId,
+        target:
+          invalid === "target" ? "not an authorized reference" : "fixture",
+        revision:
+          invalid === "date"
+            ? "2026-02-30T10:11:12.123456Z"
+            : "2026-11-29T10:11:12.123456Z",
+        ...(invalid === "extra" ? { unvalidated: true } : {}),
+      });
+      const tool: AssistantTool = {
+        ...readTool,
+        mutation: true,
+        bind: async (_p, _a, id) => {
+          command = id;
+          return path === "bind" ? bad(id) : null;
+        },
+        execute: async (_p, _a, id) => {
+          writes++;
+          return bad(id);
+        },
+        recover: async (_p, _a, id) => bad(id),
+      };
+      const f = fixture(scripted([[call()]]), [tool]);
+      if (path === "recover") {
+        command = randomUUID();
+        const result = await verifyAssistantTool(
+          { scope, tool: tool.definition.name, operationId: command, args: {} },
+          f.deps,
+          new AbortController().signal,
+        );
+        assert.deepEqual(result, { state: "unknown", operationId: command });
+        assert.equal(f.holds.size, 0);
+        assert.equal(f.charges.length, 0);
+      } else {
+        const events = await run(f.deps);
+        assert.equal(
+          events.some((e) => e.result?.state === "committed"),
+          false,
+        );
+        assert.deepEqual(events.find((e) => e.type === "tool")?.result, {
+          state: "unknown",
+          operationId: command,
+        });
+      }
+      assert.equal(writes, path === "execute" ? 1 : 0);
+    }
+});

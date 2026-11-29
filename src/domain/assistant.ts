@@ -42,7 +42,8 @@ export type AssistantToolResult = Readonly<{
     | "denied";
   operationId?: string;
   target?: string;
-  revision?: number;
+  // Domain revision or exact SQL timestamp. Never round a timestamp via Date.
+  revision?: number | string;
   data?: AssistantJson;
 }>;
 export type AssistantEvent = Readonly<{
@@ -150,6 +151,32 @@ export function parseAssistantRequest(value: unknown): AssistantRequest | null {
   if (size > 12000 || value.messages.at(-1)?.role !== "user") return null;
   return value as AssistantRequest;
 }
+function assistantRevision(value: unknown): boolean {
+  if (typeof value === "number")
+    return Number.isSafeInteger(value) && value >= 0;
+  if (typeof value !== "string") return false;
+  const parts =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(?:Z|[+-](\d{2}):(\d{2}))$/.exec(
+      value,
+    );
+  if (!parts || parts[0] !== value) return false;
+  const [, year, month, day, hour, minute, second, offsetHour, offsetMinute] =
+    parts.map(Number);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  // Check calendar fields without parsing/normalizing away SQL microseconds.
+  return (
+    year >= 1 &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= days[month - 1] &&
+    hour <= 23 &&
+    minute <= 59 &&
+    second <= 59 &&
+    (parts[7] === undefined || (offsetHour <= 15 && offsetMinute <= 59))
+  );
+}
 export function parseAssistantToolResult(
   value: unknown,
   operationId?: string,
@@ -190,10 +217,7 @@ export function parseAssistantToolResult(
       !/^[a-zA-Z0-9:_-]{1,120}$/.test(value.target))
   )
     return null;
-  if (
-    value.revision !== undefined &&
-    (!Number.isSafeInteger(value.revision) || Number(value.revision) < 0)
-  )
+  if (value.revision !== undefined && !assistantRevision(value.revision))
     return null;
   if (
     value.state === "committed" &&
