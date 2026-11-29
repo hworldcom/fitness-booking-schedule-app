@@ -1,0 +1,1480 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { assistantCoachCommandRecord } from "@/server/db/assistant/commands";
+import {
+  assistantJson,
+  assistantKeys,
+  assistantRecord,
+  parseAssistantToolResult,
+  type AssistantJson,
+  type AssistantRequest,
+  type AssistantToolResult,
+} from "@/domain/assistant";
+import {
+  berlinAvailabilityDate,
+  expandAvailabilityRanges,
+  isAvailabilityDate,
+} from "@/domain/effective-availability";
+import {
+  clientFields,
+  parseClientCommand,
+  parseInvitationCommand,
+  type ExternalClient,
+} from "@/domain/external-clients";
+import { parseSessionTypeCommand, sessionUuid } from "@/domain/session-types";
+import type { CoachProjection } from "@/domain/coaches";
+import { withAuthorizedActor } from "@/server/authorization/service";
+import {
+  currentActorProjection,
+  type ActorDatabaseTransaction,
+} from "@/server/db/authorization/repository";
+import {
+  currentOwnedCoachProfileRecord,
+  activeCoachGymOptions,
+} from "@/server/db/coaches/repository";
+import { ownedEffectiveAvailabilityRecord } from "@/server/db/coaches/effective-availability-repository";
+import { ownedSessionTypes } from "@/server/db/coaches/session-type-repository";
+import {
+  externalClientDetail,
+  externalClientsPage,
+} from "@/server/db/external-clients/repository";
+import { assistantPremium } from "@/server/db/assistant/repository";
+import {
+  AssistantError,
+  type AssistantPrincipal,
+  type AssistantTool,
+} from "./contracts";
+
+type Args = Record<string, AssistantJson>;
+type Family =
+  | "availability"
+  | "session-types"
+  | "locations"
+  | "external-athletes"
+  | "invitations";
+type Plan = { family: Family; command: Args; summary: string; review: boolean };
+type Schema = Record<string, AssistantJson>;
+const object = (properties: Record<string, AssistantJson>): Schema => ({
+  type: "object",
+  properties,
+  required: Object.keys(properties),
+  additionalProperties: false,
+});
+const text = (max = 240): Schema => ({
+  type: "string",
+  minLength: 1,
+  maxLength: max,
+});
+const optional = (schema: Schema): Schema => ({
+  anyOf: [schema, { type: "null" }],
+});
+const choice = (values: string[]): Schema => ({ type: "string", enum: values });
+const integer = (min: number, max: number): Schema => ({
+  type: "integer",
+  minimum: min,
+  maximum: max,
+});
+const array = (items: Schema, max: number): Schema => ({
+  type: "array",
+  items,
+  maxItems: max,
+});
+function valid(schema: Schema, value: AssistantJson): boolean {
+  if (Array.isArray(schema.anyOf))
+    return schema.anyOf.some(
+      (s) => assistantRecord(s) && valid(s as Schema, value),
+    );
+  if (Array.isArray(schema.enum) && !schema.enum.includes(value)) return false;
+  if (schema.type === "null") return value === null;
+  if (schema.type === "string")
+    return (
+      typeof value === "string" &&
+      value.length >= Number(schema.minLength ?? 0) &&
+      value.length <= Number(schema.maxLength ?? 4000)
+    );
+  if (schema.type === "boolean") return typeof value === "boolean";
+  if (schema.type === "number" || schema.type === "integer")
+    return (
+      typeof value === "number" &&
+      Number.isFinite(value) &&
+      (schema.type !== "integer" || Number.isSafeInteger(value)) &&
+      value >= Number(schema.minimum ?? -Infinity) &&
+      value <= Number(schema.maximum ?? Infinity)
+    );
+  if (schema.type === "array")
+    return (
+      Array.isArray(value) &&
+      value.length <= Number(schema.maxItems) &&
+      assistantRecord(schema.items) &&
+      value.every((v) => valid(schema.items as Schema, v))
+    );
+  if (schema.type === "object")
+    return (
+      assistantRecord(value) &&
+      assistantRecord(schema.properties) &&
+      assistantKeys(value, Object.keys(schema.properties)) &&
+      Object.entries(schema.properties).every(
+        ([k, s]) =>
+          assistantRecord(s) && valid(s as Schema, value[k] as AssistantJson),
+      )
+    );
+  return false;
+}
+const digest = (args: Args) => {
+  const canonical = (v: AssistantJson): AssistantJson =>
+    Array.isArray(v)
+      ? v.map(canonical)
+      : assistantRecord(v)
+        ? Object.fromEntries(
+            Object.keys(v)
+              .sort()
+              .map((k) => [k, canonical(v[k] as AssistantJson)]),
+          )
+        : v;
+  return createHash("sha256")
+    .update(JSON.stringify(canonical(args)))
+    .digest("hex");
+};
+const day = (date: string, offset: number) =>
+  new Date(Date.parse(date + "T12:00:00Z") + offset * 86400000)
+    .toISOString()
+    .slice(0, 10);
+const needs = (message: string, extra: Args = {}): AssistantToolResult => ({
+  state: "needs-input",
+  data: { message, ...extra },
+});
+const data = (value: unknown): AssistantJson => {
+  if (!assistantJson(value)) throw new AssistantError("unavailable");
+  return value;
+};
+async function owned<T>(
+  principal: AssistantPrincipal,
+  work: (tx: ActorDatabaseTransaction, coach: CoachProjection) => Promise<T>,
+): Promise<T> {
+  const result = await withAuthorizedActor(
+    async (tx, actor) => {
+      if (
+        Object.entries(principal.actor).some(
+          ([k, v]) => actor[k as keyof typeof actor] !== v,
+        )
+      )
+        throw new AssistantError("denied");
+      const projection = await currentActorProjection(tx, actor);
+      if (
+        !["approved", "demo"].includes(projection.coachAccess.status) ||
+        !(await assistantPremium(tx))
+      )
+        throw new AssistantError("denied");
+      const coach = await currentOwnedCoachProfileRecord(tx, actor);
+      if (!coach) throw new AssistantError("denied");
+      return work(tx, coach);
+    },
+    { rethrow: (e) => e instanceof AssistantError },
+  );
+  if (result.status !== "authorized")
+    throw new AssistantError(
+      result.status === "unavailable" || result.status === "preview"
+        ? "unavailable"
+        : "denied",
+    );
+  return result.value;
+}
+export async function stageOneCommand(
+  principal: AssistantPrincipal,
+  mode: "pending" | "verify" | "execute" | "ack" | "discard" | "bind",
+  operation: string | null = null,
+  family: Family | null = null,
+  args: Args | null = null,
+): Promise<AssistantToolResult | null> {
+  const value = await owned(principal, (tx) =>
+    assistantCoachCommandRecord(tx, mode, operation, family, args),
+  );
+  if (value === null) return null;
+  const result = parseAssistantToolResult(
+    value,
+    mode === "pending" &&
+      assistantRecord(value) &&
+      typeof value.operationId === "string"
+      ? value.operationId
+      : (operation ?? undefined),
+  );
+  if (!result) throw new AssistantError("unknown");
+  return result;
+}
+async function contacts(tx: ActorDatabaseTransaction) {
+  const items: ExternalClient[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < 50; page++) {
+    const result = await externalClientsPage(tx, after);
+    items.push(...result.items);
+    after = result.next;
+    if (!after) return items;
+  }
+  throw new AssistantError("unavailable");
+}
+const same = (a: string, b: string) =>
+  a.trim().toLocaleLowerCase("en") === b.trim().toLocaleLowerCase("en");
+function resolve<T extends { id: string }>(
+  items: readonly T[],
+  target: AssistantJson,
+  label: (row: T) => string,
+  email?: AssistantJson,
+): T | AssistantToolResult {
+  if (typeof target !== "string")
+    return needs("Choose the exact record to change.");
+  const matches = items
+    .filter((row) => same(row.id, target) || same(label(row), target))
+    .filter(
+      (row) =>
+        email === undefined ||
+        email === null ||
+        ("email" in row && same(String(row.email), String(email))),
+    );
+  if (matches.length === 1) return matches[0];
+  return needs(
+    matches.length
+      ? "Several records match. Choose the exact record before continuing."
+      : "That record was not found in your current coach workspace.",
+    matches.length
+      ? {
+          choices: matches.slice(0, 10).map((row) => ({
+            id: row.id,
+            label: label(row),
+            ...("email" in row
+              ? {
+                  detail:
+                    String(row.email ?? "No email") +
+                    ("createdAt" in row
+                      ? " · added " + String(row.createdAt).slice(0, 10)
+                      : ""),
+                }
+              : "location" in row && assistantRecord(row.location)
+                ? { detail: String(row.location.label) }
+                : "durationMinutes" in row && "format" in row
+                  ? { detail: `${row.format} · ${row.durationMinutes} minutes` }
+                  : {}),
+          })),
+        }
+      : {},
+  );
+}
+const isResult = (value: unknown): value is AssistantToolResult =>
+  assistantRecord(value) && typeof value.state === "string";
+export function assistantIntent(request: AssistantRequest, family: Family) {
+  const user = request.messages
+      .filter((m) => m.role === "user")
+      .map((m) => m.text),
+    latest = user.at(-1) ?? "",
+    all = user.join("\n");
+  const verb =
+    /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:add|create|set|make|change|update|rename|edit|remove|deactivate|archive|restore|resend|send|revoke|invite|apply|take|clear|enable|disable)\b|^\s*i\s+(?:am|'m|will be)\s+(?:off|unavailable)\b/i;
+  const topics: Record<Family, RegExp> = {
+    availability:
+      /hours|availability|off|unavailable|monday|tuesday|wednesday|thursday|friday|saturday|sunday/i,
+    "session-types": /session|offering|class|private|group/i,
+    locations: /location|venue|studio|gym|place/i,
+    "external-athletes": /external|athlete|client|contact/i,
+    invitations: /invit|resend|revoke/i,
+  };
+  const hypothetical =
+    /\b(?:don't|do not|not yet|never|draft|what if|would happen|thinking|maybe|consider|preview only)\b/i;
+  const instruction = (text: string) =>
+    text.replace(/"[^"\n]*"|“[^”\n]*”/g, "");
+  const question =
+    /^\s*(?:what|why|how|when|where|is|are|does|should|show|list|tell|explain|can i|could i)\b/i;
+  const compound =
+    /\b(?:and then|then|also|and\s+(?:add|create|set|make|change|edit|rename|update|remove|deactivate|invite|resend|send|revoke|archive|restore|clear|enable|disable))\b/i;
+  return {
+    all,
+    latest,
+    hasCommand: user.some(
+      (t) =>
+        verb.test(t) &&
+        topics[family].test(t) &&
+        !hypothetical.test(instruction(t)),
+    ),
+    blocked:
+      hypothetical.test(instruction(latest)) ||
+      question.test(latest) ||
+      compound.test(latest),
+    direct:
+      verb.test(latest) &&
+      topics[family].test(latest) &&
+      !hypothetical.test(instruction(latest)) &&
+      !compound.test(latest),
+  };
+}
+const literal = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const mentioned = (text: string, value: AssistantJson) =>
+  typeof value === "string"
+    ? value.length > 0 &&
+      new RegExp(
+        `(?<![\\p{L}\\p{N}_])${literal(value)}(?![\\p{L}\\p{N}_])`,
+        "iu",
+      ).test(text)
+    : typeof value === "number"
+      ? new RegExp(
+          `(?<![\\d.+-])${String(value).replaceAll(".", "\\.")}(?!\\d|\\.\\d)`,
+        ).test(text)
+      : false;
+const named = (
+  text: string,
+  target: { id: string; name?: string; publicName?: string },
+) =>
+  mentioned(text, target.id) ||
+  mentioned(text, target.name ?? target.publicName ?? "");
+export function assistantTargetExact<T extends { id: string }>(
+  text: string,
+  target: T,
+  items: readonly T[],
+  label: (row: T) => string,
+  beforeTo = true,
+) {
+  const targetText = text
+    .split("\n")
+    .map((line) =>
+      beforeTo && /\b(?:rename|change|update|edit)\b/i.test(line)
+        ? line.split(/\s+(?:to|into)\s+/i)[0]
+        : line,
+    )
+    .join("\n");
+  if (mentioned(targetText, target.id)) return true;
+  if (!mentioned(targetText, label(target))) return false;
+  const duplicate = items.filter((row) => same(label(row), label(target)));
+  if (duplicate.length > 1) {
+    return (
+      "email" in target &&
+      typeof target.email === "string" &&
+      emailExact(targetText, target.email) &&
+      duplicate.filter(
+        (row) =>
+          "email" in row && same(String(row.email), String(target.email)),
+      ).length === 1
+    );
+  }
+  return !items.some(
+    (row) =>
+      row.id !== target.id &&
+      label(row).length > label(target).length &&
+      mentioned(label(row), label(target)) &&
+      mentioned(targetText, label(row)),
+  );
+}
+export function assistantHoursExact(text: string, start: number, end: number) {
+  return new RegExp(
+    `(?<![\\d.:])0?${start}(?::00)?\\s*(?:[-–—]|to|until)\\s*0?${end}(?::00)?(?![\\d.:]|\\s*(?:am|pm)\\b)`,
+    "i",
+  ).test(text);
+}
+const cleanName = (value: string) =>
+  value
+    .trim()
+    .replace(/[.!?]+$/g, "")
+    .trim();
+function nameExact(text: string, name: AssistantJson, family: Family) {
+  if (typeof name !== "string") return false;
+  if (
+    [`"${name}"`, `“${name}”`, `'${name}'`].some((quote) =>
+      text.toLocaleLowerCase("en").includes(quote.toLocaleLowerCase("en")),
+    )
+  )
+    return true;
+  const afterTo = /\b(?:rename|change|update)\b/i.test(text)
+    ? text.match(/\bto\s+(.+?)(?:\s+(?:with|email|at)\b|$)/i)?.[1]
+    : undefined;
+  const extracted =
+    afterTo ??
+    text.match(
+      /\b(?:named|called)\s+(.+?)(?:\s+(?:with|email|at)\b|$)/i,
+    )?.[1] ??
+    (family === "external-athletes"
+      ? text.match(
+          /\b(?:add|create)\s+(?:(?:an?\s+)?external\s+(?:athlete|client|contact)\s+)?(.+?)(?:\s+as\s+(?:an?\s+)?external\b|\s+(?:with|email)\b|$)/i,
+        )?.[1]
+      : family === "locations"
+        ? text.match(/\b(?:location|venue|place)\s+(.+?)\s+at\s+/i)?.[1]
+        : undefined);
+  return extracted !== undefined && same(cleanName(extracted), name);
+}
+function emailExact(text: string, email: AssistantJson) {
+  return (
+    typeof email === "string" &&
+    [
+      ...text.matchAll(/[^\s<>@"',;:()]+@[^\s<>@"',;:()]+\.[^\s<>@"',;:()]+/gu),
+    ].some((m) => same(m[0].replace(/[.!?]+$/g, ""), email))
+  );
+}
+const weekdays = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+];
+export function assistantDates(text: string, today: string): string[] | null {
+  const dates = [...text.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].map((m) => m[0]);
+  if (dates.length === 2 && /\b(?:through|until|to)\b/i.test(text)) {
+    if (!dates.every(isAvailabilityDate) || dates[1] < dates[0]) return null;
+    const expanded = [];
+    for (
+      let d = dates[0];
+      d <= dates[1] && expanded.length <= 31;
+      d = day(d, 1)
+    )
+      expanded.push(d);
+    return expanded.length <= 31 ? expanded : null;
+  }
+  if (/\btoday\b/i.test(text)) dates.push(today);
+  if (/\btomorrow\b/i.test(text)) dates.push(day(today, 1));
+  for (const [index, name] of weekdays.entries())
+    if (new RegExp(`\\b(?:next |this )?${name}\\b`, "i").test(text)) {
+      const current = (new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7;
+      const offset = (index - current + 7) % 7;
+      dates.push(
+        day(
+          today,
+          /\bnext week\b/i.test(text)
+            ? 7 - current + index
+            : offset === 0 && new RegExp(`next ${name}`, "i").test(text)
+              ? 7
+              : offset,
+        ),
+      );
+    }
+  return dates.length ? [...new Set(dates)].sort() : null;
+}
+async function prepare(
+  principal: AssistantPrincipal,
+  family: Family,
+  args: Args,
+  request: AssistantRequest,
+  operation: string,
+): Promise<Plan | AssistantToolResult> {
+  const intent = assistantIntent(request, family);
+  if (!intent.hasCommand || intent.blocked)
+    return needs(
+      "Tell me the specific change you want to apply. Questions and drafts do not save changes.",
+    );
+  return owned(principal, async (tx, coach) => {
+    const requestedAction = String(args.action ?? args.mode);
+    const actionWords: Record<string, RegExp> = {
+      create: /\b(?:create|add)\b/i,
+      edit: /\b(?:edit|update|rename|change|set|make|clear)\b/i,
+      update: /\b(?:edit|update|rename|change|set|make|clear|remove)\b/i,
+      archive: /\barchive\b/i,
+      restore: /\brestore\b/i,
+      defaults: /\bdefaults?\b/i,
+      "set-primary": /\b(?:primary|main)\b/i,
+      deactivate: /\b(?:deactivate|remove)\b/i,
+      send: /\b(?:invite|send)\b/i,
+      resend: /\bresend\b/i,
+      revoke: /\brevoke\b/i,
+      unavailable: /\b(?:off|unavailable)\b/i,
+      custom: /\b(?:hours|availability)\b/i,
+      weekly: /\b(?:hours|availability|off|unavailable)\b/i,
+    };
+    const exactAction =
+      actionWords[requestedAction]?.test(intent.latest) ?? false;
+    const plan = (command: unknown, summary: string, review = false): Plan => ({
+      family,
+      command: data(command) as Args,
+      summary: summary.replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, " "),
+      review: review || !intent.direct || !exactAction,
+    });
+    const clarify = <T extends { id: string }>(
+      items: readonly T[],
+      target: T,
+      label: (row: T) => string,
+    ) => {
+      const choices = resolve(items, label(target), label);
+      return isResult(choices)
+        ? choices
+        : needs("Choose the exact saved record before continuing.");
+    };
+    const selected = <T extends { id: string; publicName: string }>(
+      items: readonly T[],
+      name: AssistantJson,
+    ) => {
+      const target = resolve(items, name, (row) => row.publicName);
+      return isResult(target) ||
+        assistantTargetExact(
+          intent.direct ? intent.latest : intent.all,
+          target,
+          items,
+          (row) => row.publicName,
+          false,
+        )
+        ? target
+        : clarify(items, target, (row) => row.publicName);
+    };
+    const active = coach.locations.filter((l) => l.status === "active");
+    if (family === "availability") {
+      if (coach.visibility !== "visible" || coach.timezone !== "Europe/Berlin")
+        return needs(
+          "Publish your coach profile with Europe/Berlin scheduling before changing working hours.",
+        );
+      const today = berlinAvailabilityDate(new Date()),
+        policy = await ownedEffectiveAvailabilityRecord(
+          tx,
+          today,
+          day(today, 6),
+        );
+      const mode = String(args.mode),
+        days = args.weekdays as number[],
+        dates = args.dates as string[],
+        ranges = args.ranges as {
+          startHour: number;
+          endHour: number;
+          location: string | null;
+        }[];
+      const expanded = [];
+      for (const range of ranges) {
+        const target =
+          range.location === null && active.length === 1
+            ? active[0]
+            : selected(active, range.location);
+        if (isResult(target)) return target;
+        if (
+          range.location !== null &&
+          !assistantTargetExact(
+            intent.direct ? intent.latest : intent.all,
+            target,
+            active,
+            (row) => row.publicName,
+            false,
+          )
+        )
+          return needs("Specify the exact saved location for these hours.");
+        expanded.push({
+          startTime: `${String(range.startHour).padStart(2, "0")}:00`,
+          endTime: `${String(range.endHour).padStart(2, "0")}:00`,
+          locationId: target.id,
+          locationUpdatedAt: target.updatedAt,
+        });
+      }
+      let hours;
+      try {
+        hours = expandAvailabilityRanges(expanded);
+      } catch {
+        return needs(
+          "Choose nonoverlapping whole-hour ranges that end after they start, without overnight hours.",
+        );
+      }
+      const exactHours = ranges.every(
+        (r) =>
+          assistantHoursExact(intent.latest, r.startHour, r.endHour) &&
+          (r.location === null || mentioned(intent.latest, r.location)),
+      );
+      if (mode === "weekly") {
+        if (
+          !ranges.length &&
+          !/\b(?:clear|remove|off|unavailable|no hours)\b/i.test(
+            intent.direct ? intent.latest : intent.all,
+          )
+        )
+          return needs(
+            "Provide complete hour ranges, or explicitly ask to clear the selected weekdays.",
+          );
+        if (
+          !days.length ||
+          dates.length ||
+          new Set(days).size !== days.length ||
+          !days.every((d) =>
+            new RegExp(`\\b${weekdays[d - 1]}s?\\b`, "i").test(intent.all),
+          )
+        )
+          return needs(
+            "Specify the weekdays and complete hours to replace; other weekdays will stay unchanged.",
+          );
+        const replacement = days.flatMap((isoWeekday) =>
+          hours.map((hour) => ({ ...hour, isoWeekday })),
+        );
+        const command = {
+          operationId: operation,
+          expectedRevision: policy.revision,
+          kind: "weekly",
+          hours: [
+            ...policy.weeklyHours.filter((h) => !days.includes(h.isoWeekday)),
+            ...replacement,
+          ],
+        };
+        const exactDays = days.every((d) =>
+          new RegExp(`\\b${weekdays[d - 1]}s?\\b`, "i").test(intent.latest),
+        );
+        return plan(
+          command,
+          `Replace ${days.map((d) => weekdays[d - 1]).join(", ")} working hours with ${ranges.length ? ranges.map((r) => `${r.startHour}:00–${r.endHour}:00 at ${r.location ?? active[0]?.publicName}`).join("; ") : "no hours"} (Europe/Berlin). Other weekdays and confirmed sessions stay unchanged.`,
+          days.length > 1 ||
+            !exactDays ||
+            !exactHours ||
+            /\b(?:today|tomorrow|next|this)\b|\b\d{4}-\d{2}-\d{2}\b/i.test(
+              intent.latest,
+            ),
+        );
+      }
+      if (
+        days.length ||
+        !dates.length ||
+        new Set(dates).size !== dates.length ||
+        dates.some(
+          (d) => !isAvailabilityDate(d) || d < today || d > day(today, 30),
+        )
+      )
+        return needs(
+          "Choose up to 31 distinct dates from today through the next 30 days in Berlin.",
+        );
+      if ((mode === "custom") !== !!ranges.length)
+        return needs(
+          "Custom dates need complete whole-hour ranges; days off and restoring weekly hours use no ranges.",
+        );
+      const resolved = assistantDates(intent.latest, today),
+        exact =
+          resolved !== null &&
+          JSON.stringify([...dates].sort()) === JSON.stringify(resolved);
+      const exactMode =
+        mode === "unavailable"
+          ? /\b(?:off|unavailable)\b/i.test(intent.latest)
+          : mode === "restore"
+            ? /\b(?:restore|weekly)\b/i.test(intent.latest)
+            : exactHours;
+      return plan(
+        {
+          operationId: operation,
+          expectedRevision: policy.revision,
+          kind: "dates",
+          dates: dates.map((date) => ({
+            date,
+            mode: mode === "restore" ? "weekly" : mode,
+            hours,
+          })),
+        },
+        `${mode === "unavailable" ? "Mark unavailable" : mode === "restore" ? "Restore current weekly hours on" : "Replace date hours on"} ${[...dates].sort().join(", ")}${mode === "custom" ? " with " + ranges.map((r) => `${r.startHour}:00–${r.endHour}:00 at ${r.location ?? active[0]?.publicName}`).join("; ") : ""} (Europe/Berlin). Confirmed sessions are retained.`,
+        dates.length > 1 || !exact || !exactMode,
+      );
+    }
+    if (family === "session-types") {
+      const types = await ownedSessionTypes(tx, principal.actor),
+        action = String(args.action);
+      if (
+        ["archive", "restore", "defaults"].includes(action) &&
+        ([
+          "name",
+          "format",
+          "description",
+          "color",
+          "durationMinutes",
+          "defaultLocation",
+          "bookable",
+        ].some((k) => args[k] !== null) ||
+          args.clearLocation !== false)
+      )
+        return needs(
+          "Request one type lifecycle action at a time; keep edits separate.",
+        );
+      if (action === "create" && args.target !== null)
+        return needs(
+          "Choose whether to create a new type or edit the existing one.",
+        );
+      if (args.clearLocation === true && args.defaultLocation !== null)
+        return needs(
+          "Choose a default location or clear it, rather than both.",
+        );
+      if (
+        action === "edit" &&
+        [
+          "name",
+          "format",
+          "description",
+          "color",
+          "durationMinutes",
+          "defaultLocation",
+          "bookable",
+        ].every((k) => args[k] === null) &&
+        args.clearLocation === false
+      )
+        return needs("Specify the session type fields you want to change.");
+      if (action === "defaults")
+        return /\bdefaults?\b/i.test(intent.all)
+          ? plan(
+              { action: "defaults" },
+              "Add the app’s two default session types to the empty catalog.",
+              true,
+            )
+          : needs("Ask explicitly to add the default session types.");
+      const target =
+        action === "create"
+          ? null
+          : resolve(types, args.target, (row) => row.name);
+      if (isResult(target)) return target;
+      if (
+        target &&
+        !assistantTargetExact(
+          intent.direct ? intent.latest : intent.all,
+          target,
+          types,
+          (row) => row.name,
+        )
+      )
+        return clarify(types, target, (row) => row.name);
+      if (action === "archive" || action === "restore") {
+        if (!new RegExp(`\\b${action}\\b`, "i").test(intent.all))
+          return needs(`Specify whether to ${action} this session type.`);
+        return plan(
+          { action, id: target!.id, expectedRevision: target!.revision },
+          `${action === "archive" ? "Archive" : "Restore"} session type “${target!.name}”. Existing bookings retain their terms.`,
+          !named(intent.latest, target!) ||
+            !new RegExp(`\\b${action}\\b`, "i").test(intent.latest),
+        );
+      }
+      const current = target,
+        name = args.name ?? current?.name,
+        format = args.format ?? current?.format,
+        duration = args.durationMinutes ?? current?.durationMinutes;
+      if (!name || !format || !duration)
+        return needs(
+          "Provide a name, private/group format and a 60, 75 or 90 minute duration.",
+        );
+      if (args.name !== null && !mentioned(intent.all, args.name))
+        return needs("Specify the exact session type name you want.");
+      if (
+        args.durationMinutes !== null &&
+        !mentioned(intent.all, args.durationMinutes)
+      )
+        return needs("Specify the exact supported duration.");
+      const fieldMentioned = (text: string, key: "description" | "color") =>
+        key === "description" && args.description === ""
+          ? /\b(?:clear|remove|empty)\b.*\bdescription\b/i.test(text)
+          : mentioned(text, args[key]);
+      for (const key of ["description", "color"] as const)
+        if (args[key] !== null && !fieldMentioned(intent.all, key))
+          return needs(`Specify the ${key} to change.`);
+      if (args.format !== null && !mentioned(intent.all, args.format))
+        return needs("Specify private or group format.");
+      if (
+        args.bookable !== null &&
+        !/\b(?:bookable|booking|bookings)\b/i.test(intent.all)
+      )
+        return needs("Specify whether this type should accept bookings.");
+      if (args.bookable !== null) {
+        const negative =
+          /\b(?:not bookable|unbookable|disable bookings?|stop bookings?)\b/i.test(
+            intent.all,
+          );
+        if (args.bookable === negative)
+          return needs(
+            "Specify whether to enable or disable bookings for this type.",
+          );
+      }
+      let locationId = current?.defaultLocationId ?? null;
+      if (args.defaultLocation !== null) {
+        const location = selected(active, args.defaultLocation);
+        if (isResult(location)) return location;
+        if (!named(intent.all, location))
+          return needs("Specify the exact default location.");
+        locationId = location.id;
+      }
+      if (args.clearLocation === true) {
+        if (
+          !/\b(?:clear|remove|no)\b.*\b(?:location|venue)\b/i.test(intent.all)
+        )
+          return needs("Specify that the default location should be cleared.");
+        locationId = null;
+      }
+      const command = {
+        action: "save",
+        id: current?.id ?? operation,
+        expectedRevision: current?.revision ?? -1,
+        format,
+        name,
+        description: args.description ?? current?.description ?? "",
+        color: args.color ?? current?.color ?? "#2563eb",
+        durationMinutes: duration,
+        defaultLocationId: locationId,
+        bookable: args.bookable ?? current?.bookable ?? true,
+      };
+      if (!parseSessionTypeCommand({ commandId: operation, ...command }))
+        return needs(
+          "This type needs valid fields. Supported durations are 60, 75 and 90 minutes; archived types must be restored before editing.",
+        );
+      const explicitFields =
+        [args.name, args.durationMinutes, args.format, args.defaultLocation]
+          .filter((v) => v !== null)
+          .every((v) => mentioned(intent.latest, v)) &&
+        (["description", "color"] as const).every(
+          (key) => args[key] === null || fieldMentioned(intent.latest, key),
+        );
+      return plan(
+        command,
+        `${current ? "Update" : "Create"} ${format} session type “${name}”, ${duration} minutes${locationId ? ", at " + active.find((l) => l.id === locationId)?.publicName : " with no default location"}, ${command.bookable ? "bookable" : "not bookable"}${args.description !== null ? ", description: " + String(args.description) : ""}${args.color !== null ? ", color: " + String(args.color) : ""}. Existing bookings retain their terms.`,
+        String(command.description).length > 300 ||
+          !explicitFields ||
+          (args.name !== null &&
+            !nameExact(intent.latest, args.name, family)) ||
+          (args.durationMinutes !== null &&
+            !new RegExp(
+              `\\b${args.durationMinutes}\\s*[-–]?\\s*(?:minutes?|mins?)\\b`,
+              "i",
+            ).test(intent.latest)) ||
+          (!!current && !named(intent.latest, current)) ||
+          (args.clearLocation === true &&
+            !/\b(?:clear|remove|no)\b.*\b(?:location|venue)\b/i.test(
+              intent.latest,
+            )) ||
+          (args.bookable !== null &&
+            !/\b(?:bookable|booking|bookings)\b/i.test(intent.latest)),
+      );
+    }
+    if (family === "locations") {
+      const action = String(args.action),
+        target =
+          action === "create" ? null : selected(coach.locations, args.target);
+      if (isResult(target)) return target;
+      if (
+        ["set-primary", "deactivate"].includes(action) &&
+        ["publicName", "label", "gym", "latitude", "longitude"].some(
+          (k) => args[k] !== null,
+        )
+      )
+        return needs(
+          "Keep location details separate from primary/deactivation changes.",
+        );
+      if (
+        action === "create" &&
+        (args.target !== null || args.replacement !== null)
+      )
+        return needs(
+          "Choose a new location creation or a change to an existing location.",
+        );
+      if (
+        action === "update" &&
+        ["publicName", "label", "gym", "latitude", "longitude"].every(
+          (k) => args[k] === null,
+        )
+      )
+        return needs("Specify the location details to change.");
+      if (
+        target &&
+        !assistantTargetExact(
+          intent.direct ? intent.latest : intent.all,
+          target,
+          coach.locations,
+          (row) => row.publicName,
+        )
+      )
+        return needs("Specify the exact saved location you want to change.");
+      if (action === "set-primary" || action === "deactivate") {
+        if (action === "set-primary" && !/primary|main/i.test(intent.all))
+          return needs("Specify which location should become primary.");
+        if (action === "deactivate" && !/remove|deactivate/i.test(intent.all))
+          return needs("Ask explicitly to deactivate this location.");
+        const primary = active.find((l) => l.isPrimary);
+        if (action === "set-primary") {
+          if (!primary)
+            return needs("Choose an existing active primary location first.");
+          return plan(
+            {
+              action,
+              locationId: target!.id,
+              expectedUpdatedAt: target!.updatedAt,
+              primaryLocationId: primary.id,
+              primaryUpdatedAt: primary.updatedAt,
+            },
+            `Make “${target!.publicName}” the primary location. Booked venue snapshots are retained.`,
+            !named(intent.latest, target!) ||
+              !/primary|main/i.test(intent.latest),
+          );
+        }
+        const replacement =
+          args.replacement === null ? null : selected(active, args.replacement);
+        if (isResult(replacement)) return replacement;
+        if (replacement && !named(intent.all, replacement))
+          return needs("Specify the exact replacement location.");
+        if (target!.isPrimary && !replacement)
+          return needs(
+            "Choose an active replacement before deactivating the primary location.",
+          );
+        return plan(
+          {
+            action,
+            locationId: target!.id,
+            expectedUpdatedAt: target!.updatedAt,
+            replacementId: replacement?.id ?? null,
+            replacementUpdatedAt: replacement?.updatedAt ?? null,
+          },
+          `Deactivate “${target!.publicName}”${replacement ? " and use “" + replacement.publicName + "” as primary" : ""}. Saved future availability at this venue closes; confirmed venue snapshots are retained.`,
+          !named(intent.latest, target!) ||
+            (!!replacement && !named(intent.latest, replacement)),
+        );
+      }
+      if (args.publicName !== null && !mentioned(intent.all, args.publicName))
+        return needs("Specify the exact location name.");
+      if (args.label !== null && !mentioned(intent.all, args.label))
+        return needs("Specify the exact public address/label.");
+      let gymId = target?.selectedGymId ?? null,
+        latitude = target?.location.latitude ?? null,
+        longitude = target?.location.longitude ?? null,
+        label = args.label ?? target?.location.label ?? null,
+        name = args.publicName ?? target?.publicName ?? null,
+        source = target?.location.source ?? "manual",
+        provider = target?.location.provider ?? null;
+      if (args.gym !== null) {
+        const gyms = await activeCoachGymOptions(tx, principal.actor);
+        const gym = resolve(gyms, args.gym, (row) => row.name);
+        if (isResult(gym)) return gym;
+        if (
+          !assistantTargetExact(intent.all, gym, gyms, (row) => row.name, false)
+        )
+          return clarify(gyms, gym, (row) => row.name);
+        gymId = gym.id;
+        latitude = null;
+        longitude = null;
+        label = null;
+        source = "manual";
+        provider = null;
+        name = null;
+      } else if (args.latitude !== null || args.longitude !== null) {
+        if (
+          typeof args.latitude !== "number" ||
+          typeof args.longitude !== "number" ||
+          !mentioned(intent.all, args.latitude) ||
+          !mentioned(intent.all, args.longitude)
+        )
+          return needs(
+            "Choose the exact map location in your coach profile; an address alone cannot confirm coordinates.",
+            { href: "/profile/coach" },
+          );
+        gymId = null;
+        latitude = args.latitude;
+        longitude = args.longitude;
+        source = "manual";
+        provider = null;
+      }
+      if (
+        !gymId &&
+        (!name || !label || latitude === null || longitude === null)
+      )
+        return needs(
+          "Select and confirm the location in your coach profile, or provide its exact public name, address and confirmed coordinates.",
+          { href: "/profile/coach" },
+        );
+      if (
+        target &&
+        args.label !== null &&
+        args.label !== target.location.label &&
+        args.latitude === null &&
+        args.longitude === null &&
+        args.gym === null
+      )
+        return needs(
+          "Confirm the new address on the map before changing its coordinates.",
+          { href: "/profile/coach" },
+        );
+      if (source === "fixture" && action === "update")
+        return needs(
+          "Confirm this fixture venue through the normal location editor before updating it.",
+          { href: "/profile/coach" },
+        );
+      if (gymId) {
+        latitude = null;
+        longitude = null;
+        label = null;
+        source = "manual";
+        provider = null;
+      }
+      const pair = intent.latest.match(
+        /\b(?:confirmed\s+)?coordinates\s*[:=]?\s*([-+]?\d+(?:\.\d+)?)\s*[,;]\s*([-+]?\d+(?:\.\d+)?)/i,
+      );
+      const exactPoint =
+        (args.latitude === null && args.longitude === null) ||
+        (!!pair &&
+          Number(pair[1]) === args.latitude &&
+          Number(pair[2]) === args.longitude);
+      return plan(
+        {
+          action,
+          ...(target
+            ? { locationId: target.id, expectedUpdatedAt: target.updatedAt }
+            : {}),
+          publicName: name,
+          gymId,
+          publicLocationLabel: label,
+          latitude,
+          longitude,
+          locationSource: source,
+          locationProvider: provider,
+        },
+        `${target ? "Update" : "Create"} location “${name ?? args.gym}”${label ? " at " + label : ""}${gymId ? " using the saved gym" : " (" + latitude + ", " + longitude + ")"}. Existing booked venue snapshots are retained.`,
+        (!!target && !named(intent.latest, target)) ||
+          (args.publicName !== null &&
+            !nameExact(intent.latest, args.publicName, family)) ||
+          !exactPoint ||
+          [args.publicName, args.label, args.gym, args.latitude, args.longitude]
+            .filter((v) => v !== null)
+            .some((v) => !mentioned(intent.latest, v)),
+      );
+    }
+    const all = await contacts(tx),
+      target =
+        args.action === "create"
+          ? null
+          : resolve(all, args.target, (row) => row.name, args.matchEmail);
+    if (isResult(target)) return target;
+    if (
+      target &&
+      !assistantTargetExact(
+        intent.direct ? intent.latest : intent.all,
+        target,
+        all,
+        (row) => row.name,
+      )
+    )
+      return clarify(all, target, (row) => row.name);
+    if (family === "external-athletes") {
+      if (
+        args.action === "create" &&
+        (args.target !== null ||
+          args.matchEmail !== null ||
+          args.clearEmail !== false)
+      )
+        return needs(
+          "Choose a new external athlete or an edit to an existing record.",
+        );
+      if (
+        args.action === "update" &&
+        args.name === null &&
+        args.email === null &&
+        args.clearEmail === false
+      )
+        return needs("Specify the athlete’s name/email change.");
+      if (args.clearEmail === true && args.email !== null)
+        return needs("Choose an email to save or clear it, rather than both.");
+      const name = args.name ?? target?.name,
+        email =
+          args.clearEmail === true
+            ? null
+            : (args.email ?? target?.email ?? null);
+      if (
+        !name ||
+        (args.name !== null && !mentioned(intent.all, args.name)) ||
+        (args.email !== null && !emailExact(intent.all, args.email))
+      )
+        return needs(
+          "Provide the athlete’s exact name and any email you want to save. Email is optional when adding an athlete.",
+        );
+      if (
+        args.clearEmail === true &&
+        !/\b(?:clear|remove|delete)\b.*\bemail\b/i.test(intent.all)
+      )
+        return needs("Ask explicitly to clear the saved email.");
+      const fields = clientFields({ name, email });
+      if (!fields) return needs("Use a valid name and optional email address.");
+      const command = {
+        action: args.action,
+        operationId: operation,
+        ...(target ? { id: target.id, revision: target.revision } : {}),
+        ...fields,
+      };
+      if (!parseClientCommand(command))
+        return needs("Review this external athlete’s fields before saving.");
+      return plan(
+        command,
+        `${target ? "Update" : "Add"} external athlete “${fields.name}”, ${email ? "email " + email : "without an email"}. This does not create an account, claim history or send an invitation.`,
+        (!!target && !named(intent.latest, target)) ||
+          (args.name !== null &&
+            !nameExact(intent.latest, args.name, family)) ||
+          (args.email !== null && !emailExact(intent.latest, args.email)) ||
+          [args.name, args.email]
+            .filter((v) => v !== null)
+            .some((v) => !mentioned(intent.latest, v)) ||
+          args.clearEmail === true,
+      );
+    }
+    const details = await externalClientDetail(tx, target!.id, 0),
+      action = String(args.action);
+    if (
+      !new RegExp(
+        action === "send" ? "\\b(?:invite|send)\\b" : `\\b${action}\\b`,
+        "i",
+      ).test(intent.all)
+    )
+      return needs(`Ask explicitly to ${action} this invitation.`);
+    if (action !== "revoke" && !target!.email)
+      return needs(
+        "Save an email for this external athlete before inviting them.",
+      );
+    const command = {
+      action,
+      operationId: operation,
+      externalClientId: target!.id,
+      clientRevision: target!.revision,
+      expectedInvitationId: details.invitation?.id ?? null,
+      expectedRevision: details.invitation?.revision ?? null,
+    };
+    if (!parseInvitationCommand(command))
+      return needs("Reload the current invitation before making this change.");
+    return plan(
+      command,
+      `${action === "revoke" ? "Revoke" : "Queue " + (action === "resend" ? "a replacement" : "an")} invitation for “${target!.name}”${action === "revoke" ? "" : " at saved email " + target!.email}. Delivery, recipient acceptance and history claim remain separate.`,
+      !named(intent.latest, target!) ||
+        !new RegExp(
+          action === "send" ? "\\b(?:invite|send)\\b" : `\\b${action}\\b`,
+          "i",
+        ).test(intent.latest),
+    );
+  });
+}
+
+export function stageOneTools(): readonly AssistantTool[] {
+  const requests = new WeakMap<object, AssistantRequest>(),
+    plans = new Map<string, { summary: string; review: boolean }>();
+  const tool = (
+    name: string,
+    description: string,
+    properties: Record<string, AssistantJson>,
+    execute: AssistantTool["execute"],
+  ): AssistantTool => {
+    const parameters = object(properties);
+    return {
+      definition: { name, description, parameters },
+      mutation: false,
+      parse: (value) =>
+        assistantJson(value) &&
+        assistantRecord(value) &&
+        valid(parameters, value)
+          ? (value as Args)
+          : null,
+      allowed: () => true,
+      execute,
+    };
+  };
+  const change = (
+    family: Family,
+    name: string,
+    description: string,
+    properties: Record<string, AssistantJson>,
+  ): AssistantTool => ({
+    ...tool(name, description, properties, async (_p, _a, operation) => {
+      const plan = plans.get(operation);
+      if (!plan) return { state: "unknown", operationId: operation };
+      return {
+        state: "needs-input",
+        operationId: operation,
+        data: {
+          message: plan.summary,
+          applyMode: plan.review ? "review" : "direct",
+          href:
+            family === "session-types"
+              ? "/coach/session-types"
+              : family === "locations"
+                ? "/profile/coach"
+                : family === "external-athletes" || family === "invitations"
+                  ? "/coach/athletes/external"
+                  : "/coach",
+        },
+      };
+    }),
+    mutation: true,
+    allowed: (request, args) => {
+      requests.set(args, request);
+      return true;
+    },
+    bind: async (principal, args, operation) => {
+      const previous = await stageOneCommand(
+        principal,
+        "verify",
+        operation,
+        family,
+        { intentDigest: digest(args) },
+      );
+      if (previous) return previous;
+      const request = requests.get(args);
+      if (!request) return needs("Repeat the exact requested change.");
+      const plan = await prepare(principal, family, args, request, operation);
+      if (isResult(plan))
+        return assistantRecord(plan.data) && Array.isArray(plan.data.choices)
+          ? { ...plan, data: { ...plan.data, family } as AssistantJson }
+          : plan;
+      if (plan.summary.length > 2000)
+        return needs(
+          "This change is too large for a clear chat review. Use the coach workspace or narrow the requested scope.",
+        );
+      const bound = await stageOneCommand(
+        principal,
+        "bind",
+        operation,
+        family,
+        {
+          intentDigest: digest(args),
+          command: plan.command,
+          summary: plan.summary,
+        },
+      );
+      if (bound) return bound;
+      plans.set(operation, { summary: plan.summary, review: plan.review });
+      return null;
+    },
+    recover: (principal, args, operation) =>
+      stageOneCommand(principal, "verify", operation, family, {
+        intentDigest: digest(args),
+      }),
+  });
+  const pageProps = { offset: integer(0, 1000) };
+  const listTypes = tool(
+    "list_session_types",
+    "Read your session types. Paginated; descriptions are omitted unless needed for the change.",
+    pageProps,
+    (p, a) =>
+      owned(p, async (tx, coach) => {
+        const rows = await ownedSessionTypes(tx, p.actor),
+          offset = Number(a.offset),
+          items = rows.slice(offset, offset + 10).map((r) => ({
+            id: r.id,
+            name: r.name,
+            format: r.format,
+            durationMinutes: r.durationMinutes,
+            archived: r.archived,
+            bookable: r.bookable,
+            revision: r.revision,
+            defaultLocation: r.defaultLocationId
+              ? (coach.locations.find((l) => l.id === r.defaultLocationId)
+                  ?.publicName ?? null)
+              : null,
+          }));
+        return {
+          state: "ready",
+          data: data({
+            message: `${items.length} session types on this page.`,
+            items,
+            nextOffset: offset + 10 < rows.length ? offset + 10 : null,
+            href: "/coach/session-types",
+          }),
+        };
+      }),
+  );
+  const listLocations = tool(
+    "list_locations",
+    "Read your saved training locations and primary status.",
+    pageProps,
+    (p, a) =>
+      owned(p, async (_tx, coach) => {
+        const offset = Number(a.offset),
+          items = coach.locations.slice(offset, offset + 10).map((l) => ({
+            id: l.id,
+            name: l.publicName,
+            label: l.location.label,
+            status: l.status,
+            primary: l.isPrimary,
+          }));
+        return {
+          state: "ready",
+          data: data({
+            message: `${items.length} locations on this page.`,
+            items,
+            nextOffset:
+              offset + 10 < coach.locations.length ? offset + 10 : null,
+            href: "/profile/coach",
+          }),
+        };
+      }),
+  );
+  const listContacts = tool(
+    "list_external_athletes",
+    "List coach-owned external contacts. They are not Auth accounts. Use the cursor for further pages.",
+    { after: optional(text(36)) },
+    (p, a) =>
+      owned(p, async (tx) => {
+        if (a.after !== null && !sessionUuid(a.after))
+          return needs("Use a current page cursor.");
+        const page = await externalClientsPage(tx, a.after as string | null);
+        const items = page.items.slice(0, 10).map((r) => ({
+          id: r.id,
+          name: r.name,
+          email: r.email,
+          linked: r.linkedProfileId !== null,
+        }));
+        return {
+          state: "ready",
+          data: data({
+            message: `${items.length} external athletes on this page.`,
+            items,
+            next: page.items.length > 10 ? page.items[9].id : page.next,
+            href: "/coach/athletes/external",
+          }),
+        };
+      }),
+  );
+  const details = tool(
+    "get_external_athlete",
+    "Read an owned contact and its current invitation. Does not expose unrelated session history.",
+    { target: text(120), matchEmail: optional(text(254)) },
+    (p, a) =>
+      owned(p, async (tx) => {
+        const target = resolve(
+          await contacts(tx),
+          a.target,
+          (row) => row.name,
+          a.matchEmail,
+        );
+        if (isResult(target)) return target;
+        const value = await externalClientDetail(tx, target.id, 0);
+        return {
+          state: "ready",
+          data: data({
+            message: `Current contact: ${value.client.name}.`,
+            athlete: {
+              id: target.id,
+              name: target.name,
+              email: target.email,
+              linked: target.linkedProfileId !== null,
+            },
+            invitation: value.invitation,
+            href: "/coach/athletes/external",
+          }),
+        };
+      }),
+  );
+  const availability = tool(
+    "get_availability",
+    "Read weekly hours or a maximum of seven date overrides from the Berlin 30-day horizon.",
+    { section: choice(["weekly", "dates"]), from: optional(text(10)) },
+    (p, a) =>
+      owned(p, async (tx, coach) => {
+        if (
+          coach.visibility !== "visible" ||
+          coach.timezone !== "Europe/Berlin"
+        )
+          return { state: "denied" };
+        const today = berlinAvailabilityDate(new Date()),
+          from = typeof a.from === "string" ? a.from : today;
+        if (!isAvailabilityDate(from) || from < today || from > day(today, 30))
+          return needs("Choose a date within the next 30 days in Berlin.");
+        const through =
+            day(from, 6) < day(today, 30) ? day(from, 6) : day(today, 30),
+          policy = await ownedEffectiveAvailabilityRecord(tx, from, through);
+        const compact = (
+          hours: readonly { locationId: string; localStartTime: string }[],
+        ) => {
+          const groups = new Map<string, string[]>();
+          for (const h of hours)
+            groups.set(h.locationId, [
+              ...(groups.get(h.locationId) ?? []),
+              h.localStartTime,
+            ]);
+          return [...groups].map(([id, hours]) => ({
+            location:
+              coach.locations.find((l) => l.id === id)?.publicName ??
+              "Unavailable venue",
+            hours,
+          }));
+        };
+        const items =
+          a.section === "weekly"
+            ? [1, 2, 3, 4, 5, 6, 7].map((d) => ({
+                weekday: weekdays[d - 1],
+                hours: compact(
+                  policy.weeklyHours.filter((h) => h.isoWeekday === d),
+                ),
+              }))
+            : policy.dates.map((d) => ({
+                date: d.date,
+                mode: d.mode,
+                hours: compact(d.hours),
+              }));
+        return {
+          state: "ready",
+          data: data({
+            message:
+              a.section === "weekly"
+                ? "Current recurring weekly hours."
+                : `Date overrides from ${from} through ${through}; other dates follow weekly hours.`,
+            today,
+            timezone: "Europe/Berlin",
+            revision: policy.revision,
+            items,
+            nextFrom: through < day(today, 30) ? day(through, 1) : null,
+            href: "/coach",
+          }),
+        };
+      }),
+  );
+  const range = object({
+    startHour: integer(0, 22),
+    endHour: integer(1, 23),
+    location: optional(text(120)),
+  });
+  return [
+    availability,
+    listTypes,
+    listLocations,
+    listContacts,
+    details,
+    change(
+      "availability",
+      "change_availability",
+      "Prepare an explicitly requested whole-hour weekly/date change. Existing bookings are retained. Multiple weekdays/dates require explicit Apply.",
+      {
+        mode: choice(["weekly", "unavailable", "custom", "restore"]),
+        weekdays: array(integer(1, 7), 7),
+        dates: array(text(10), 31),
+        ranges: array(range, 4),
+      },
+    ),
+    change(
+      "session-types",
+      "change_session_type",
+      "Prepare session-type create/edit/archive/restore or explicit defaults. Supply null for unchanged fields; no booking or group-event mutations.",
+      {
+        action: choice(["create", "edit", "archive", "restore", "defaults"]),
+        target: optional(text(120)),
+        name: optional(text(80)),
+        format: optional(choice(["private", "group"])),
+        description: optional({ type: "string", maxLength: 1000 }),
+        color: optional(text(7)),
+        durationMinutes: optional({ type: "integer", enum: [60, 75, 90] }),
+        defaultLocation: optional(text(120)),
+        clearLocation: { type: "boolean" },
+        bookable: optional({ type: "boolean" }),
+      },
+    ),
+    change(
+      "locations",
+      "change_location",
+      "Prepare create/update/primary/deactivation of a saved location. Never invent coordinates or a gym identity. Use existing map selection when coordinates are not confirmed.",
+      {
+        action: choice(["create", "update", "set-primary", "deactivate"]),
+        target: optional(text(120)),
+        publicName: optional(text(120)),
+        label: optional(text(240)),
+        gym: optional(text(120)),
+        latitude: optional({ type: "number", minimum: -90, maximum: 90 }),
+        longitude: optional({ type: "number", minimum: -180, maximum: 180 }),
+        replacement: optional(text(120)),
+      },
+    ),
+    change(
+      "external-athletes",
+      "change_external_athlete",
+      "Prepare name-first contact create/edit. No account, invitation or history claim occurs. Null email means unchanged on edit; clearEmail must be explicitly requested.",
+      {
+        action: choice(["create", "update"]),
+        target: optional(text(120)),
+        matchEmail: optional(text(254)),
+        name: optional(text(120)),
+        email: optional(text(254)),
+        clearEmail: { type: "boolean" },
+      },
+    ),
+    change(
+      "invitations",
+      "change_external_invitation",
+      "Prepare send/resend/revoke using the contact's saved email and exact current contact/invitation revisions. Queued is not delivered or accepted.",
+      {
+        action: choice(["send", "resend", "revoke"]),
+        target: text(120),
+        matchEmail: optional(text(254)),
+      },
+    ),
+  ];
+}

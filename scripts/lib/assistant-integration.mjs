@@ -12,6 +12,7 @@ export async function prepareAssistantIntegration({
   appEnv,
   secrets,
   base,
+  stageOne = false,
 }) {
   assert.equal(new URL(dbUrl).port, "55422");
   assert.equal(base, "http://localhost:3169");
@@ -78,7 +79,7 @@ export async function prepareAssistantIntegration({
     "src/server/db/assistant/qa-receipt.ts": `import "server-only";import {sql} from "drizzle-orm";import {withAuthorizedActor} from "@/server/authorization/service";
 export async function receipt(operation:string){const r=await withAuthorizedActor(tx=>tx.execute<{value:unknown}>(sql\`select app._qa_assistant_receipt(\${operation}::uuid) value\`));return r.status==="authorized"?r.value[0]?.value:null;}`,
     "src/server/assistant/qa-fixture.ts": `import "server-only";import {coachSessionTypes} from "@/server/coaches/session-type-service";import {receipt} from "@/server/db/assistant/qa-receipt";import type {AssistantTool} from "./contracts";
-const root=globalThis as typeof globalThis&{__qaAssistant?:{mode:string;calls:number;lost:boolean}};
+const root=globalThis as typeof globalThis&{__qaAssistant?:{mode:string;calls:number;lost:boolean;tool?:{name:string;args:Record<string,unknown>}}};
 export const qa=root.__qaAssistant??=( {mode:"read",calls:0,lost:false} );
 export const qaTools:readonly AssistantTool[]=[{definition:{name:"qa_session_type",description:"Owned fixture session type",parameters:{type:"object",properties:{},required:[],additionalProperties:false}},mutation:true,parse:v=>JSON.stringify(v)==="{}"?{}:null,allowed:r=>["Create fixture type","Edit fixture type"].includes(r.messages.at(-1)?.text??""),
 bind:async(_p,_a,operationId)=>{const editing=qa.mode==="lost";const r=await coachSessionTypes({commandId:operationId,action:"save",id:${JSON.stringify(typeId)},expectedRevision:editing?1:-1,format:"private",name:editing?"Assistant QA edited":"Assistant QA created",description:"Disposable assistant fixture only",color:"#123456",durationMinutes:60,defaultLocationId:null,bookable:false});
@@ -86,11 +87,12 @@ if(r.status!=="saved")return {state:r.status==="conflict"?"conflict":"unknown",o
 recover:async(_p,_a,operationId)=>{const r=await receipt(operationId);if(!Array.isArray(r)||!r[0])return {state:"unknown",operationId};const t=r[0] as {id:string;revision:number};return {state:"committed",operationId,target:t.id,revision:t.revision};},execute:async()=>{throw Error("fixture binding already executed atomically");}}];`,
     "src/server/assistant/providers/qa-wire.ts": `import "server-only";import {qa} from "../qa-fixture";
 export const qaFetch:typeof fetch=async(_url,init)=>{if(!String(init?.body).includes('"store":false'))throw Error("fixture retention contract");qa.calls++;if(qa.mode==="unknown")return new Response('data: {"type":"response.output_text.delta","delta":"draft"}\\n\\n',{headers:{"content-type":"text/event-stream"}});
-const write=["write","lost"].includes(qa.mode);const output=write?[{type:"function_call",status:"completed",call_id:"call_"+qa.calls,name:"qa_session_type",arguments:"{}"}]:[];
+const prepared=qa.tool;qa.tool=undefined;const write=["write","lost"].includes(qa.mode);const output=prepared?[{type:"function_call",status:"completed",call_id:"call_"+qa.calls,name:prepared.name,arguments:JSON.stringify(prepared.args)}]:write?[{type:"function_call",status:"completed",call_id:"call_"+qa.calls,name:"qa_session_type",arguments:"{}"}]:[];
 const data={type:"response.completed",response:{id:"resp_"+qa.calls,model:"gpt-6-luna",service_tier:"default",status:"completed",usage:{input_tokens:10,output_tokens:5},output}};return new Response("data: "+JSON.stringify(data)+"\\n\\n",{headers:{"content-type":"text/event-stream"}});};`,
-    "src/app/api/qa-assistant/route.ts": `import {qa,qaTools} from "@/server/assistant/qa-fixture";import {assistantConfig} from "@/server/assistant/config";import {assistantDependencies} from "@/server/assistant/service";import {verifyAssistantTool} from "@/server/assistant/runtime";import {assistantUuid} from "@/domain/assistant";
+    "src/app/api/qa-assistant/route.ts": `import {qa,qaTools} from "@/server/assistant/qa-fixture";import {assistantConfig} from "@/server/assistant/config";import {assistantDependencies${stageOne ? ",qaResetPressure" : ""}} from "@/server/assistant/service";import {verifyAssistantTool} from "@/server/assistant/runtime";import {assistantUuid} from "@/domain/assistant";
 export const dynamic="force-dynamic";export async function GET(r:Request){return r.headers.get("x-qa-assistant")===${JSON.stringify(controlSecret)}?Response.json({calls:qa.calls,mode:qa.mode}):new Response(null,{status:404});}
 export async function POST(r:Request){if(r.headers.get("x-qa-assistant")!==${JSON.stringify(controlSecret)})return new Response(null,{status:404});const b=await r.json();if(b.profile&&assistantUuid(b.profile))process.env.MOVX_ASSISTANT_PROFILES=b.profile;if(b.mode&&["read","write","lost","unknown"].includes(b.mode)){qa.mode=b.mode;qa.lost=false;}if(b.policy&&assistantUuid(b.policy))process.env.MOVX_ASSISTANT_POLICY_ID=b.policy;
+${stageOne ? 'if(b.tool&&typeof b.tool.name==="string"&&b.tool.args){qa.tool=b.tool;qaResetPressure();}' : ""}
 if(b.action){try{const config=assistantConfig()!;const deps=assistantDependencies(config);const principal=await deps.authorize(b.scope);const value=b.action==="verify"?await verifyAssistantTool({scope:b.scope,tool:"qa_session_type",operationId:b.operationId,args:{}},deps,r.signal):await qaTools[0].bind!(principal,{},b.operationId);return Response.json(value);}catch{return new Response(null,{status:403});}}
 return Response.json({ready:true});}`,
   };
@@ -102,15 +104,27 @@ return Response.json({ready:true});}`,
   const servicePath = path.join(checkout, "src/server/assistant/service.ts");
   let service = await readFile(servicePath, "utf8");
   assert.ok(service.includes("provider: () => openAIProvider(config.key)"));
-  assert.ok(service.includes("tools: []"));
+  assert.ok(service.includes("tools: stageOneTools()"));
   service =
-    'import {qaTools} from "./qa-fixture";import {qaFetch} from "./providers/qa-wire";\n' +
+    (stageOne
+      ? 'import {qaFetch} from "./providers/qa-wire";\n'
+      : 'import {qaTools} from "./qa-fixture";import {qaFetch} from "./providers/qa-wire";\n') +
     service
       .replace(
         "provider: () => openAIProvider(config.key)",
         "provider: () => openAIProvider(config.key,qaFetch)",
       )
-      .replace("tools: []", "tools: qaTools");
+      .replace(
+        "tools: stageOneTools()",
+        stageOne ? "tools: stageOneTools()" : "tools: qaTools",
+      );
+  if (stageOne)
+    service += "\nexport function qaResetPressure(){active.clear();}\n";
+  else
+    service = service.replace(
+      'import { stageOneTools } from "./stage-one";',
+      "",
+    );
   await writeFile(servicePath, service);
   execFileSync(
     path.join(checkout, "node_modules/.bin/prettier"),

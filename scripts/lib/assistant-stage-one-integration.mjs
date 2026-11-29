@@ -1,0 +1,885 @@
+// MOV-304: real isolated Auth/API/canonical SQL, with only provider selection mocked.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { writeFile } from "node:fs/promises";
+import { expect } from "@playwright/test";
+
+export async function rehearseAssistantStageOne({
+  base,
+  database,
+  coach,
+  athlete,
+  stranger,
+  pass,
+  fixture,
+  output,
+}) {
+  const outcomes = [];
+  const control = async (body) => {
+    const response = await coach.context.request.post(
+      base + "/api/qa-assistant",
+      { headers: { "x-qa-assistant": fixture.controlSecret }, data: body },
+    );
+    assert.equal(response.status(), 200);
+    return response.json();
+  };
+  await control({ profile: coach.profileId });
+  await database`select app.set_premium_ai_access(${coach.profileId}::uuid,${coach.runId}::uuid,${coach.authId}::uuid,${randomUUID()}::uuid,0,true,'Disposable Stage 1 assistant pilot','MOV-304 fixture only')`;
+  const readiness = await (
+    await coach.context.request.get(base + "/api/assistant")
+  ).json();
+  assert.equal(readiness.state, "ready");
+  const scope = readiness.scope;
+  const authCount = (await database`select count(*)::int n from auth.users`)[0]
+    .n;
+  const act = async (action, operationId, person = coach, origin = base) => {
+    const response = await person.context.request.post(
+      base + "/api/assistant/commands",
+      { headers: { origin }, data: { scope, operationId, action } },
+    );
+    return { status: response.status(), value: await response.json() };
+  };
+  const pending = async () => {
+    const response = await coach.context.request.get(
+      base + "/api/assistant/commands?scope=" + scope,
+    );
+    assert.equal(response.status(), 200);
+    return (await response.json()).pending;
+  };
+  async function invoke(
+    name,
+    args,
+    text,
+    { apply = true, expected = "committed", channel = "chat" } = {},
+  ) {
+    await control({ tool: { name, args } });
+    const response = await coach.context.request.post(base + "/api/assistant", {
+      headers: { origin: base },
+      data: {
+        scope,
+        turnId: randomUUID(),
+        channel,
+        view: "coach",
+        context: "general",
+        messages: [{ role: "user", text }],
+      },
+    });
+    assert.equal(response.status(), 200, await response.text());
+    const events = (await response.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const result = events.find((event) => event.type === "tool")?.result;
+    assert.ok(result, JSON.stringify(events));
+    assert.equal(events.at(-1).type, "done", JSON.stringify(events));
+    if (name.startsWith("change_") && apply && expected === "committed") {
+      assert.ok(result.operationId, JSON.stringify({ name, result }));
+    }
+    if (result.operationId && result.state === "needs-input") {
+      assert.equal((await pending()).operationId, result.operationId);
+      if (apply) {
+        const saved = await act("apply", result.operationId);
+        assert.equal(saved.status, 200);
+        assert.equal(saved.value.state, expected, JSON.stringify(saved.value));
+        const verified = await act("verify", result.operationId);
+        assert.deepEqual(verified.value, saved.value);
+        const duplicate = await act("apply", result.operationId);
+        assert.deepEqual(duplicate.value, saved.value);
+        await act("ack", result.operationId);
+        assert.equal(await pending(), null);
+        outcomes.push({
+          name,
+          state: saved.value.state,
+          operationId: result.operationId,
+        });
+        return { ...saved.value, plan: result };
+      }
+    }
+    outcomes.push({
+      name,
+      state: result.state,
+      operationId: result.operationId ?? null,
+    });
+    return result;
+  }
+  const [existing] =
+    await database`select count(*)::int n from app.coach_private_bookings where coach_profile_id=${coach.profileId}::uuid`;
+  assert.equal(
+    existing.n,
+    0,
+    "Only the newly enrolled disposable coach may be used",
+  );
+  // The harness owns this fresh coach. Clear only its unused catalog to exercise
+  // explicit defaults; never borrow or clear retained/seed-coach records.
+  await database`delete from app.coach_session_types where coach_profile_id=${coach.profileId}::uuid and run_id=${coach.runId}::uuid`;
+  const typeArgs = {
+    action: "create",
+    target: null,
+    name: "Stage One Strength",
+    format: "private",
+    description: null,
+    color: null,
+    durationMinutes: 75,
+    defaultLocation: null,
+    clearLocation: false,
+    bookable: null,
+  };
+  const locationArgs = {
+    action: "create",
+    target: null,
+    publicName: "Stage One Studio",
+    label: "Disposable Berlin venue",
+    gym: null,
+    latitude: 52.52,
+    longitude: 13.41,
+    replacement: null,
+  };
+  const clientArgs = {
+    action: "create",
+    target: null,
+    matchEmail: null,
+    name: "Lena Stage One",
+    email: null,
+    clearEmail: false,
+  };
+  const availabilityArgs = {
+    mode: "weekly",
+    weekdays: [5],
+    dates: [],
+    ranges: [],
+  };
+  const names = [
+    "get_availability",
+    "list_session_types",
+    "list_locations",
+    "list_external_athletes",
+    "get_external_athlete",
+  ];
+  const weekly = await invoke(
+    names[0],
+    { section: "weekly", from: null },
+    "Show my working hours.",
+  );
+  assert.equal(weekly.state, "ready");
+  assert.ok(weekly.data.today);
+  assert.equal(
+    (await invoke(names[1], { offset: 0 }, "Show my session types.")).state,
+    "ready",
+  );
+  const venues = await invoke(names[2], { offset: 0 }, "Show my locations.");
+  assert.equal(venues.state, "ready");
+  assert.ok(venues.data.items.length);
+  assert.equal(
+    (await invoke(names[3], { after: null }, "Show my external athletes."))
+      .state,
+    "ready",
+  );
+  pass(
+    "real Auth/premium/pilot-bound owner reads for hours, types, locations and external athletes",
+  );
+
+  const defaults = await invoke(
+    "change_session_type",
+    {
+      ...typeArgs,
+      action: "defaults",
+      name: null,
+      format: null,
+      durationMinutes: null,
+    },
+    "Add the default session types.",
+  );
+  assert.equal(defaults.plan.data.applyMode, "review");
+  assert.equal(defaults.data.types.length, 2);
+  const created = await invoke(
+    "change_session_type",
+    typeArgs,
+    "Create a 75 minute private session type named Stage One Strength.",
+  );
+  assert.equal(created.plan.data.applyMode, "direct");
+  const typeId = created.target.split(":")[1];
+  const [savedType] =
+    await database`select duration_minutes,revision from app.coach_session_types where id=${typeId}::uuid`;
+  assert.equal(savedType.duration_minutes, 75);
+  assert.equal(savedType.revision, 1);
+  await invoke(
+    "change_session_type",
+    {
+      ...typeArgs,
+      action: "edit",
+      target: typeArgs.name,
+      name: null,
+      format: null,
+      durationMinutes: 90,
+    },
+    "Change Stage One Strength session type to 90 minutes.",
+  );
+  await invoke(
+    "change_session_type",
+    {
+      ...typeArgs,
+      action: "archive",
+      target: typeArgs.name,
+      name: null,
+      format: null,
+      durationMinutes: null,
+    },
+    "Archive Stage One Strength session type.",
+  );
+  await invoke(
+    "change_session_type",
+    {
+      ...typeArgs,
+      action: "restore",
+      target: typeArgs.name,
+      name: null,
+      format: null,
+      durationMinutes: null,
+    },
+    "Restore Stage One Strength session type.",
+  );
+  const stale = await invoke(
+    "change_session_type",
+    {
+      ...typeArgs,
+      action: "edit",
+      target: typeArgs.name,
+      name: null,
+      format: null,
+      durationMinutes: 60,
+    },
+    "Change Stage One Strength session type to 60 minutes.",
+    { apply: false },
+  );
+  const ordinary = await coach.context.request.post(
+    base + "/api/coach/session-types",
+    {
+      headers: { origin: base },
+      data: {
+        commandId: randomUUID(),
+        action: "save",
+        id: typeId,
+        expectedRevision: 4,
+        format: "private",
+        name: typeArgs.name,
+        description: "",
+        color: "#2563eb",
+        durationMinutes: 75,
+        defaultLocationId: null,
+        bookable: true,
+      },
+    },
+  );
+  assert.equal(ordinary.status(), 200);
+  assert.equal((await act("apply", stale.operationId)).value.state, "conflict");
+  await act("ack", stale.operationId);
+  pass(
+    "chat type defaults/create/edit/archive/restore, exact retry and stale ordinary-edit conflict",
+  );
+
+  const location = await invoke(
+    "change_location",
+    locationArgs,
+    "Create location Stage One Studio at Disposable Berlin venue, confirmed coordinates 52.52, 13.41.",
+  );
+  assert.equal(typeof location.revision, "string");
+  await invoke(
+    "change_location",
+    {
+      ...locationArgs,
+      action: "update",
+      target: locationArgs.publicName,
+      publicName: "Stage One Updated Studio",
+      label: null,
+      latitude: null,
+      longitude: null,
+    },
+    "Rename location Stage One Studio to Stage One Updated Studio.",
+  );
+  await invoke(
+    "change_location",
+    {
+      ...locationArgs,
+      action: "set-primary",
+      target: "Stage One Updated Studio",
+      publicName: null,
+      label: null,
+      latitude: null,
+      longitude: null,
+    },
+    "Make location Stage One Updated Studio my primary location.",
+  );
+  const original = venues.data.items.find((v) => v.primary);
+  assert.ok(original);
+  await invoke(
+    "change_location",
+    {
+      ...locationArgs,
+      action: "deactivate",
+      target: "Stage One Updated Studio",
+      replacement: original.name,
+      publicName: null,
+      label: null,
+      latitude: null,
+      longitude: null,
+    },
+    `Deactivate location Stage One Updated Studio and use ${original.name} as the primary replacement.`,
+  );
+  pass(
+    "chat location create/update/primary/deactivation, exact SQL timestamp versions and retained primary replacement",
+  );
+
+  const external = await invoke(
+    "change_external_athlete",
+    clientArgs,
+    "Add Lena Stage One as an external athlete.",
+  );
+  assert.equal(external.plan.data.applyMode, "direct");
+  const clientId = external.target.split(":")[1];
+  await invoke(
+    "change_external_athlete",
+    {
+      ...clientArgs,
+      action: "update",
+      target: clientArgs.name,
+      name: "Lena Updated",
+    },
+    "Rename external athlete Lena Stage One to Lena Updated.",
+  );
+  await invoke(
+    "change_external_athlete",
+    {
+      ...clientArgs,
+      action: "update",
+      target: "Lena Updated",
+      name: null,
+      email: "stage-athlete@example.invalid",
+    },
+    "Update external athlete Lena Updated email to stage-athlete@example.invalid.",
+  );
+  const detail = await invoke(
+    "get_external_athlete",
+    { target: "Lena Updated", matchEmail: null },
+    "Show external athlete Lena Updated.",
+  );
+  assert.equal(detail.state, "ready");
+  assert.equal("sessions" in detail.data, false);
+  assert.equal(detail.data.athlete.email, "stage-athlete@example.invalid");
+  const invited = await invoke(
+    "change_external_invitation",
+    { action: "send", target: "Lena Updated", matchEmail: null },
+    "Invite external athlete Lena Updated.",
+  );
+  assert.ok(invited.data.invitation.id);
+  await database`update app.coach_client_invitations set created_at=clock_timestamp()-interval '61 seconds' where id=${invited.data.invitation.id}::uuid and coach_profile_id=${coach.profileId}::uuid`;
+  const resent = await invoke(
+    "change_external_invitation",
+    { action: "resend", target: "Lena Updated", matchEmail: null },
+    "Resend the invitation to external athlete Lena Updated.",
+  );
+  await invoke(
+    "change_external_invitation",
+    { action: "revoke", target: "Lena Updated", matchEmail: null },
+    "Revoke the invitation to external athlete Lena Updated.",
+  );
+  assert.notEqual(invited.data.invitation.id, resent.data.invitation.id);
+  pass(
+    "name-first external contact create/edit, bounded detail, saved-recipient invite/resend/revoke and canonical delivery records",
+  );
+
+  await invoke(
+    "change_availability",
+    {
+      ...availabilityArgs,
+      weekdays: [1],
+      ranges: [{ startHour: 9, endHour: 12, location: original.name }],
+    },
+    `Set Monday working hours 09:00–12:00 at ${original.name}.`,
+  );
+  const monday = (
+    await invoke(
+      "get_availability",
+      { section: "weekly", from: null },
+      "Show my weekly working hours.",
+    )
+  ).data.items.find((d) => d.weekday === "monday");
+  await invoke(
+    "change_availability",
+    {
+      ...availabilityArgs,
+      ranges: [{ startHour: 9, endHour: 15, location: original.name }],
+    },
+    `Set Friday working hours 09:00–15:00 at ${original.name}.`,
+  );
+  assert.deepEqual(
+    (
+      await invoke(
+        "get_availability",
+        { section: "weekly", from: null },
+        "Show my weekly working hours.",
+      )
+    ).data.items.find((d) => d.weekday === "monday"),
+    monday,
+  );
+  const today = weekly.data.today,
+    day = (offset) =>
+      new Date(Date.parse(today + "T12:00:00Z") + offset * 86400000)
+        .toISOString()
+        .slice(0, 10),
+    date = day(3);
+  const currentType = (
+    await database`select revision from app.coach_session_types where id=${typeId}::uuid`
+  )[0];
+  const booked = await coach.context.request.post(
+    base + "/api/session-bookings?coach=true",
+    {
+      headers: { origin: base },
+      data: {
+        commandId: randomUUID(),
+        action: "create",
+        typeId,
+        typeRevision: currentType.revision,
+        locationId: original.id,
+        externalClientId: clientId,
+        startsAt: date + "T12:00:00Z",
+        durationMinutes: 75,
+      },
+    },
+  );
+  assert.equal(booked.status(), 200, await booked.text());
+  const booking = await booked.json();
+  assert.ok(booking.bookingId);
+  const snapshot = async () =>
+    (
+      await database`select to_jsonb(b) value from app.coach_private_bookings b where id=${booking.bookingId}::uuid`
+    )[0].value;
+  const beforeBooking = await snapshot();
+  await invoke(
+    "change_session_type",
+    {
+      ...typeArgs,
+      action: "edit",
+      target: typeArgs.name,
+      name: null,
+      format: null,
+      durationMinutes: 90,
+    },
+    "Change Stage One Strength session type to 90 minutes.",
+  );
+  await invoke(
+    "change_session_type",
+    {
+      ...typeArgs,
+      action: "archive",
+      target: typeArgs.name,
+      name: null,
+      format: null,
+      durationMinutes: null,
+    },
+    "Archive Stage One Strength session type.",
+  );
+  await invoke(
+    "change_session_type",
+    {
+      ...typeArgs,
+      action: "restore",
+      target: typeArgs.name,
+      name: null,
+      format: null,
+      durationMinutes: null,
+    },
+    "Restore Stage One Strength session type.",
+  );
+  assert.deepEqual(await snapshot(), beforeBooking);
+  const off = await invoke(
+    "change_availability",
+    { mode: "unavailable", weekdays: [], dates: [date], ranges: [] },
+    `I am off ${date}.`,
+  );
+  assert.equal(off.data.retainedSessionCount, 1);
+  assert.deepEqual(await snapshot(), beforeBooking);
+  await invoke(
+    "change_availability",
+    {
+      mode: "custom",
+      weekdays: [],
+      dates: [date],
+      ranges: [{ startHour: 10, endHour: 13, location: original.name }],
+    },
+    `Set working hours on ${date} 10:00–13:00 at ${original.name}.`,
+  );
+  const requestType = (
+    await database`select revision from app.coach_session_types where id=${typeId}::uuid`
+  )[0];
+  const requested = await athlete.context.request.post(
+    base + "/api/session-bookings",
+    {
+      headers: { origin: base },
+      data: {
+        commandId: randomUUID(),
+        typeId,
+        typeRevision: requestType.revision,
+        locationId: original.id,
+        startsAt: date + "T09:00:00Z",
+      },
+    },
+  );
+  assert.equal(requested.status(), 200, await requested.text());
+  const request = await requested.json();
+  assert.equal(request.requestStatus, "pending");
+  const restored = await invoke(
+    "change_availability",
+    { mode: "restore", weekdays: [], dates: [date], ranges: [] },
+    `Restore weekly hours on ${date}.`,
+  );
+  assert.equal(restored.data.closedRequestCount, 1);
+  assert.deepEqual(await snapshot(), beforeBooking);
+  assert.notEqual(
+    (
+      await database`select status from app.coach_booking_requests where id=${request.requestId}::uuid`
+    )[0].status,
+    "pending",
+  );
+  await invoke(
+    "change_external_athlete",
+    {
+      ...clientArgs,
+      action: "update",
+      target: "Lena Updated",
+      name: null,
+      email: "updated-stage-athlete@example.invalid",
+    },
+    "Update external athlete Lena Updated email to updated-stage-athlete@example.invalid.",
+  );
+  assert.deepEqual(await snapshot(), beforeBooking);
+  const batch = await invoke(
+    "change_availability",
+    { mode: "unavailable", weekdays: [], dates: [day(4), day(5)], ranges: [] },
+    `Take ${day(4)} through ${day(5)} off.`,
+    { apply: false },
+  );
+  assert.equal(batch.data.applyMode, "review");
+  const beforeBatch =
+    await database`select count(*)::int n from app.coach_availability_operations where operation_id=${batch.operationId}::uuid`;
+  assert.equal(beforeBatch[0].n, 0);
+  await act("apply", batch.operationId);
+  await act("ack", batch.operationId);
+  assert.equal(
+    (
+      await invoke(
+        "get_availability",
+        { section: "dates", from: date },
+        "Show my days off.",
+      )
+    ).state,
+    "ready",
+  );
+  pass(
+    "weekly/date custom/day off/restoration and explicit exact-scope atomic batch apply",
+  );
+
+  const question = await invoke(
+    "change_external_athlete",
+    { ...clientArgs, name: "Never Created" },
+    "What if I added Never Created as an external athlete?",
+    { expected: "needs-input" },
+  );
+  assert.equal(question.state, "needs-input");
+  assert.equal(question.operationId, undefined);
+  assert.equal(await pending(), null);
+  await invoke(
+    "change_external_athlete",
+    { ...clientArgs, name: "Duplicate Athlete" },
+    "Add Duplicate Athlete as an external athlete.",
+  );
+  await invoke(
+    "change_external_athlete",
+    { ...clientArgs, name: "Duplicate Athlete" },
+    "Add Duplicate Athlete as an external athlete.",
+  );
+  const ambiguous = await invoke(
+    "change_external_athlete",
+    {
+      ...clientArgs,
+      action: "update",
+      target: "Duplicate Athlete",
+      name: "Chosen Athlete",
+    },
+    "Rename external athlete Duplicate Athlete to Chosen Athlete.",
+    { expected: "needs-input" },
+  );
+  assert.equal(ambiguous.operationId, undefined);
+  assert.equal(ambiguous.data.choices.length, 2);
+  const modelSelected = await invoke(
+    "change_external_athlete",
+    {
+      ...clientArgs,
+      action: "update",
+      target: ambiguous.data.choices[0].id,
+      name: "Never Selected",
+    },
+    "Rename external athlete Duplicate Athlete to Chosen Athlete.",
+    { expected: "needs-input" },
+  );
+  assert.equal(modelSelected.operationId, undefined);
+  assert.equal(modelSelected.data.choices.length, 2);
+  await invoke(
+    "change_external_athlete",
+    {
+      ...clientArgs,
+      action: "update",
+      target: ambiguous.data.choices[0].id,
+      name: "Chosen Athlete",
+    },
+    `Rename external athlete Duplicate Athlete ${ambiguous.data.choices[0].id} to Chosen Athlete.`,
+  );
+  assert.equal(await pending(), null);
+  const unresolved = await invoke(
+    "change_external_athlete",
+    { ...clientArgs, name: "Pending Athlete" },
+    "Add Pending Athlete as an external athlete.",
+    { apply: false },
+  );
+  assert.equal(
+    (await act("apply", unresolved.operationId, athlete)).status,
+    403,
+  );
+  assert.equal(
+    (await act("verify", unresolved.operationId, stranger)).status,
+    403,
+  );
+  assert.equal(
+    (await act("apply", unresolved.operationId, coach, "https://other.test"))
+      .status,
+    400,
+  );
+  const blocked = await invoke(
+    "change_external_athlete",
+    { ...clientArgs, name: "Blocked Athlete" },
+    "Add Blocked Athlete as an external athlete.",
+    { apply: false },
+  );
+  assert.equal(blocked.state, "conflict");
+  await act("discard", unresolved.operationId);
+  assert.equal(
+    (await act("apply", unresolved.operationId)).value.state,
+    "rejected",
+  );
+  assert.equal(await pending(), null);
+  pass(
+    "questions do not bind, duplicate names clarify, cross-actor/origin denial and cross-turn unresolved fence",
+  );
+
+  // The mounted production interface submits a direct plan itself. Only model
+  // tool selection is mocked; Auth, stream, prepare/apply, SQL and refresh are real.
+  await coach.page.goto(base + "/coach/athletes/external", {
+    waitUntil: "networkidle",
+  });
+  await control({
+    tool: {
+      name: "change_external_athlete",
+      args: { ...clientArgs, name: "Browser Athlete" },
+    },
+  });
+  const entry = () => coach.page.locator(".assistant-entry:visible"),
+    dialog = () => coach.page.getByRole("dialog", { name: "Coach assistant" });
+  await expect(entry()).toHaveCount(1);
+  await entry().click();
+  await coach.page
+    .getByRole("textbox", { name: "Message your assistant" })
+    .fill("Add Browser Athlete as an external athlete.");
+  await coach.page.keyboard.press("Enter");
+  await expect(dialog().getByText("Saved", { exact: true })).toBeVisible({
+    timeout: 30000,
+  });
+  assert.equal(
+    (
+      await database`select count(*)::int n from app.coach_external_clients where coach_profile_id=${coach.profileId}::uuid and name='Browser Athlete'`
+    )[0].n,
+    1,
+  );
+  await coach.page.keyboard.press("Escape");
+  await expect(
+    coach.page.getByText("Browser Athlete", { exact: true }),
+  ).toBeVisible();
+  await coach.page.goto(base + "/coach/session-types", {
+    waitUntil: "networkidle",
+  });
+  await coach.page
+    .getByRole("button", { name: "Create session type", exact: true })
+    .click();
+  await coach.page
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("Unsaved local draft");
+  await control({
+    tool: {
+      name: "change_session_type",
+      args: { ...typeArgs, name: "Browser Type" },
+    },
+  });
+  await entry().click();
+  await coach.page
+    .getByRole("textbox", { name: "Message your assistant" })
+    .fill(
+      'Create a private session type named "Browser Type" with duration 75 minutes.',
+    );
+  await coach.page.keyboard.press("Enter");
+  await expect(dialog().getByText("Saved", { exact: true })).toHaveCount(1, {
+    timeout: 30000,
+  });
+  await coach.page.keyboard.press("Escape");
+  await expect(
+    coach.page.getByRole("textbox", { name: "Name", exact: true }),
+  ).toHaveValue("Unsaved local draft");
+  await coach.page
+    .getByRole("button", { name: "Discard changes", exact: true })
+    .click();
+  await expect(
+    coach.page.getByRole("heading", { name: "Browser Type", exact: true }),
+  ).toBeVisible();
+  pass(
+    "assistant commits refresh contact/catalog reads and preserve an active catalog draft until explicitly discarded",
+  );
+  const draftVenue = await invoke(
+    "change_location",
+    { ...locationArgs, publicName: "Draft Venue" },
+    'Create location "Draft Venue" at Disposable Berlin venue with confirmed coordinates 52.52,13.41.',
+  );
+  await coach.page.goto(base + "/profile/coach", { waitUntil: "networkidle" });
+  await coach.page
+    .getByRole("button", { name: "Edit training locations", exact: true })
+    .click();
+  const venueCard = coach.page.locator(".coach-training-location-card").filter({
+    has: coach.page.getByRole("heading", {
+      name: "Draft Venue",
+      exact: true,
+    }),
+  });
+  await venueCard.locator("summary").filter({ hasText: "Edit" }).click();
+  const venueForm = venueCard.locator(".coach-location-edit-form");
+  await venueForm
+    .locator('input[name="publicName"]')
+    .fill("Unsaved venue draft");
+  const originalVersion = await venueForm
+    .locator('input[name="expectedUpdatedAt"]')
+    .inputValue();
+  await coach.page
+    .getByRole("button", { name: "Close editing panel", exact: true })
+    .click();
+  await control({
+    tool: {
+      name: "change_location",
+      args: {
+        ...locationArgs,
+        action: "update",
+        target: "Draft Venue",
+        publicName: "Assistant Venue",
+        label: null,
+        latitude: null,
+        longitude: null,
+      },
+    },
+  });
+  await entry().click();
+  await coach.page
+    .getByRole("textbox", { name: "Message your assistant" })
+    .fill('Rename location "Draft Venue" to "Assistant Venue".');
+  await coach.page.keyboard.press("Enter");
+  await expect(dialog().getByText("Saved", { exact: true })).toHaveCount(1, {
+    timeout: 30000,
+  });
+  await coach.page.keyboard.press("Escape");
+  await coach.page
+    .getByRole("button", { name: "Edit training locations", exact: true })
+    .click();
+  const updatedCard = coach.page
+    .locator(".coach-training-location-card")
+    .filter({
+      has: coach.page.getByRole("heading", {
+        name: "Assistant Venue",
+        exact: true,
+      }),
+    });
+  await expect(updatedCard.locator('input[name="publicName"]')).toHaveValue(
+    "Unsaved venue draft",
+  );
+  await expect(
+    updatedCard.locator(
+      '.coach-location-edit-form input[name="expectedUpdatedAt"]',
+    ),
+  ).toHaveValue(originalVersion);
+  await expect(updatedCard).toContainText("Your draft was kept");
+  await updatedCard
+    .getByRole("button", { name: "Save location", exact: true })
+    .click();
+  await expect(
+    updatedCard.locator(".coach-location-action-result.conflict"),
+  ).toBeVisible();
+  assert.equal(
+    (
+      await database`select public_name from app.coach_training_locations where id=${draftVenue.target.split(":")[1]}::uuid`
+    )[0].public_name,
+    "Assistant Venue",
+  );
+  await updatedCard.locator("summary").filter({ hasText: "Edit" }).click();
+  await coach.page
+    .getByRole("button", { name: "Close editing panel", exact: true })
+    .click();
+  pass(
+    "assistant location refresh keeps the original ordinary-edit baseline and rejects a stale draft without overwriting the newer saved venue",
+  );
+  const lost = await invoke(
+    "change_external_athlete",
+    { ...clientArgs, name: "Recovered Athlete" },
+    "Add Recovered Athlete as an external athlete.",
+    { apply: false },
+  );
+  await coach.page.reload({ waitUntil: "networkidle" });
+  await entry().click();
+  await expect(dialog()).toContainText("Recovered Athlete");
+  await expect(dialog()).not.toContainText("Browser Athlete");
+  await dialog().getByRole("button", { name: "Retry same change" }).click();
+  await expect(dialog().getByText("Saved", { exact: true })).toBeVisible();
+  assert.equal(
+    (
+      await database`select count(*)::int n from app.coach_external_clients where coach_profile_id=${coach.profileId}::uuid and name='Recovered Athlete'`
+    )[0].n,
+    1,
+  );
+  assert.equal(
+    (await act("verify", lost.operationId)).value.state,
+    "committed",
+  );
+  for (const width of [1440, 375, 320]) {
+    await coach.page.setViewportSize({ width, height: 900 });
+    await coach.page.screenshot({
+      path: path.join(output, `stage-one-real-chat-${width}.png`),
+      fullPage: false,
+    });
+  }
+  await coach.page.keyboard.press("Escape");
+  pass(
+    "real browser chat automatically applies one direct plan, reload clears transcript and exact pending recovery commits once",
+  );
+  const before = await database`select count(*)::int n from auth.users`;
+  assert.equal(
+    before[0].n,
+    authCount,
+    "External contacts/invitations must not create or claim Auth accounts",
+  );
+  assert.equal(
+    (
+      await database`select count(*)::int n from app.assistant_coach_commands where profile_id=${coach.profileId}::uuid and not acknowledged`
+    )[0].n,
+    0,
+  );
+  await writeFile(
+    path.join(output, "assistant-stage-one-results.json"),
+    JSON.stringify(
+      { outcomes, authUsers: before[0].n, externalClient: clientId },
+      null,
+      2,
+    ),
+  );
+}

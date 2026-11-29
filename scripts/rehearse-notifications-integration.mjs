@@ -10,6 +10,7 @@ import { rehearseCoachApplicationEmail } from "./lib/coach-application-email-int
 import { rehearseRegistrationEmail } from "./lib/registration-email-integration.mjs";
 import { rehearseRegistrationAdmin } from "./lib/registration-admin-integration.mjs";
 import { rehearsePersonConversations } from "./lib/person-conversations-integration.mjs";
+import { rehearseAssistantStageOne } from "./lib/assistant-stage-one-integration.mjs";
 import { rehearseBookingRescheduling } from "./lib/booking-rescheduling-integration.mjs";
 import {
   assertRehearsalPortsAvailable,
@@ -43,12 +44,15 @@ assert.ok(
         "--booking-rescheduling-only",
         "--password-recovery-only",
         "--assistant-only",
+        "--assistant-stage-one",
         "--premium-ai-only",
       ].includes(arg),
     ),
 );
 const webpack = process.argv.includes("--webpack");
-const assistantOnly = process.argv.includes("--assistant-only");
+const assistantStageOne = process.argv.includes("--assistant-stage-one");
+const assistantOnly =
+  process.argv.includes("--assistant-only") || assistantStageOne;
 const premiumOnly = process.argv.includes("--premium-ai-only");
 let assistantFixture;
 const recoveryOnly = process.argv.includes("--password-recovery-only");
@@ -461,6 +465,7 @@ try {
       appEnv,
       secrets,
       base,
+      stageOne: assistantStageOne,
     });
   // Inspect only current source, excluding retained ignored work/evidence copies.
   // Policy tests need the normal checked-in config; startup/runtime keep QA ports.
@@ -768,7 +773,11 @@ try {
   }
   if (assistantOnly) {
     phase = "real assistant API/SQL acceptance";
-    await rehearseAssistantIntegration({
+    await (
+      assistantStageOne
+        ? rehearseAssistantStageOne
+        : rehearseAssistantIntegration
+    )({
       base,
       browser,
       database,
@@ -777,6 +786,7 @@ try {
       stranger,
       pass,
       fixture: assistantFixture,
+      output,
     });
   }
   if (

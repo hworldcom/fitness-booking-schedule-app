@@ -1,0 +1,477 @@
+// MOV-304: production components with explicit UI/API fixtures; no SQL/Auth/provider proof.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import net from "node:net";
+import { randomUUID } from "node:crypto";
+import { chromium, expect } from "@playwright/test";
+const root = process.cwd(),
+  base = "http://127.0.0.1:3214",
+  marker = randomUUID();
+const scratch = await mkdtemp(path.join(tmpdir(), "mov304-chat-ui-"));
+const output = path.join(root, "test-results/assistant-chat-ui", marker);
+let server,
+  browser,
+  log = "";
+const errors = [],
+  checks = [];
+const pass = (name) => {
+  checks.push(name);
+  console.log("PASS " + name);
+};
+try {
+  await mkdir(output, { recursive: true });
+  await writeFile(
+    path.join(output, "recovery.json"),
+    JSON.stringify({ scratch, base, marker }, null, 2),
+  );
+  for (const host of ["127.0.0.1", "::1"])
+    await new Promise((resolve, reject) => {
+      const s = net.createServer();
+      s.once("error", reject);
+      s.listen(3214, host, () => s.close(resolve));
+    });
+  for (const name of [
+    "src",
+    "package.json",
+    "tsconfig.json",
+    "postcss.config.mjs",
+  ])
+    await cp(path.join(root, name), path.join(scratch, name), {
+      recursive: true,
+    });
+  await symlink(
+    path.join(root, "node_modules"),
+    path.join(scratch, "node_modules"),
+    "dir",
+  );
+  await mkdir(path.join(scratch, "tests/fixtures"), { recursive: true });
+  await cp(
+    path.join(root, "tests/fixtures/assistant-chat-ui.tsx"),
+    path.join(scratch, "tests/fixtures/assistant-chat-ui.tsx"),
+  );
+  const styles = (await readFile(path.join(root, "src/app/layout.tsx"), "utf8"))
+    .split("\n")
+    .filter((line) => /^import ".*(?:\.css|@fontsource[^\"]*)";$/.test(line));
+  await writeFile(
+    path.join(scratch, "src/app/layout.tsx"),
+    `${styles.join("\n")}\nimport Fixture from "../../tests/fixtures/assistant-chat-ui";export default function Layout({children}:{children:React.ReactNode}){return <html lang="en"><body><Fixture>{children}</Fixture></body></html>}`,
+  );
+  const page = `import Link from "next/link";export default function Page(){return <div style={{minHeight:1200,padding:24}}><h1>Owned assistant fixture</h1><p>Fictional coach setup. No real data is loaded.</p><Link href="/coach/session-types">Session types fixture</Link><br/><Link href="/profile/coach">Coach profile fixture</Link><br/><Link href="/account">Account fixture</Link><br/><Link href="/sessions/calendar">Athlete view fixture</Link></div>}`;
+  for (const route of [
+    "coach",
+    "coach/session-types",
+    "profile/coach",
+    "account",
+    "sessions/calendar",
+  ]) {
+    await mkdir(path.join(scratch, "src/app", route), { recursive: true });
+    await writeFile(path.join(scratch, "src/app", route, "page.tsx"), page);
+  }
+  await mkdir(path.join(scratch, "src/app/assistant-ui-identity"), {
+    recursive: true,
+  });
+  await writeFile(
+    path.join(scratch, "src/app/assistant-ui-identity/route.ts"),
+    `export function GET(){return Response.json({marker:${JSON.stringify(marker)}})}`,
+  );
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) =>
+        !/SUPABASE|DATABASE|MOVX|AUTH|NEXT_PUBLIC|RESEND|NOTIFICATION|CRON|SMTP|MUX|COACH_REVIEW|OPENAI|PREMIUM|API_KEY|TOKEN|SECRET|PASSWORD/.test(
+          key,
+        ),
+    ),
+  );
+  server = spawn(
+    process.execPath,
+    [
+      path.join(root, "node_modules/next/dist/bin/next"),
+      "dev",
+      "--webpack",
+      "--hostname",
+      "127.0.0.1",
+      "--port",
+      "3214",
+    ],
+    {
+      cwd: scratch,
+      env: { ...env, NEXT_TELEMETRY_DISABLED: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  server.stdout.on("data", (c) => (log += c));
+  server.stderr.on("data", (c) => (log += c));
+  const deadline = Date.now() + 60000;
+  while (
+    !log.includes("Ready") &&
+    Date.now() < deadline &&
+    server.exitCode === null
+  )
+    await new Promise((r) => setTimeout(r, 200));
+  assert.ok(log.includes("Ready"), "Owned server not ready");
+  assert.equal(
+    (await (await fetch(base + "/assistant-ui-identity")).json()).marker,
+    marker,
+  );
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const pageObject = await browser.newPage();
+  pageObject.on("pageerror", (e) => errors.push(e.message));
+  const actor = {
+    status: "authorized",
+    profile: {
+      slug: "fixture-coach",
+      displayName: "Fixture Coach",
+      avatarUrl: null,
+      coachPortraitUrl: null,
+    },
+    demoRun: { slug: "mov304", name: "Isolated assistant interface" },
+    role: "member",
+    coachAccessStatus: "approved",
+  };
+  let mode = "ready",
+    posts = 0,
+    expiry = null,
+    actorDelay = 0,
+    subject = "30400000-0000-4000-8000-000000000001",
+    scope = "a".repeat(64),
+    pendingRecord = null;
+  const receipts = new Map();
+  await pageObject.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/auth/actor") {
+      if (actorDelay) await new Promise((r) => setTimeout(r, actorDelay));
+      return route.fulfill({ json: actor });
+    }
+    if (url.pathname === "/api/auth/session")
+      return route.fulfill({
+        json: {
+          status: "signed-in",
+          subject,
+          email: "fixture@example.invalid",
+          expiresAt: expiry,
+        },
+      });
+    if (url.pathname === "/api/assistant/commands") {
+      if (route.request().method() === "GET")
+        return route.fulfill({
+          json: { state: "ready", scope, pending: pendingRecord },
+        });
+      const { action, operationId } = route.request().postDataJSON();
+      let result = receipts.get(operationId) ?? {
+        state: "unknown",
+        operationId,
+        data: { message: "Pending fixture change." },
+      };
+      if (action === "ack") {
+        pendingRecord = null;
+        return route.fulfill({ json: result });
+      }
+      if (action === "apply") {
+        result = {
+          state: "committed",
+          operationId,
+          target: "fixture",
+          revision: 1,
+          data: {
+            message: "Fixture session type saved.",
+            href: "/coach/session-types",
+          },
+        };
+        receipts.set(operationId, result);
+        pendingRecord = result;
+      }
+      if (action === "discard" && result.state !== "committed") {
+        result = { state: "rejected", operationId };
+        receipts.set(operationId, result);
+        pendingRecord = null;
+      }
+      return route.fulfill({ json: result });
+    }
+    if (url.pathname !== "/api/assistant")
+      return route.fulfill({
+        json: { status: "unavailable", count: 0, items: [] },
+      });
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json:
+          mode === "hidden"
+            ? { state: "denied" }
+            : {
+                state: mode === "limit" ? "exhausted" : "ready",
+                scope,
+                ...(mode === "limit"
+                  ? { resetsAt: "2026-12-01T00:00:00+01:00" }
+                  : {}),
+              },
+      });
+    posts++;
+    const input = route.request().postDataJSON();
+    if (mode === "failure") return route.abort("failed");
+    if (mode === "delayed") await new Promise((r) => setTimeout(r, 800));
+    const events = [
+      { type: "start" },
+      {
+        type: "text",
+        text:
+          mode === "delayed"
+            ? "Late private reply"
+            : "Your coach setup is ready for review.",
+      },
+      ...(mode === "commit"
+        ? [
+            {
+              type: "tool",
+              result: {
+                state: "committed",
+                operationId: "30400000-0000-4000-8000-000000000002",
+                target: "fixture",
+                revision: 1,
+                data: {
+                  message: "Fixture session type saved.",
+                  summary:
+                    "Create private session type Fixture Strength, 75 minutes.",
+                  href: "/coach/session-types",
+                },
+              },
+            },
+          ]
+        : []),
+      { type: "done" },
+    ];
+    for (const event of events)
+      if (event.type === "tool" && event.result.operationId) {
+        receipts.set(event.result.operationId, event.result);
+        pendingRecord = event.result;
+      }
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body:
+        events
+          .map((e) =>
+            JSON.stringify({ scope: input.scope, turnId: input.turnId, ...e }),
+          )
+          .join("\n") + "\n",
+    });
+  });
+  const entry = () => pageObject.locator(".assistant-entry:visible"),
+    dialog = () => pageObject.getByRole("dialog", { name: "Coach assistant" }),
+    composer = () =>
+      pageObject.getByRole("textbox", { name: "Message your assistant" });
+  for (const width of [1440, 375, 320]) {
+    mode = "ready";
+    await pageObject.setViewportSize({ width, height: 852 });
+    await pageObject.goto(base + "/coach", {
+      waitUntil: "networkidle",
+      timeout: 90000,
+    });
+    await expect(entry()).toHaveCount(1);
+    if (width === 1440) {
+      const before = await entry().evaluate((b) =>
+        b.nextElementSibling?.getAttribute("href"),
+      );
+      assert.equal(before, "/messages");
+    } else {
+      const box = await entry().boundingBox();
+      assert.ok(box.y + box.height < 790);
+    }
+    await entry().focus();
+    await pageObject.keyboard.press("Enter");
+    await expect(dialog()).toBeVisible();
+    await expect(composer()).toBeFocused();
+    await composer().fill("Show my hours");
+    await pageObject.keyboard.press("Enter");
+    await expect(dialog()).toContainText(
+      "Your coach setup is ready for review.",
+    );
+    await expect(
+      pageObject.getByRole("button", { name: "Send message" }),
+    ).toBeDisabled();
+    await composer().fill("Keep my draft");
+    await pageObject.keyboard.press("Escape");
+    await expect(dialog()).toHaveCount(0);
+    await expect(entry()).toBeFocused();
+    await pageObject
+      .getByRole("link", { name: "Session types fixture", exact: true })
+      .click();
+    await entry().click();
+    await expect(composer()).toHaveValue("Keep my draft");
+    await expect(dialog()).toContainText(
+      "Your coach setup is ready for review.",
+    );
+    const bounds = await dialog().boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    const sendBox = await pageObject
+      .getByRole("button", { name: "Send message" })
+      .boundingBox();
+    assert.ok(sendBox.y + sendBox.height <= 852);
+    await pageObject.screenshot({
+      path: path.join(output, `chat-${width}.png`),
+      fullPage: false,
+    });
+    await pageObject.keyboard.press("Escape");
+    await pageObject
+      .getByRole("link", { name: "Coach profile fixture", exact: true })
+      .click();
+    await expect(entry()).toHaveCount(1);
+    await entry().click();
+    await expect(composer()).toHaveValue("Keep my draft");
+    await pageObject.keyboard.press("Escape");
+    await pageObject
+      .getByRole("link", { name: "Account fixture", exact: true })
+      .click();
+    await expect(entry()).toHaveCount(1);
+    await entry().click();
+    await expect(composer()).toHaveValue("Keep my draft");
+    await pageObject.reload({ waitUntil: "networkidle" });
+    await entry().click();
+    await expect(composer()).toHaveValue("");
+    await expect(dialog()).not.toContainText(
+      "Your coach setup is ready for review.",
+    );
+    await pageObject.keyboard.press("Escape");
+    pass(
+      `${width}px entry, keyboard, focus, responsive composer, navigation and reload lifetime`,
+    );
+  }
+  await entry().click();
+  await composer().fill("Keep across renewal");
+  await pageObject.keyboard.press("Escape");
+  expiry = Date.now() / 1000 + 3600;
+  actorDelay = 500;
+  await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(pageObject.locator(".assistant-entry")).toHaveCount(0);
+  await expect(entry()).toHaveCount(1);
+  actorDelay = 0;
+  await entry().click();
+  await expect(composer()).toHaveValue("Keep across renewal");
+  await pageObject.keyboard.press("Escape");
+  pass(
+    "same-subject session renewal hides unverified projection and retains tab memory",
+  );
+  mode = "commit";
+  await entry().click();
+  await composer().fill("Save fixture");
+  await pageObject.keyboard.press("Enter");
+  await expect(dialog().getByText("Saved", { exact: true })).toBeVisible();
+  await expect(dialog()).toContainText(
+    "Create private session type Fixture Strength, 75 minutes.",
+  );
+  mode = "limit";
+  const paid = posts;
+  await pageObject.keyboard.press("Escape");
+  await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await entry().click();
+  await expect(dialog()).toContainText("shared monthly AI allowance");
+  await expect(dialog().getByText("Saved", { exact: true })).toBeVisible();
+  assert.equal(posts, paid);
+  pass(
+    "monthly limit retains conversation and verified result without inference",
+  );
+  mode = "ready";
+  await pageObject.getByRole("button", { name: "Check availability" }).click();
+  mode = "failure";
+  await composer().fill("Fail fixture");
+  await expect(
+    pageObject.getByRole("button", { name: "Send message" }),
+  ).toBeEnabled();
+  await pageObject.keyboard.press("Enter");
+  await expect(dialog()).toContainText("reply was interrupted");
+  await expect(dialog().getByText("Saved", { exact: true })).toBeVisible();
+  pass("failed reply preserves verified commit");
+  mode = "delayed";
+  await composer().fill("Late fixture");
+  await pageObject.keyboard.press("Enter");
+  await pageObject.getByRole("button", { name: "Stop reply" }).click();
+  await expect(dialog()).toContainText("does not undo");
+  await pageObject.waitForTimeout(1000);
+  await expect(dialog()).not.toContainText("Late private reply");
+  pass("Stop fences late response");
+  mode = "ready";
+  await pageObject.setViewportSize({ width: 320, height: 420 });
+  await expect(composer()).toBeVisible();
+  const keyboardButton = await pageObject
+    .getByRole("button", { name: "Send message" })
+    .boundingBox();
+  assert.ok(keyboardButton.y + keyboardButton.height <= 420);
+  await pageObject.setViewportSize({ width: 320, height: 852 });
+  pass("reduced visual viewport keeps composer usable");
+  mode = "hidden";
+  await pageObject.keyboard.press("Escape");
+  await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(pageObject.locator(".assistant-entry")).toHaveCount(0);
+  pass("server revocation hides entry and clears conversation");
+  mode = "ready";
+  await pageObject.goto(base + "/coach");
+  await entry().click();
+  await composer().fill("Private draft");
+  await pageObject.keyboard.press("Escape");
+  await pageObject
+    .getByRole("link", { name: "Athlete view fixture", exact: true })
+    .click();
+  await expect(pageObject.locator(".assistant-entry")).toHaveCount(0);
+  await pageObject.goto(base + "/coach");
+  await entry().click();
+  await expect(composer()).toHaveValue("");
+  pass("athlete departure clears coach memory");
+  await pageObject.evaluate(() =>
+    window.dispatchEvent(new PageTransitionEvent("pagehide")),
+  );
+  await expect(dialog()).toHaveCount(0);
+  await pageObject.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    ),
+  );
+  await entry().click();
+  await expect(composer()).toHaveValue("");
+  pass("page lifecycle restoration clears private memory");
+  await composer().fill("Private account draft");
+  await pageObject.keyboard.press("Escape");
+  subject = "30400000-0000-4000-8000-000000000009";
+  scope = "b".repeat(64);
+  actor.profile.slug = "another-fixture-coach";
+  await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(entry()).toHaveCount(1);
+  await entry().click();
+  await expect(composer()).toHaveValue("");
+  pass("actual subject/profile change clears prior actor memory");
+  const stored = await pageObject.evaluate(() => ({
+    local: { ...localStorage },
+    session: { ...sessionStorage },
+    url: location.href,
+  }));
+  assert.ok(!JSON.stringify(stored).includes("Private draft"));
+  assert.ok(!JSON.stringify(stored).includes("Your coach setup"));
+  assert.deepEqual(errors, []);
+  await writeFile(
+    path.join(output, "results.json"),
+    JSON.stringify({ checks, errors, posts, storage: stored }, null, 2),
+  );
+} finally {
+  await browser?.close();
+  if (server && server.exitCode === null) {
+    server.kill("SIGTERM");
+    await new Promise((r) => {
+      server.once("exit", r);
+      setTimeout(r, 5000).unref();
+    });
+    if (server.exitCode === null) server.kill("SIGKILL");
+  }
+  await writeFile(path.join(output, "server.log"), log);
+  await rm(scratch, { recursive: true, force: true });
+  await writeFile(
+    path.join(output, "recovery.json"),
+    JSON.stringify({ scratch, base, cleaned: true }, null, 2),
+  );
+}

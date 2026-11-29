@@ -16,6 +16,7 @@ import {
 import { assistantConfig, type AssistantConfig } from "./config";
 import { openAIProvider } from "./providers/openai";
 import type { AuthorizedActor } from "@/server/authorization/contracts";
+import { stageOneTools } from "./stage-one";
 
 export function assistantPrincipal(
   config: AssistantConfig,
@@ -99,8 +100,7 @@ export function assistantDependencies(
       ),
     settle: (operation, usage, provider) =>
       settleAssistantBudget(config, operation, usage, provider.billing),
-    // MOV-304 owns real domain adapters and durable command/recovery implementations.
-    tools: [],
+    tools: stageOneTools(),
   };
 }
 export async function assistantStatus() {

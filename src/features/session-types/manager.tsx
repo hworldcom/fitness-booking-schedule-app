@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { SessionActorBoundary } from "./actor-boundary";
 import { useRefreshOnReturn } from "@/components/use-refresh-on-return";
+import { useAssistantCommit } from "@/components/use-assistant-commit";
 
 import {
   SESSION_DURATIONS,
@@ -97,6 +98,10 @@ function Catalog() {
     }
   };
   useRefreshOnReturn(
+    () => void load(),
+    !!state && "types" in state && !busy && !draft && !review && !pending,
+  );
+  useAssistantCommit(
     () => void load(),
     !!state && "types" in state && !busy && !draft && !review && !pending,
   );

@@ -1,0 +1,703 @@
+import {
+  assistantRecord,
+  assistantUuid,
+  parseAssistantToolResult,
+  type AssistantEvent,
+  type AssistantMessage,
+  type AssistantRequest,
+  type AssistantToolResult,
+} from "@/domain/assistant";
+import { sessionUuid } from "@/domain/session-types";
+
+export type ChatItem = Readonly<{
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  requestText?: string;
+  results: readonly AssistantToolResult[];
+}>;
+export type ChatState = Readonly<{
+  open: boolean;
+  scope: string | null;
+  readiness: "unavailable" | "ready" | "exhausted";
+  resetsAt?: string;
+  items: readonly ChatItem[];
+  draft: string;
+  busy: boolean;
+  notice: string;
+  pending: AssistantToolResult | null;
+}>;
+const initial = (): ChatState => ({
+  open: false,
+  scope: null,
+  readiness: "unavailable",
+  items: [],
+  draft: "",
+  busy: false,
+  notice: "",
+  pending: null,
+});
+const bytes = (text: string) => new TextEncoder().encode(text).length;
+export function assistantHistory(
+  items: readonly ChatItem[],
+): AssistantMessage[] {
+  const history = items
+    .filter((i) => i.text.trim())
+    .map(({ role, text, requestText }) => ({
+      role,
+      text: requestText ?? text,
+    }));
+  while (
+    history.length > 1 &&
+    (history.length > 20 || bytes(history.map((i) => i.text).join("")) > 12000)
+  )
+    history.shift();
+  return history;
+}
+function eventValue(
+  value: unknown,
+  scope: string,
+  turnId: string,
+): AssistantEvent {
+  if (
+    !assistantRecord(value) ||
+    value.scope !== scope ||
+    value.turnId !== turnId ||
+    Object.keys(value).some(
+      (k) => !["type", "scope", "turnId", "text", "result", "code"].includes(k),
+    )
+  )
+    throw Error("Invalid assistant response");
+  if (
+    value.type === "text" &&
+    typeof value.text === "string" &&
+    Object.keys(value).length === 4
+  )
+    return value as AssistantEvent;
+  if (
+    ["start", "done"].includes(String(value.type)) &&
+    Object.keys(value).length === 3
+  )
+    return value as AssistantEvent;
+  if (
+    value.type === "error" &&
+    [
+      "denied",
+      "unavailable",
+      "invalid",
+      "limit",
+      "cancelled",
+      "conflict",
+      "unknown",
+    ].includes(String(value.code)) &&
+    Object.keys(value).length === 4
+  )
+    return value as AssistantEvent;
+  if (
+    value.type === "tool" &&
+    Object.keys(value).length === 4 &&
+    assistantRecord(value.result)
+  ) {
+    const result = parseAssistantToolResult(
+      value.result,
+      assistantUuid(value.result.operationId)
+        ? value.result.operationId
+        : undefined,
+    );
+    if (result) return { type: "tool", scope, turnId, result };
+  }
+  throw Error("Invalid assistant response");
+}
+const failures: Record<string, string> = {
+  limit:
+    "The assistant has reached its current limit. Check availability before trying again.",
+  denied:
+    "Your assistant access changed. Sign in again or use the coach workspace.",
+  conflict:
+    "This request cannot continue. Review the current state before making another change.",
+  unknown:
+    "A submitted change could not be verified. Check its outcome before requesting it again.",
+};
+// One in-memory instance per authorized tab identity. Never persist this state.
+export function createAssistantChat(
+  transport: typeof fetch = fetch,
+  committed: () => void = () => {},
+  uuid: () => string = () => crypto.randomUUID(),
+) {
+  let state = initial(),
+    generation = 0,
+    statusGeneration = 0;
+  let turn: AbortController | undefined,
+    statusRequest: AbortController | undefined,
+    pendingRequest: AbortController | undefined;
+  let pendingGeneration = 0,
+    commandActive = false;
+  const listeners = new Set<() => void>();
+  const publish = (patch: Partial<ChatState>) => {
+    state = { ...state, ...patch };
+    listeners.forEach((fn) => fn());
+  };
+  const clear = () => {
+    generation++;
+    statusGeneration++;
+    turn?.abort();
+    statusRequest?.abort();
+    pendingRequest?.abort();
+    pendingGeneration++;
+    state = initial();
+    listeners.forEach((fn) => fn());
+  };
+  const terminalResult = (result: AssistantToolResult) =>
+    ["committed", "rejected", "conflict", "denied"].includes(result.state);
+  const resultItems = (result: AssistantToolResult): readonly ChatItem[] => {
+    let found = false;
+    const items = state.items.map((item) => ({
+      ...item,
+      results: item.results.map((previous) => {
+        if (previous.operationId !== result.operationId) return previous;
+        found = true;
+        return result;
+      }),
+    }));
+    if (!found && terminalResult(result))
+      items.push({
+        id: uuid(),
+        role: "assistant",
+        text: "",
+        results: [result],
+      });
+    return items;
+  };
+  const notifyCommit = () => {
+    try {
+      committed();
+    } catch {
+      publish({
+        notice:
+          "Saved. Open the coach workspace to reload its current information.",
+      });
+    }
+  };
+  async function acknowledge(
+    result: AssistantToolResult,
+    scope: string,
+    epoch: number,
+  ) {
+    if (!result.operationId || !terminalResult(result)) return;
+    try {
+      const response = await transport("/api/assistant/commands", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          scope,
+          operationId: result.operationId,
+          action: "ack",
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw Error("Unverified acknowledgement");
+      const value = parseAssistantToolResult(
+        await response.json(),
+        result.operationId,
+      );
+      if (
+        !value ||
+        !terminalResult(value) ||
+        value.state !== result.state ||
+        value.target !== result.target ||
+        value.revision !== result.revision
+      )
+        throw Error("Unverified acknowledgement");
+      if (
+        epoch === generation &&
+        state.scope === scope &&
+        state.pending?.operationId === result.operationId
+      )
+        publish({ pending: null });
+    } catch {
+      if (epoch === generation)
+        publish({
+          notice:
+            "The outcome is verified, but recovery could not be closed. Verify it again before making another change.",
+        });
+    }
+  }
+  async function pending() {
+    if (!state.scope) return false;
+    const scope = state.scope,
+      epoch = generation,
+      current = ++pendingGeneration;
+    pendingRequest?.abort();
+    const abort = new AbortController();
+    pendingRequest = abort;
+    try {
+      const response = await transport(
+        "/api/assistant/commands?scope=" + scope,
+        {
+          cache: "no-store",
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]),
+        },
+      );
+      const value: unknown = await response.json();
+      if (epoch !== generation || current !== pendingGeneration) return false;
+      if (response.status === 403) {
+        clear();
+        return false;
+      }
+      if (
+        !response.ok ||
+        !assistantRecord(value) ||
+        value.state !== "ready" ||
+        value.scope !== scope
+      )
+        throw Error("Unverified recovery");
+      if (value.pending === null) {
+        if (!state.pending || terminalResult(state.pending))
+          publish({ pending: null });
+        return true;
+      }
+      if (
+        !assistantRecord(value.pending) ||
+        !assistantUuid(value.pending.operationId)
+      )
+        throw Error("Unverified recovery");
+      const result = parseAssistantToolResult(
+        value.pending,
+        value.pending.operationId,
+      );
+      if (!result) throw Error("Unverified recovery");
+      const existing = state.pending;
+      if (
+        !existing ||
+        existing.operationId !== result.operationId ||
+        (existing.state !== "needs-input" && !terminalResult(existing))
+      )
+        publish({ pending: result });
+      if (terminalResult(result)) {
+        publish({ pending: result, items: resultItems(result) });
+        if (result.state === "committed") notifyCommit();
+        await acknowledge(result, scope, epoch);
+      }
+      return true;
+    } catch {
+      if (epoch === generation && current === pendingGeneration)
+        publish({
+          notice:
+            "Pending changes could not be checked. Use the coach workspace and check again before requesting another change.",
+        });
+      return false;
+    }
+  }
+  async function action(
+    action: "apply" | "verify" | "discard",
+    operationId: string,
+    parent?: AbortController,
+  ) {
+    if (!state.scope || commandActive || !assistantUuid(operationId)) return;
+    commandActive = true;
+    const scope = state.scope,
+      epoch = generation,
+      abort = parent ?? new AbortController();
+    if (!parent) {
+      turn = abort;
+      publish({ busy: true, notice: "" });
+    }
+    const active = () =>
+      epoch === generation && !abort.signal.aborted && state.scope === scope;
+    const previous = state.pending;
+    try {
+      const response = await transport("/api/assistant/commands", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ scope, operationId, action }),
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
+      });
+      if (!active()) return;
+      if (response.status === 403) {
+        clear();
+        return;
+      }
+      if (!response.ok) throw Error("Unknown command outcome");
+      const result = parseAssistantToolResult(
+        await response.json(),
+        operationId,
+      );
+      if (
+        !result ||
+        result.operationId !== operationId ||
+        !["committed", "rejected", "conflict", "denied", "unknown"].includes(
+          result.state,
+        )
+      )
+        throw Error("Unknown command outcome");
+      if (!active()) return;
+      publish({
+        pending: result,
+        notice:
+          result.state === "committed"
+            ? "Saved. " +
+              (assistantRecord(result.data) &&
+              typeof result.data.message === "string"
+                ? result.data.message
+                : "")
+            : result.state === "unknown"
+              ? "The outcome is not yet verified."
+              : "This change was not applied. Review the result before making a new request.",
+        items: resultItems(result),
+      });
+      if (result.state === "committed") notifyCommit();
+      if (response.headers.get("x-movx-assistant-refresh") === "unavailable")
+        publish({
+          notice:
+            "Saved. Open the coach workspace to reload its current information.",
+        });
+      await acknowledge(result, scope, epoch);
+    } catch {
+      if (active()) {
+        const result: AssistantToolResult =
+          previous?.operationId === operationId && terminalResult(previous)
+            ? previous
+            : {
+                state: "unknown",
+                operationId,
+                ...(previous?.data ? { data: previous.data } : {}),
+              };
+        publish({
+          pending: result,
+          notice:
+            "The change’s outcome could not be verified. Verify it or retry this same change; do not request it as a new change.",
+          items: state.items.map((item) => ({
+            ...item,
+            results: item.results.map((r) =>
+              r.operationId === operationId ? result : r,
+            ),
+          })),
+        });
+      }
+    } finally {
+      commandActive = false;
+      if (!parent && active()) {
+        turn = undefined;
+        publish({ busy: false });
+      }
+    }
+  }
+  async function readiness() {
+    const current = ++statusGeneration,
+      epoch = generation;
+    statusRequest?.abort();
+    const abort = new AbortController();
+    statusRequest = abort;
+    try {
+      const response = await transport("/api/assistant", {
+        cache: "no-store",
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]),
+      });
+      const value: unknown = await response.json();
+      if (current !== statusGeneration || epoch !== generation) return false;
+      if (!response.ok || !assistantRecord(value)) throw Error("Unavailable");
+      if (value.state === "denied" || value.state === "premium-required") {
+        clear();
+        return false;
+      }
+      if (
+        !["ready", "exhausted"].includes(String(value.state)) ||
+        typeof value.scope !== "string" ||
+        !/^[a-f0-9]{64}$/.test(value.scope)
+      )
+        throw Error("Unavailable");
+      if (state.scope && state.scope !== value.scope) {
+        clear();
+        return false;
+      }
+      publish({
+        scope: value.scope,
+        readiness: value.state as "ready" | "exhausted",
+        resetsAt:
+          typeof value.resetsAt === "string" &&
+          Number.isFinite(Date.parse(value.resetsAt))
+            ? value.resetsAt
+            : undefined,
+      });
+      const recovered = await pending();
+      return (
+        recovered &&
+        current === statusGeneration &&
+        epoch === generation &&
+        state.readiness === "ready"
+      );
+    } catch {
+      if (current === statusGeneration && epoch === generation)
+        publish({ readiness: "unavailable" });
+      return false;
+    }
+  }
+  async function send(
+    context: AssistantRequest["context"],
+    selection?: { id: string; label: string },
+  ) {
+    if (state.busy || (!selection && !state.draft.trim())) return;
+    if (
+      selection &&
+      (!sessionUuid(selection.id) || selection.label.length > 500)
+    )
+      return;
+    const text = selection
+      ? `Use ${selection.label} for that change.`
+      : state.draft.trim();
+    if (text.length > 4000 || bytes(text) > 12000) {
+      publish({ notice: "Please shorten your message before sending." });
+      return;
+    }
+    // Fence a second submit while the independent current-eligibility read runs.
+    publish({ busy: true, notice: "" });
+    const epoch = generation;
+    if (!(await readiness()) || epoch !== generation || !state.scope) {
+      if (epoch === generation)
+        publish({
+          busy: false,
+          notice: "The assistant is unavailable. Your message is still here.",
+        });
+      return;
+    }
+    if (state.pending) {
+      publish({
+        busy: false,
+        notice:
+          "Resolve the pending change before sending another request. Your draft is still here.",
+      });
+      return;
+    }
+    const scope = state.scope,
+      turnId = uuid(),
+      answerId = uuid();
+    const items = [
+      ...state.items,
+      {
+        id: uuid(),
+        role: "user" as const,
+        text,
+        results: [],
+        ...(selection
+          ? {
+              requestText: `Use the exact record ${selection.id} for the previous requested change.`,
+            }
+          : {}),
+      },
+    ];
+    const request: AssistantRequest = {
+      turnId,
+      scope,
+      channel: "chat",
+      view: "coach",
+      context,
+      messages: assistantHistory(items),
+    };
+    publish({
+      items: [
+        ...items,
+        { id: answerId, role: "assistant", text: "", results: [] },
+      ],
+      draft: "",
+    });
+    const abort = new AbortController();
+    turn = abort;
+    const active = () => epoch === generation && !abort.signal.aborted;
+    const answer = (change: (item: ChatItem) => ChatItem) =>
+      publish({
+        items: state.items.map((i) => (i.id === answerId ? change(i) : i)),
+      });
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined,
+      started = false,
+      terminal = false,
+      total = 0,
+      textSize = 0;
+    try {
+      const response = await transport("/api/assistant", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(request),
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(50000)]),
+      });
+      if (!active()) return;
+      if (
+        !response.ok ||
+        !response.body ||
+        !response.headers
+          .get("content-type")
+          ?.startsWith("application/x-ndjson")
+      )
+        throw Error("Interrupted");
+      reader = response.body.getReader();
+      const decoder = new TextDecoder("utf-8", { fatal: true });
+      let buffer = "";
+      const accept = async (line: string) => {
+        if (!active()) return;
+        const event = eventValue(JSON.parse(line), scope, turnId);
+        if (
+          terminal ||
+          (!started && event.type !== "start" && event.type !== "error") ||
+          (started && event.type === "start")
+        )
+          throw Error("Invalid event order");
+        if (event.type === "start") started = true;
+        if (event.type === "text") {
+          textSize += bytes(event.text!);
+          if (textSize > 8192) throw Error("Reply too long");
+          answer((i) => ({ ...i, text: i.text + event.text }));
+        }
+        if (event.type === "tool") {
+          answer((i) => ({ ...i, results: [...i.results, event.result!] }));
+          const result = event.result!;
+          if (result.operationId) {
+            publish({ pending: result });
+            if (result.state === "committed") notifyCommit();
+            if (terminalResult(result)) await acknowledge(result, scope, epoch);
+            else if (
+              result.state === "needs-input" &&
+              assistantRecord(result.data) &&
+              result.data.applyMode === "direct" &&
+              active()
+            )
+              await action("apply", result.operationId, abort);
+          }
+        }
+        if (event.type === "error") {
+          terminal = true;
+          if (event.code === "denied") {
+            clear();
+            return;
+          }
+          publish({
+            notice:
+              failures[event.code!] ??
+              "The reply could not finish. Review any result cards before trying again.",
+          });
+          if (event.code === "limit") publish({ readiness: "unavailable" });
+        }
+        if (event.type === "done") {
+          terminal = true;
+          if (!state.notice)
+            publish({
+              notice:
+                state.pending?.state === "needs-input"
+                  ? "Review the proposed change before applying it."
+                  : "Reply ready.",
+            });
+        }
+      };
+      for (;;) {
+        const next = await reader.read();
+        if (!active()) return;
+        if (next.done) {
+          buffer += decoder.decode();
+          break;
+        }
+        total += next.value.byteLength;
+        if (total > 65536) throw Error("Reply too long");
+        buffer += decoder.decode(next.value, { stream: true });
+        for (
+          let at = buffer.indexOf("\n");
+          at !== -1;
+          at = buffer.indexOf("\n")
+        ) {
+          const line = buffer.slice(0, at);
+          buffer = buffer.slice(at + 1);
+          if (line.length > 16384) throw Error("Reply too long");
+          if (line.trim()) await accept(line);
+        }
+        if (buffer.length > 16384) throw Error("Reply too long");
+      }
+      if (buffer.trim()) await accept(buffer);
+      if (!terminal) throw Error("Interrupted");
+    } catch {
+      if (active())
+        publish({
+          notice:
+            "The reply was interrupted. A submitted change may still complete; review its outcome before requesting it again.",
+        });
+    } finally {
+      void reader?.cancel().catch(() => {});
+      if (active()) {
+        publish({ busy: false });
+        turn = undefined;
+      }
+    }
+  }
+  const interruptOutcome = () => {
+    if (
+      commandActive &&
+      state.pending?.operationId &&
+      !terminalResult(state.pending)
+    ) {
+      const unknown: AssistantToolResult = {
+        ...state.pending,
+        state: "unknown",
+      };
+      publish({
+        pending: unknown,
+        items: state.items.map((i) => ({
+          ...i,
+          results: i.results.map((r) =>
+            r.operationId === unknown.operationId ? unknown : r,
+          ),
+        })),
+      });
+    }
+  };
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    snapshot: () => state,
+    readiness,
+    send,
+    clear,
+    action,
+    pending,
+    suspend: () => {
+      interruptOutcome();
+      generation++;
+      statusGeneration++;
+      turn?.abort();
+      statusRequest?.abort();
+      pendingRequest?.abort();
+      pendingGeneration++;
+      publish({
+        busy: false,
+        ...(state.busy
+          ? {
+              notice:
+                "The reply was interrupted while checking access. Review any submitted change before requesting it again.",
+            }
+          : {}),
+      });
+    },
+    open: () => publish({ open: true }),
+    close: () => publish({ open: false }),
+    draft: (draft: string) => publish({ draft }),
+    stop: () => {
+      interruptOutcome();
+      generation++;
+      turn?.abort();
+      statusRequest?.abort();
+      pendingRequest?.abort();
+      pendingGeneration++;
+      publish({
+        busy: false,
+        notice:
+          "Reply stopped. This does not undo a submitted change; review its outcome before requesting it again.",
+      });
+    },
+    newChat: () => {
+      if (!state.busy) publish({ items: [], draft: "", notice: "" });
+    },
+  };
+}
+export type AssistantChat = ReturnType<typeof createAssistantChat>;

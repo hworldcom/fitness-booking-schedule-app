@@ -326,9 +326,11 @@ export function AvailabilityEditor({
       } catch {}
     }
     document.addEventListener("visibilitychange", checkAccess);
+    window.addEventListener("movx-assistant-committed", checkAccess);
     return () => {
       active = false;
       document.removeEventListener("visibilitychange", checkAccess);
+      window.removeEventListener("movx-assistant-committed", checkAccess);
     };
   }, [actions, initial.scope, month.from, month.through, clearAccess]);
 
