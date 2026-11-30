@@ -862,6 +862,84 @@ export async function rehearseAssistantStageOne({
   pass(
     "real browser chat automatically applies one direct plan, reload clears transcript and exact pending recovery commits once",
   );
+  const visibleWeekly = await invoke(
+    "get_availability",
+    { section: "weekly", from: null },
+    "Show my working hours.",
+  );
+  const visibleDates = await invoke(
+    "get_availability",
+    { section: "dates", from: null },
+    "Show my days off.",
+  );
+  const [profile] =
+    await database`select * from app.coach_profiles where profile_id=${coach.profileId}::uuid`;
+  const visibility = (value) =>
+    database.begin(async (tx) => {
+      await tx.unsafe("set local role app_runtime");
+      await tx`select set_config('app.current_auth_user_id',${coach.authId},true),set_config('app.current_profile_id',${coach.profileId},true),set_config('app.current_run_id',${coach.runId},true),set_config('app.current_run_role','member',true)`;
+      await tx`select app.upsert_owned_coach_profile(${profile.display_name},${profile.bio},array['Boxing'],${profile.timezone},${value},${profile.selected_gym_id}::uuid,${profile.location_kind === "independent" ? profile.public_location_label : null},${profile.location_kind === "independent" ? profile.latitude : null}::numeric,${profile.location_kind === "independent" ? profile.longitude : null}::numeric,${profile.location_kind === "independent" ? profile.location_source : null},${profile.location_kind === "independent" ? profile.location_provider : null})`;
+    });
+  await visibility("hidden");
+  try {
+    const hiddenWeekly = await invoke(
+      "get_availability",
+      { section: "weekly", from: null },
+      "Show my working hours.",
+    );
+    const hiddenDates = await invoke(
+      "get_availability",
+      { section: "dates", from: null },
+      "Show my days off.",
+    );
+    assert.deepEqual(hiddenWeekly.data.items, visibleWeekly.data.items);
+    assert.deepEqual(hiddenDates.data.items, visibleDates.data.items);
+    assert.ok(hiddenWeekly.data.items.some((item) => item.hours.length));
+    const commandCount = (
+      await database`select count(*)::int n from app.assistant_coach_commands where profile_id=${coach.profileId}::uuid`
+    )[0].n;
+    const blocked = await invoke(
+      "change_availability",
+      availabilityArgs,
+      "Clear Friday working hours.",
+      { apply: false },
+    );
+    assert.equal(blocked.state, "needs-input");
+    assert.equal(blocked.operationId, undefined);
+    assert.match(blocked.data.message, /Publish your coach profile/);
+    assert.equal(
+      (
+        await database`select count(*)::int n from app.assistant_coach_commands where profile_id=${coach.profileId}::uuid`
+      )[0].n,
+      commandCount,
+    );
+    const foreign = await athlete.context.request.post(
+      base + "/api/assistant",
+      {
+        headers: { origin: base },
+        data: {
+          scope,
+          turnId: randomUUID(),
+          channel: "chat",
+          view: "coach",
+          context: "availability",
+          messages: [{ role: "user", text: "Show my working hours." }],
+        },
+      },
+    );
+    assert.equal(foreign.status(), 403);
+    assert.equal(
+      (
+        await database`select visibility from app.coach_profiles where profile_id=${coach.profileId}::uuid`
+      )[0].visibility,
+      "hidden",
+    );
+    pass(
+      "approved hidden coach reads the same owned weekly/date policy, while hidden writes and foreign actors remain blocked",
+    );
+  } finally {
+    await visibility(profile.visibility);
+  }
   const before = await database`select count(*)::int n from auth.users`;
   assert.equal(
     before[0].n,

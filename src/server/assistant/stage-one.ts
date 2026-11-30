@@ -1341,11 +1341,10 @@ export function stageOneTools(): readonly AssistantTool[] {
     { section: choice(["weekly", "dates"]), from: optional(text(10)) },
     (p, a) =>
       owned(p, async (tx, coach) => {
-        if (
-          coach.visibility !== "visible" ||
-          coach.timezone !== "Europe/Berlin"
-        )
-          return { state: "denied" };
+        if (coach.timezone !== "Europe/Berlin")
+          return needs(
+            "Working-hours reads currently support Europe/Berlin scheduling.",
+          );
         const today = berlinAvailabilityDate(new Date()),
           from = typeof a.from === "string" ? a.from : today;
         if (!isAvailabilityDate(from) || from < today || from > day(today, 30))
