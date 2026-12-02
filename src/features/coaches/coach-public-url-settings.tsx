@@ -48,14 +48,14 @@ export function CoachPublicUrlSettings({
       } else
         setError(
           next.status === "conflict"
-            ? "Your username changed. Load the latest username and review its URL before confirming."
+            ? "Your username changed. Refresh URL settings and review its URL before confirming."
             : next.status === "signed-out"
               ? "Sign in again before confirming your public URL."
-              : "We couldn’t confirm your public URL. Nothing was published. Try loading the latest username.",
+              : "Your public URL settings could not be verified. Refresh URL settings to check the saved state.",
         );
     } catch {
       setError(
-        "Your confirmation could not be verified. Load the latest username to check its saved state.",
+        "Your confirmation could not be verified. Refresh URL settings to check its saved state.",
       );
     } finally {
       setPending(false);
@@ -74,7 +74,7 @@ export function CoachPublicUrlSettings({
       {result.status !== "ready" ? (
         <p role="status">
           Your public URL settings are unavailable. Save your coach profile
-          first, then load the latest username.
+          first, then refresh URL settings.
         </p>
       ) : !result.username ? (
         <p>
@@ -89,6 +89,10 @@ export function CoachPublicUrlSettings({
         <>
           <p className="coach-public-url-preview">
             movx.club/@{result.username}
+          </p>
+          <p>
+            <Link href="/account?section=login-security">Change username</Link>
+            {" in Account → Login & security to change this URL."}
           </p>
           {result.confirmed ? (
             <>
@@ -106,11 +110,7 @@ export function CoachPublicUrlSettings({
                   Open your public coach URL
                 </Link>
               )}
-              <p>
-                To change it, edit your username in{" "}
-                <Link href="/account?section=login-security">Account</Link>.
-                Previous public usernames remain reserved to you.
-              </p>
+              <p>Previous public usernames remain reserved to you.</p>
             </>
           ) : (
             <form onSubmit={submit}>
@@ -145,14 +145,16 @@ export function CoachPublicUrlSettings({
         </>
       )}
       {error && <p role="alert">{error}</p>}
-      <button
-        className="button secondary"
-        type="button"
-        disabled={pending}
-        onClick={() => void request(false)}
-      >
-        Load latest username
-      </button>
+      {(error || result.status !== "ready") && (
+        <button
+          className="button secondary"
+          type="button"
+          disabled={pending}
+          onClick={() => void request(false)}
+        >
+          {pending ? "Refreshing…" : "Refresh URL settings"}
+        </button>
+      )}
     </section>
   );
 }
