@@ -5,6 +5,9 @@ import { expandAvailabilityRanges } from "@/domain/effective-availability";
 import {
   assistantDates,
   assistantAvailabilityHours,
+  assistantAvailabilityCommandText,
+  assistantAvailabilityLocation,
+  assistantWeeklyHours,
   assistantHoursExact,
   assistantIntent,
   assistantTargetExact,
@@ -56,6 +59,162 @@ test("availability reads expose full ranges for each location without bridging b
     assistantAvailabilityHours([{ ...venue, localStartTime: "22:00" }], []),
     [{ location: "Unavailable venue", hours: ["22:00–23:00"] }],
   );
+});
+test("availability asks for a named location and offers only owned choices", () => {
+  const first = {
+    id: randomUUID(),
+    publicName: "Studio",
+    updatedAt: "2026-12-01T10:00:00Z",
+  };
+  const second = { ...first, id: randomUUID(), publicName: "Park" };
+  const text = "add working hours on tuesdays between 6pm and 7 pm";
+  const result = assistantAvailabilityLocation(
+    [first, second],
+    null,
+    text,
+    "tuesday 18:00–19:00",
+  );
+  assert.ok("state" in result);
+  assert.equal(result.state, "needs-input");
+  assert.ok(
+    result.data &&
+      typeof result.data === "object" &&
+      !Array.isArray(result.data),
+  );
+  assert.match(
+    String(result.data.message),
+    /Which training location.*tuesday 18:00–19:00/,
+  );
+  assert.match(
+    String(result.data.message),
+    /Reply with the saved location name/,
+  );
+  assert.doesNotMatch(String(result.data.message), /exact record/);
+  assert.deepEqual(result.data.choices, [
+    { id: first.id, label: "Studio" },
+    { id: second.id, label: "Park" },
+  ]);
+  assert.equal(
+    assistantAvailabilityLocation([first], null, text, "tuesday"),
+    first,
+  );
+  assert.equal(
+    assistantAvailabilityLocation(
+      [first, second],
+      "Park",
+      text + " at Park",
+      "tuesday",
+    ),
+    second,
+  );
+  assert.equal(
+    assistantAvailabilityLocation(
+      [first, second],
+      second.id,
+      text +
+        `\nUse the exact record ${second.id} for the previous requested change.`,
+      "tuesday",
+    ),
+    second,
+  );
+  assert.ok(
+    "state" in
+      assistantAvailabilityLocation([first, second], "Park", text, "tuesday"),
+  );
+  assert.ok(
+    "state" in
+      assistantAvailabilityLocation(
+        [first, { ...second, publicName: "Studio" }],
+        "Studio",
+        text + " at Studio",
+        "tuesday",
+      ),
+  );
+  const missing = assistantAvailabilityLocation([], null, text, "tuesday");
+  assert.ok("state" in missing);
+  assert.match(
+    String((missing.data as { message: string }).message),
+    /Add a training location in Profile/,
+  );
+});
+test("adding weekly hours preserves mornings and other days while replacement stays explicit", () => {
+  const location = {
+    locationId: randomUUID(),
+    locationUpdatedAt: "2026-12-01T10:00:00Z",
+  };
+  const existing = [
+    { ...location, isoWeekday: 2 as const, localStartTime: "10:00" },
+    { ...location, isoWeekday: 2 as const, localStartTime: "11:00" },
+    { ...location, isoWeekday: 1 as const, localStartTime: "09:00" },
+  ];
+  const requested = [{ ...location, localStartTime: "18:00" }];
+  const before = JSON.stringify(existing);
+  const added = assistantWeeklyHours(existing, [2], requested, true);
+  assert.ok(Array.isArray(added));
+  assert.deepEqual(added, [
+    ...existing,
+    { ...requested[0], isoWeekday: 2 as const },
+  ]);
+  assert.equal(JSON.stringify(existing), before);
+  const duplicate = assistantWeeklyHours(added, [2], requested, true);
+  assert.ok(!Array.isArray(duplicate) && "state" in duplicate);
+  assert.equal(duplicate.state, "ready");
+  const conflict = assistantWeeklyHours(
+    added,
+    [2],
+    [{ ...requested[0], locationId: randomUUID() }],
+    true,
+  );
+  assert.ok(!Array.isArray(conflict) && "state" in conflict);
+  assert.equal(conflict.state, "needs-input");
+  assert.match(
+    String((conflict.data as { message: string }).message),
+    /already has working hours at another location/,
+  );
+  assert.deepEqual(assistantWeeklyHours(existing, [2], requested, false), [
+    existing[2],
+    { ...requested[0], isoWeekday: 2 },
+  ]);
+});
+test("location replies retain the latest availability command without reviving an older Add", () => {
+  const request = {
+    scope,
+    turnId: randomUUID(),
+    channel: "chat" as const,
+    view: "coach" as const,
+    context: "availability" as const,
+    messages: [
+      { role: "user" as const, text: "Add Tuesday hours 18:00–19:00" },
+      { role: "user" as const, text: "Set Tuesday hours 10:00–12:00" },
+      { role: "user" as const, text: "At Studio" },
+    ],
+  };
+  assert.equal(
+    assistantAvailabilityCommandText(request),
+    "Set Tuesday hours 10:00–12:00",
+  );
+  assert.equal(
+    assistantAvailabilityCommandText({
+      ...request,
+      messages: [request.messages[0], request.messages[2]],
+    }),
+    "Add Tuesday hours 18:00–19:00",
+  );
+  const replacement = {
+    ...request,
+    messages: [
+      {
+        role: "user" as const,
+        text: "Replace Tuesday working hours with 18:00–19:00",
+      },
+    ],
+  };
+  assert.equal(assistantIntent(replacement, "availability").direct, true);
+  assert.equal(
+    assistantAvailabilityCommandText(replacement),
+    replacement.messages[0].text,
+  );
+  assert.equal(assistantIntent(replacement, "locations").direct, false);
 });
 test("Stage 1 registry is bounded, strict and excludes later-stage authority", () => {
   const one = { id: randomUUID(), name: "Lena", email: "one@example.invalid" };
@@ -211,6 +370,27 @@ test("Stage 1 registry is bounded, strict and excludes later-stage authority", (
   );
 });
 test("Berlin date resolution preserves calendar days through DST and bounded date batches", () => {
+  for (const [text, start, end] of [
+    ["add working hours on tuesdays between 6pm and 7 pm", 18, 19],
+    ["Tuesday 6 PM–7PM", 18, 19],
+    ["Tuesday 6:00pm until 7:00 pm", 18, 19],
+    ["Add Tuesday working hours between 8pm and 9 pm.", 20, 21],
+    ["Set Tuesday hours 18:00–19:00.", 18, 19],
+    ["Tuesday 12am–1am", 0, 1],
+    ["Tuesday 12pm to 1pm", 12, 13],
+    ["Tuesday 06:00–07:00", 6, 7],
+  ] as const)
+    assert.equal(assistantHoursExact(text, start, end), true, text);
+  for (const text of [
+    "between 6 and 7",
+    "6–7pm",
+    "16pm–19pm",
+    "6:30pm–7:30pm",
+    "7pm–6pm",
+    "11pm–1am",
+  ])
+    assert.equal(assistantHoursExact(text, 18, 19), false, text);
+  assert.equal(assistantHoursExact("between 6pm and 7 pm", 6, 7), false);
   assert.equal(
     assistantHoursExact("Monday 09:00–15:00 at Studio", 9, 15),
     true,
@@ -223,6 +403,7 @@ test("Berlin date resolution preserves calendar days through DST and bounded dat
     "9 to 15 pm",
     "19 to 15",
     "9.5 to 15",
+    "9 to 15.30",
   ]) {
     assert.equal(assistantHoursExact(text, 9, 15), false, text);
   }

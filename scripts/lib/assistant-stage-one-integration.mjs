@@ -388,6 +388,222 @@ export async function rehearseAssistantStageOne({
     "name-first external contact create/edit, bounded detail, saved-recipient invite/resend/revoke and canonical delivery records",
   );
 
+  // MOV-332: use disposable owned data and the real chat/command pipeline.
+  await invoke(
+    "change_availability",
+    {
+      ...availabilityArgs,
+      weekdays: [2],
+      ranges: [{ startHour: 10, endHour: 12, location: original.name }],
+    },
+    `Set Tuesday working hours 10:00–12:00 at ${original.name}.`,
+  );
+  const eveningVenue = await invoke(
+    "change_location",
+    { ...locationArgs, publicName: "Evening Choice Studio" },
+    "Create location Evening Choice Studio at Disposable Berlin venue, confirmed coordinates 52.52,13.41.",
+  );
+  const eveningArgs = {
+    ...availabilityArgs,
+    weekdays: [2],
+    ranges: [{ startHour: 18, endHour: 19, location: null }],
+  };
+  const reported = "add working hours on tuesdays between 6pm and 7 pm";
+  const beforeClarification = (
+    await database`select count(*)::int n from app.assistant_coach_commands where profile_id=${coach.profileId}::uuid and family='availability'`
+  )[0].n;
+  const clarification = await invoke(
+    "change_availability",
+    eveningArgs,
+    reported,
+    { apply: false },
+  );
+  assert.equal(clarification.state, "needs-input");
+  assert.equal(clarification.operationId, undefined);
+  assert.match(
+    clarification.data.message,
+    /Which training location.*tuesday 18:00–19:00/,
+  );
+  assert.ok(clarification.data.choices.length >= 2);
+  const guessed = await invoke(
+    "change_availability",
+    {
+      ...eveningArgs,
+      ranges: [{ ...eveningArgs.ranges[0], location: "Evening Choice Studio" }],
+    },
+    reported,
+    { apply: false },
+  );
+  assert.match(guessed.data.message, /Which training location/);
+  assert.equal(guessed.operationId, undefined);
+  assert.equal(
+    (
+      await database`select count(*)::int n from app.assistant_coach_commands where profile_id=${coach.profileId}::uuid and family='availability'`
+    )[0].n,
+    beforeClarification,
+  );
+
+  await coach.page.setViewportSize({ width: 1440, height: 1000 });
+  await coach.page.goto(base + "/coach", { waitUntil: "networkidle" });
+  await control({ tool: { name: "change_availability", args: eveningArgs } });
+  await coach.page.locator(".assistant-entry:visible").click();
+  const availabilityDialog = coach.page.getByRole("dialog", {
+    name: "Coach assistant",
+  });
+  await availabilityDialog
+    .getByRole("textbox", { name: "Message your assistant" })
+    .fill(reported);
+  await coach.page.keyboard.press("Enter");
+  await expect(availabilityDialog).toContainText("Which training location");
+  await expect(availabilityDialog).toContainText("18:00–19:00");
+  for (const width of [1440, 375, 320]) {
+    await coach.page.setViewportSize({ width, height: 1000 });
+    const bounds = await availabilityDialog.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    await expect(
+      availabilityDialog
+        .locator(".assistant-choices button")
+        .filter({ hasText: original.name }),
+    ).toBeVisible();
+    await coach.page.screenshot({
+      path: path.join(output, `availability-location-choice-${width}.png`),
+    });
+  }
+  await coach.page.setViewportSize({ width: 1440, height: 1000 });
+  await control({
+    tool: {
+      name: "change_availability",
+      args: {
+        ...eveningArgs,
+        ranges: [{ ...eveningArgs.ranges[0], location: original.id }],
+      },
+    },
+  });
+  const choice = availabilityDialog
+    .locator(".assistant-choices button")
+    .filter({ hasText: original.name });
+  await choice.focus();
+  await coach.page.keyboard.press("Enter");
+  await expect(
+    availabilityDialog.getByRole("button", { name: "Apply this change" }),
+  ).toBeVisible();
+  await expect(availabilityDialog).toContainText("Existing working hours");
+  const priorTuesday = await invoke(
+    "get_availability",
+    { section: "weekly", from: null },
+    "Show my weekly working hours.",
+  );
+  assert.deepEqual(
+    priorTuesday.data.items.find((d) => d.weekday === "tuesday").hours,
+    [{ location: original.name, hours: ["10:00–12:00"] }],
+  );
+  await availabilityDialog
+    .getByRole("button", { name: "Apply this change" })
+    .click();
+  await expect(
+    availabilityDialog.getByText("Saved", { exact: true }),
+  ).toBeVisible();
+  await expect.poll(pending, { timeout: 15000 }).toBeNull();
+  await coach.page.keyboard.press("Escape");
+  const afterAdd = await invoke(
+    "get_availability",
+    { section: "weekly", from: null },
+    "Show my weekly working hours.",
+  );
+  assert.deepEqual(
+    afterAdd.data.items.find((d) => d.weekday === "tuesday").hours,
+    [{ location: original.name, hours: ["10:00–12:00", "18:00–19:00"] }],
+  );
+  for (const item of priorTuesday.data.items.filter(
+    (d) => d.weekday !== "tuesday",
+  ))
+    assert.deepEqual(
+      afterAdd.data.items.find((d) => d.weekday === item.weekday),
+      item,
+    );
+  const duplicate = await invoke(
+    "change_availability",
+    {
+      ...eveningArgs,
+      ranges: [{ ...eveningArgs.ranges[0], location: original.name }],
+    },
+    reported + ` at ${original.name}.`,
+    { apply: false },
+  );
+  assert.equal(duplicate.state, "ready");
+  assert.equal(duplicate.operationId, undefined);
+  const overlap = await invoke(
+    "change_availability",
+    {
+      ...eveningArgs,
+      ranges: [{ ...eveningArgs.ranges[0], location: "Evening Choice Studio" }],
+    },
+    reported + " at Evening Choice Studio.",
+    { apply: false },
+  );
+  assert.equal(overlap.state, "needs-input");
+  assert.match(
+    overlap.data.message,
+    /already has working hours at another location/,
+  );
+  assert.equal(
+    (
+      await invoke(
+        "get_availability",
+        { section: "weekly", from: null },
+        "Show my weekly working hours.",
+      )
+    ).data.revision,
+    afterAdd.data.revision,
+  );
+  await invoke(
+    "change_location",
+    {
+      ...locationArgs,
+      action: "deactivate",
+      target: "Evening Choice Studio",
+      replacement: null,
+      publicName: null,
+      label: null,
+      latitude: null,
+      longitude: null,
+    },
+    "Deactivate location Evening Choice Studio.",
+  );
+  const sole = await invoke(
+    "change_availability",
+    {
+      ...availabilityArgs,
+      weekdays: [2],
+      ranges: [{ startHour: 20, endHour: 21, location: null }],
+    },
+    "Add Tuesday working hours between 8pm and 9 pm.",
+  );
+  assert.equal(sole.plan.data.applyMode, "direct");
+  await invoke(
+    "change_availability",
+    {
+      ...availabilityArgs,
+      weekdays: [2],
+      ranges: [{ startHour: 10, endHour: 12, location: original.name }],
+    },
+    `Set Tuesday working hours 10:00–12:00 at ${original.name}.`,
+  );
+  assert.deepEqual(
+    (
+      await invoke(
+        "get_availability",
+        { section: "weekly", from: null },
+        "Show my weekly working hours.",
+      )
+    ).data.items.find((d) => d.weekday === "tuesday").hours,
+    [{ location: original.name, hours: ["10:00–12:00"] }],
+  );
+  assert.ok(eveningVenue.target);
+  pass(
+    "reported 6pm–7pm request, explicit responsive location choices, keyboard follow-up/Apply, additive morning retention, duplicate/no-overwrite and sole-venue direct add",
+  );
+
   await invoke(
     "change_availability",
     {

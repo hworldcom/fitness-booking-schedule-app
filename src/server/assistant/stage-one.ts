@@ -24,7 +24,10 @@ import {
   type ExternalClient,
 } from "@/domain/external-clients";
 import { parseSessionTypeCommand, sessionUuid } from "@/domain/session-types";
-import type { CoachProjection } from "@/domain/coaches";
+import type {
+  CoachProjection,
+  CoachAvailabilityRuleInput,
+} from "@/domain/coaches";
 import { withAuthorizedActor } from "@/server/authorization/service";
 import {
   currentActorProjection,
@@ -270,6 +273,12 @@ export function assistantIntent(request: AssistantRequest, family: Family) {
     all = user.join("\n");
   const verb =
     /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:add|create|set|make|change|update|rename|edit|remove|deactivate|archive|restore|resend|send|revoke|invite|apply|take|clear|enable|disable)\b|^\s*i\s+(?:am|'m|will be)\s+(?:off|unavailable)\b/i;
+  const directive = (text: string) =>
+    verb.test(text) ||
+    (family === "availability" &&
+      /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:extend|replace)\b/i.test(
+        text,
+      ));
   const topics: Record<Family, RegExp> = {
     availability:
       /hours|availability|off|unavailable|monday|tuesday|wednesday|thursday|friday|saturday|sunday/i,
@@ -291,7 +300,7 @@ export function assistantIntent(request: AssistantRequest, family: Family) {
     latest,
     hasCommand: user.some(
       (t) =>
-        verb.test(t) &&
+        directive(t) &&
         topics[family].test(t) &&
         !hypothetical.test(instruction(t)),
     ),
@@ -300,7 +309,7 @@ export function assistantIntent(request: AssistantRequest, family: Family) {
       question.test(latest) ||
       compound.test(latest),
     direct:
-      verb.test(latest) &&
+      directive(latest) &&
       topics[family].test(latest) &&
       !hypothetical.test(instruction(latest)) &&
       !compound.test(latest),
@@ -363,10 +372,161 @@ export function assistantTargetExact<T extends { id: string }>(
   );
 }
 export function assistantHoursExact(text: string, start: number, end: number) {
-  return new RegExp(
-    `(?<![\\d.:])0?${start}(?::00)?\\s*(?:[-–—]|to|until)\\s*0?${end}(?::00)?(?![\\d.:]|\\s*(?:am|pm)\\b)`,
-    "i",
-  ).test(text);
+  const clock = "(\\d{1,2})(?::00)?\\s*(am|pm)?";
+  const boundary = "(?![\\p{L}\\d_:]|\\.\\d)";
+  for (const pattern of [
+    `(?<![\\p{L}\\d.:])${clock}\\s*(?:[-–—]|\\bto\\b|\\buntil\\b)\\s*${clock}${boundary}`,
+    `\\bbetween\\s+${clock}\\s+and\\s+${clock}${boundary}`,
+  ]) {
+    for (const match of text.matchAll(new RegExp(pattern, "giu"))) {
+      const [, rawStart, ampmStart, rawEnd, ampmEnd] = match;
+      const convert = (raw: string, period: string | undefined) => {
+        const hour = Number(raw);
+        if (period)
+          return hour >= 1 && hour <= 12
+            ? (hour % 12) + (period.toLowerCase() === "pm" ? 12 : 0)
+            : null;
+        return hour <= 23 ? hour : null;
+      };
+      // A shared/absent meridiem on a bare 1–12 pair is ambiguous; never guess it.
+      if (
+        !ampmStart &&
+        !ampmEnd &&
+        Number(rawStart) >= 1 &&
+        Number(rawStart) <= 12 &&
+        Number(rawEnd) >= 1 &&
+        Number(rawEnd) <= 12 &&
+        !rawStart.startsWith("0") &&
+        !rawEnd.startsWith("0") &&
+        !match[0].includes(":")
+      )
+        continue;
+      if (
+        !!ampmStart !== !!ampmEnd &&
+        ((!ampmStart && Number(rawStart) >= 1 && Number(rawStart) <= 12) ||
+          (!ampmEnd && Number(rawEnd) >= 1 && Number(rawEnd) <= 12))
+      )
+        continue;
+      const from = convert(rawStart, ampmStart),
+        through = convert(rawEnd, ampmEnd);
+      if (
+        from !== null &&
+        through !== null &&
+        from < through &&
+        from === start &&
+        through === end
+      )
+        return true;
+    }
+  }
+  return false;
+}
+export function assistantAvailabilityCommandText(request: AssistantRequest) {
+  return (
+    request.messages
+      .filter((message) => message.role === "user")
+      .map((message) => message.text)
+      .reverse()
+      .find(
+        (text) =>
+          assistantIntent(
+            { ...request, messages: [{ role: "user", text }] },
+            "availability",
+          ).direct,
+      ) ?? ""
+  );
+}
+type AvailabilityLocationChoice = Pick<
+  CoachProjection["locations"][number],
+  "id" | "publicName" | "updatedAt"
+>;
+export function assistantAvailabilityLocation<
+  T extends AvailabilityLocationChoice,
+>(
+  active: readonly T[],
+  target: AssistantJson,
+  intentText: string,
+  when: string,
+): T | AssistantToolResult {
+  if (target === null && active.length === 1) return active[0];
+  if (typeof target === "string") {
+    const matches = active.filter(
+      (location) =>
+        same(location.id, target) || same(location.publicName, target),
+    );
+    if (
+      matches.length === 1 &&
+      assistantTargetExact(
+        intentText,
+        matches[0],
+        active,
+        (location) => location.publicName,
+        false,
+      )
+    )
+      return matches[0];
+  }
+  return active.length
+    ? needs(
+        `Which training location should I use for ${when} (Europe/Berlin)? Reply with the saved location name, or choose one below.`,
+        {
+          choices: active.slice(0, 10).map((location) => ({
+            id: location.id,
+            label: location.publicName,
+          })),
+          href: "/profile/coach",
+        },
+      )
+    : needs(
+        "Add a training location in Profile → Locations first, then tell me where these working hours should apply.",
+        { href: "/profile/coach" },
+      );
+}
+export function assistantWeeklyHours(
+  existing: readonly CoachAvailabilityRuleInput[],
+  days: readonly number[],
+  requested: readonly AvailabilityHour[],
+  add: boolean,
+): readonly CoachAvailabilityRuleInput[] | AssistantToolResult {
+  const replacement = days.flatMap((isoWeekday) =>
+    requested.map((hour) => ({
+      ...hour,
+      isoWeekday: isoWeekday as CoachAvailabilityRuleInput["isoWeekday"],
+    })),
+  );
+  if (!add)
+    return [
+      ...existing.filter((hour) => !days.includes(hour.isoWeekday)),
+      ...replacement,
+    ];
+  const merged = [...existing];
+  let added = 0;
+  for (const hour of replacement) {
+    const prior = merged.find(
+      (current) =>
+        current.isoWeekday === hour.isoWeekday &&
+        current.localStartTime === hour.localStartTime,
+    );
+    if (prior && prior.locationId !== hour.locationId)
+      return needs(
+        `${weekdays[hour.isoWeekday - 1]} ${hour.localStartTime}–${String(Number(hour.localStartTime.slice(0, 2)) + 1).padStart(2, "0")}:00 already has working hours at another location. Choose a different time, or change the existing location in Calendar → Availability. Nothing was changed.`,
+        { href: "/coach" },
+      );
+    if (!prior) {
+      merged.push(hour);
+      added++;
+    }
+  }
+  return added
+    ? merged
+    : {
+        state: "ready",
+        data: {
+          message:
+            "Those hours are already included in your working hours. Nothing was changed.",
+          href: "/coach",
+        },
+      };
 }
 export function assistantAvailabilityHours(
   hours: readonly AvailabilityHour[],
@@ -551,24 +711,30 @@ async function prepare(
           endHour: number;
           location: string | null;
         }[];
+      const exactTimes = ranges.every((range) =>
+        assistantHoursExact(intent.latest, range.startHour, range.endHour),
+      );
+      if (intent.direct && ranges.length && !exactTimes)
+        return needs(
+          "What exact start and end times should I use? Please include am/pm on both times (for example, 6pm–7pm) or use 24-hour times (18:00–19:00). Working hours use whole hours and must end on the same day.",
+        );
       const expanded = [];
       for (const range of ranges) {
-        const target =
-          range.location === null && active.length === 1
-            ? active[0]
-            : selected(active, range.location);
+        const when = [
+          mode === "weekly"
+            ? days.map((d) => weekdays[d - 1]).join(", ")
+            : dates.join(", "),
+          `${String(range.startHour).padStart(2, "0")}:00–${String(range.endHour).padStart(2, "0")}:00`,
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const target = assistantAvailabilityLocation(
+          active,
+          range.location,
+          intent.direct ? intent.latest : intent.all,
+          when,
+        );
         if (isResult(target)) return target;
-        if (
-          range.location !== null &&
-          !assistantTargetExact(
-            intent.direct ? intent.latest : intent.all,
-            target,
-            active,
-            (row) => row.publicName,
-            false,
-          )
-        )
-          return needs("Specify the exact saved location for these hours.");
         expanded.push({
           startTime: `${String(range.startHour).padStart(2, "0")}:00`,
           endTime: `${String(range.endHour).padStart(2, "0")}:00`,
@@ -610,24 +776,30 @@ async function prepare(
           return needs(
             "Specify the weekdays and complete hours to replace; other weekdays will stay unchanged.",
           );
-        const replacement = days.flatMap((isoWeekday) =>
-          hours.map((hour) => ({ ...hour, isoWeekday })),
+        const commandText = assistantAvailabilityCommandText(request);
+        const add =
+          /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:add|extend)\b/i.test(
+            commandText,
+          );
+        const weeklyHours = assistantWeeklyHours(
+          policy.weeklyHours,
+          days,
+          hours,
+          add,
         );
+        if (isResult(weeklyHours)) return weeklyHours;
         const command = {
           operationId: operation,
           expectedRevision: policy.revision,
           kind: "weekly",
-          hours: [
-            ...policy.weeklyHours.filter((h) => !days.includes(h.isoWeekday)),
-            ...replacement,
-          ],
+          hours: weeklyHours,
         };
         const exactDays = days.every((d) =>
           new RegExp(`\\b${weekdays[d - 1]}s?\\b`, "i").test(intent.latest),
         );
         return plan(
           command,
-          `Replace ${days.map((d) => weekdays[d - 1]).join(", ")} working hours with ${ranges.length ? ranges.map((r) => `${r.startHour}:00–${r.endHour}:00 at ${r.location ?? active[0]?.publicName}`).join("; ") : "no hours"} (Europe/Berlin). Other weekdays and confirmed sessions stay unchanged.`,
+          `${add ? "Add" : "Replace"} ${days.map((d) => weekdays[d - 1]).join(", ")} working hours ${add ? "at" : "with"} ${expanded.length ? expanded.map((r) => `${r.startTime}–${r.endTime} at ${active.find((location) => location.id === r.locationId)!.publicName}`).join("; ") : "no hours"} (Europe/Berlin). ${add ? "Existing working hours, other weekdays and confirmed sessions stay unchanged." : "Other weekdays and confirmed sessions stay unchanged."}`,
           days.length > 1 ||
             !exactDays ||
             !exactHours ||
@@ -1420,7 +1592,7 @@ export function stageOneTools(): readonly AssistantTool[] {
     change(
       "availability",
       "change_availability",
-      "Prepare an explicitly requested whole-hour weekly/date change. Existing bookings are retained. Multiple weekdays/dates require explicit Apply.",
+      "Prepare an explicitly requested whole-hour weekly/date change. Weekly add/extend preserves existing hours; supply only the new ranges. Set/replace replaces the selected weekdays. Convert explicit am/pm times to 24-hour startHour/endHour. Use location:null when no location was named; never guess a saved venue. Existing bookings are retained. Multiple weekdays/dates require explicit Apply.",
       {
         mode: choice(["weekly", "unavailable", "custom", "restore"]),
         weekdays: array(integer(1, 7), 7),
