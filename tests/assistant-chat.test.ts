@@ -164,6 +164,70 @@ test("current readiness gates sends, retains limit conversation and does not ret
   assert.equal(f.chat.snapshot().scope, null);
   assert.equal(f.chat.snapshot().items.length, 0);
 });
+test("a cold scoped unavailable status keeps entry and draft without paid inference", async () => {
+  const f = fixture((input) => stream(input, [{ type: "done" }]));
+  f.status({ state: "unavailable", scope });
+  assert.equal(await f.chat.readiness(), false);
+  assert.equal(f.chat.snapshot().scope, scope);
+  assert.equal(f.chat.snapshot().readiness, "unavailable");
+  f.chat.open();
+  f.chat.draft("Show my hours");
+  await f.chat.send("general");
+  assert.equal(f.chat.snapshot().open, true);
+  assert.equal(f.chat.snapshot().draft, "Show my hours");
+  assert.equal(f.sends, 0);
+  assert.equal(f.applies, 0);
+
+  f.status({ state: "ready", scope });
+  assert.equal(await f.chat.readiness(), true);
+  assert.equal(f.chat.snapshot().draft, "Show my hours");
+  assert.equal(f.sends, 0);
+  assert.equal(f.applies, 0);
+});
+test("unverified unavailable and denied responses cannot establish entry", async () => {
+  for (const status of [
+    { state: "unavailable" },
+    { state: "unavailable", scope: "invalid" },
+    { state: "unavailable", scope: "A".repeat(64) },
+    { state: "denied", scope },
+    { state: "premium-required", scope },
+  ]) {
+    const f = fixture(() => {
+      throw Error("No inference expected");
+    });
+    f.status(status);
+    assert.equal(await f.chat.readiness(), false);
+    assert.equal(f.chat.snapshot().scope, null);
+    assert.equal(f.sends, 0);
+  }
+});
+test("paused access still clears private memory on denial or a different scope", async () => {
+  for (const status of [
+    { state: "denied" },
+    { state: "premium-required" },
+    { state: "unavailable", scope: "b".repeat(64) },
+  ]) {
+    const f = fixture((input) =>
+      stream(input, [
+        { type: "text", text: "Private reply" },
+        { type: "done" },
+      ]),
+    );
+    f.chat.draft("Private question");
+    await f.chat.send("general");
+    assert.equal(f.sends, 1);
+    f.status({ state: "unavailable", scope });
+    await f.chat.readiness();
+    assert.equal(f.chat.snapshot().items.length, 2);
+    f.chat.draft("Private draft");
+    f.status(status);
+    await f.chat.readiness();
+    assert.equal(f.chat.snapshot().scope, null);
+    assert.equal(f.chat.snapshot().items.length, 0);
+    assert.equal(f.chat.snapshot().draft, "");
+    assert.equal(f.sends, 1);
+  }
+});
 test("a verified commit survives a failed continuation or contextual refresh", async () => {
   const operationId = randomUUID();
   const f = fixture((input) =>

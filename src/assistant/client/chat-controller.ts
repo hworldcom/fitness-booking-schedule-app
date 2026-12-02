@@ -403,7 +403,7 @@ export function createAssistantChat(
         return false;
       }
       if (
-        !["ready", "exhausted"].includes(String(value.state)) ||
+        !["ready", "exhausted", "unavailable"].includes(String(value.state)) ||
         typeof value.scope !== "string" ||
         !/^[a-f0-9]{64}$/.test(value.scope)
       )
@@ -414,7 +414,7 @@ export function createAssistantChat(
       }
       publish({
         scope: value.scope,
-        readiness: value.state as "ready" | "exhausted",
+        readiness: value.state as ChatState["readiness"],
         resetsAt:
           typeof value.resetsAt === "string" &&
           Number.isFinite(Date.parse(value.resetsAt))

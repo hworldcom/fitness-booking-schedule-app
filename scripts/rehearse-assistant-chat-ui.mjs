@@ -208,7 +208,12 @@ try {
           mode === "hidden"
             ? { state: "denied" }
             : {
-                state: mode === "limit" ? "exhausted" : "ready",
+                state:
+                  mode === "limit"
+                    ? "exhausted"
+                    : mode === "unavailable"
+                      ? "unavailable"
+                      : "ready",
                 scope,
                 ...(mode === "limit"
                   ? { resetsAt: "2026-12-01T00:00:00+01:00" }
@@ -268,6 +273,45 @@ try {
     dialog = () => pageObject.getByRole("dialog", { name: "Coach assistant" }),
     composer = () =>
       pageObject.getByRole("textbox", { name: "Message your assistant" });
+  for (const width of [1440, 375, 320]) {
+    mode = "unavailable";
+    await pageObject.setViewportSize({ width, height: 852 });
+    await pageObject.goto(base + "/coach", {
+      waitUntil: "networkidle",
+      timeout: 90000,
+    });
+    await expect(entry()).toHaveCount(1);
+    const before = posts;
+    await entry().focus();
+    await pageObject.keyboard.press("Enter");
+    await expect(dialog()).toBeVisible();
+    await expect(dialog()).toContainText("temporarily unavailable");
+    await composer().fill("Keep while paused");
+    await expect(
+      dialog().getByRole("button", { name: "Send message" }),
+    ).toBeDisabled();
+    await pageObject.keyboard.press("Enter");
+    await dialog().getByRole("button", { name: "Check availability" }).click();
+    await expect(dialog()).toContainText("temporarily unavailable");
+    assert.equal(posts, before);
+    const bounds = await dialog().boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    await pageObject.screenshot({
+      path: path.join(output, `unavailable-chat-${width}.png`),
+    });
+    mode = "ready";
+    await dialog().getByRole("button", { name: "Check availability" }).click();
+    await expect(
+      dialog().getByRole("button", { name: "Send message" }),
+    ).toBeEnabled();
+    await expect(composer()).toHaveValue("Keep while paused");
+    assert.equal(posts, before);
+    await pageObject.keyboard.press("Escape");
+    await expect(entry()).toBeFocused();
+    pass(
+      `${width}px cold unavailable entry, keyboard panel, blocked send and read-only recovery`,
+    );
+  }
   for (const width of [1440, 375, 320]) {
     mode = "ready";
     await pageObject.setViewportSize({ width, height: 852 });
