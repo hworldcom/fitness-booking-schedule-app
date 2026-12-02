@@ -288,6 +288,10 @@ test("OpenAI wire stays private, bounded and nonpersistent; CRLF/chunked unicode
   assert.match(String(captured.instructions), /get_assistant_help/);
   assert.match(
     String(captured.instructions),
+    /conversational English as normal/,
+  );
+  assert.match(
+    String(captured.instructions),
     /never call a change tool for a question/,
   );
   assert.equal("previous_response_id" in captured, false);

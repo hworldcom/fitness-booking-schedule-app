@@ -51,7 +51,12 @@ export async function rehearseAssistantStageOne({
     name,
     args,
     text,
-    { apply = true, expected = "committed", channel = "chat" } = {},
+    {
+      apply = true,
+      expected = "committed",
+      channel = "chat",
+      history = [],
+    } = {},
   ) {
     await control({ tool: { name, args } });
     const response = await coach.context.request.post(base + "/api/assistant", {
@@ -62,7 +67,7 @@ export async function rehearseAssistantStageOne({
         channel,
         view: "coach",
         context: "general",
-        messages: [{ role: "user", text }],
+        messages: [...history, { role: "user", text }],
       },
     });
     assert.equal(response.status(), 200, await response.text());
@@ -145,6 +150,7 @@ export async function rehearseAssistantStageOne({
   };
   const availabilityArgs = {
     mode: "weekly",
+    weeklyAction: null,
     weekdays: [5],
     dates: [],
     ranges: [],
@@ -392,6 +398,144 @@ export async function rehearseAssistantStageOne({
     "default-session ambiguity and typo help show actionable guidance without catalog/journal writes; responsive keyboard chat continues to explicit let’s-create",
   );
 
+  // MOV-334: conversation is normal input; non-direct proposals need Apply.
+  const naturalName = "Conversation Strength";
+  const naturalStart = `I’d like a private session type named ${naturalName}.`;
+  const naturalArgs = { ...typeArgs, name: naturalName, durationMinutes: null };
+  const incomplete = await invoke(
+    "change_session_type",
+    naturalArgs,
+    naturalStart,
+    { apply: false },
+  );
+  assert.equal(incomplete.operationId, undefined);
+  assert.match(incomplete.data.message, /duration/);
+  await coach.page.goto(base + "/coach", { waitUntil: "networkidle" });
+  await coach.page.locator(".assistant-entry:visible").click();
+  const naturalDialog = coach.page.getByRole("dialog", {
+    name: "Coach assistant",
+  });
+  const naturalComposer = naturalDialog.getByRole("textbox", {
+    name: "Message your assistant",
+  });
+  await control({ tool: { name: "change_session_type", args: naturalArgs } });
+  await naturalComposer.fill(naturalStart);
+  await coach.page.keyboard.press("Enter");
+  await expect(naturalDialog).toContainText("duration");
+  await expect(
+    naturalDialog.getByRole("button", { name: "Apply this change" }),
+  ).toHaveCount(0);
+  await control({
+    tool: {
+      name: "change_session_type",
+      args: { ...naturalArgs, durationMinutes: 60 },
+    },
+  });
+  await naturalComposer.fill("An hour please.");
+  await coach.page.keyboard.press("Enter");
+  const naturalApply = naturalDialog.getByRole("button", {
+    name: "Apply this change",
+  });
+  await expect(naturalApply).toBeVisible();
+  await expect(naturalDialog).toContainText(`“${naturalName}”, 60 minutes`);
+  assert.equal(
+    (
+      await database`select count(*)::int n from app.coach_session_types where coach_profile_id=${coach.profileId}::uuid and name=${naturalName}`
+    )[0].n,
+    0,
+  );
+  assert.ok((await pending()).operationId);
+  for (const width of [1440, 375, 320]) {
+    await coach.page.setViewportSize({ width, height: 1000 });
+    const bounds = await naturalDialog.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    await expect(naturalApply).toBeVisible();
+    await coach.page.screenshot({
+      path: path.join(output, `conversational-review-${width}.png`),
+    });
+  }
+  await coach.page.setViewportSize({ width: 1440, height: 1000 });
+  await naturalApply.focus();
+  await coach.page.keyboard.press("Enter");
+  await expect(naturalDialog.getByText("Saved", { exact: true })).toBeVisible();
+  await expect.poll(pending).toBe(null);
+  const [naturalSaved] =
+    await database`select id,duration_minutes from app.coach_session_types where coach_profile_id=${coach.profileId}::uuid and name=${naturalName}`;
+  assert.equal(naturalSaved.duration_minutes, 60);
+  await coach.page.keyboard.press("Escape");
+  await expect(naturalDialog).toHaveCount(0);
+
+  const naturalHistory = [
+    { role: "user", text: naturalStart },
+    { role: "user", text: "An hour please." },
+  ];
+  const naturalEditArgs = {
+    ...typeArgs,
+    action: "edit",
+    target: naturalName,
+    name: null,
+    format: null,
+    durationMinutes: 75,
+  };
+  const shortEdit = await invoke(
+    "change_session_type",
+    naturalEditArgs,
+    "75 minutes please",
+    { apply: false, history: naturalHistory },
+  );
+  assert.equal(shortEdit.data.applyMode, "review");
+  assert.equal(
+    (
+      await database`select duration_minutes from app.coach_session_types where id=${naturalSaved.id}::uuid`
+    )[0].duration_minutes,
+    60,
+  );
+  assert.equal(
+    (await act("apply", shortEdit.operationId)).value.state,
+    "committed",
+  );
+  await act("ack", shortEdit.operationId);
+  const naturalSnapshot = await typeSnapshot();
+  for (const text of [
+    "Thanks!",
+    "Yes",
+    "I love pizza",
+    "Don’t change the session type.",
+    "Could you explain how session types work?",
+    'For reference: "Create a session type named Conversation Strength"',
+  ]) {
+    const blocked = await invoke("change_session_type", naturalEditArgs, text, {
+      apply: false,
+      history: naturalHistory,
+    });
+    assert.equal(blocked.operationId, undefined, text);
+    assert.equal(await pending(), null, text);
+  }
+  assert.deepEqual(await typeSnapshot(), naturalSnapshot);
+  const lifecycle = {
+    ...typeArgs,
+    action: "archive",
+    target: naturalName,
+    name: null,
+    format: null,
+    durationMinutes: null,
+  };
+  const archiveNatural = await invoke(
+    "change_session_type",
+    lifecycle,
+    `I no longer offer ${naturalName} as a session type.`,
+  );
+  assert.equal(archiveNatural.plan.data.applyMode, "review");
+  const restoreNatural = await invoke(
+    "change_session_type",
+    { ...lifecycle, action: "restore" },
+    `I’d like ${naturalName} session type available again.`,
+  );
+  assert.equal(restoreNatural.plan.data.applyMode, "review");
+  pass(
+    "conversational multi-turn type create/duration reply and lifecycle paraphrases require review; questions, negation, quotes, acknowledgements and unrelated replies cannot revive a write",
+  );
+
   const location = await invoke(
     "change_location",
     locationArgs,
@@ -411,7 +555,7 @@ export async function rehearseAssistantStageOne({
     },
     "Rename location Stage One Studio to Stage One Updated Studio.",
   );
-  await invoke(
+  const naturalPrimary = await invoke(
     "change_location",
     {
       ...locationArgs,
@@ -422,8 +566,9 @@ export async function rehearseAssistantStageOne({
       latitude: null,
       longitude: null,
     },
-    "Make location Stage One Updated Studio my primary location.",
+    "I’d like Stage One Updated Studio as my main training location.",
   );
+  assert.equal(naturalPrimary.plan.data.applyMode, "review");
   const original = venues.data.items.find((v) => v.primary);
   assert.ok(original);
   await invoke(
@@ -447,9 +592,9 @@ export async function rehearseAssistantStageOne({
   const external = await invoke(
     "change_external_athlete",
     clientArgs,
-    "Add Lena Stage One as an external athlete.",
+    "I’d like Lena Stage One in my external athlete list.",
   );
-  assert.equal(external.plan.data.applyMode, "direct");
+  assert.equal(external.plan.data.applyMode, "review");
   const clientId = external.target.split(":")[1];
   await invoke(
     "change_external_athlete",
@@ -483,8 +628,9 @@ export async function rehearseAssistantStageOne({
   const invited = await invoke(
     "change_external_invitation",
     { action: "send", target: "Lena Updated", matchEmail: null },
-    "Invite external athlete Lena Updated.",
+    "I’d like Lena Updated to receive an invitation.",
   );
+  assert.equal(invited.plan.data.applyMode, "review");
   assert.ok(invited.data.invitation.id);
   await database`update app.coach_client_invitations set created_at=clock_timestamp()-interval '61 seconds' where id=${invited.data.invitation.id}::uuid and coach_profile_id=${coach.profileId}::uuid`;
   const resent = await invoke(
@@ -718,6 +864,86 @@ export async function rehearseAssistantStageOne({
     "reported 6pm–7pm request, explicit responsive location choices, keyboard follow-up/Apply, additive morning retention, duplicate/no-overwrite and sole-venue direct add",
   );
 
+  const conversationalHours = {
+    ...availabilityArgs,
+    weeklyAction: "add",
+    weekdays: [2],
+    ranges: [{ startHour: 18, endHour: 19, location: original.name }],
+  };
+  const hoursStatement = `I can teach on Tuesdays from 6pm to 7pm at ${original.name}.`;
+  const conflictingMode = await invoke(
+    "change_availability",
+    { ...conversationalHours, weeklyAction: "replace" },
+    `Add Tuesday hours 18:00–19:00 at ${original.name}.`,
+    { apply: false },
+  );
+  assert.equal(conflictingMode.operationId, undefined);
+  assert.match(conflictingMode.data.message, /request says to add/);
+  const guessedHours = await invoke(
+    "change_availability",
+    conversationalHours,
+    `I need Tuesday working hours at ${original.name}.`,
+    { apply: false },
+  );
+  assert.equal(guessedHours.operationId, undefined);
+  assert.match(guessedHours.data.message, /exact start and end/);
+
+  const clarifyMode = await invoke(
+    "change_availability",
+    { ...conversationalHours, weeklyAction: null },
+    hoursStatement,
+    { apply: false },
+  );
+  assert.equal(clarifyMode.operationId, undefined);
+  assert.match(clarifyMode.data.message, /add these hours.*replace/);
+  const beforeConversationalHours = await invoke(
+    "get_availability",
+    { section: "weekly", from: null },
+    "Show my working hours.",
+  );
+  const hoursReview = await invoke(
+    "change_availability",
+    conversationalHours,
+    hoursStatement,
+    { apply: false },
+  );
+  assert.equal(hoursReview.data.applyMode, "review");
+  const waitingHours = await invoke(
+    "get_availability",
+    { section: "weekly", from: null },
+    "Show my working hours.",
+  );
+  assert.deepEqual(
+    waitingHours.data.items,
+    beforeConversationalHours.data.items,
+  );
+  assert.equal(
+    (await act("apply", hoursReview.operationId)).value.state,
+    "committed",
+  );
+  await act("ack", hoursReview.operationId);
+  const naturalHours = await invoke(
+    "get_availability",
+    { section: "weekly", from: null },
+    "Show my working hours.",
+  );
+  assert.deepEqual(
+    naturalHours.data.items.find((d) => d.weekday === "tuesday").hours,
+    [{ location: original.name, hours: ["10:00–12:00", "18:00–19:00"] }],
+  );
+  await invoke(
+    "change_availability",
+    {
+      ...availabilityArgs,
+      weekdays: [2],
+      ranges: [{ startHour: 10, endHour: 12, location: original.name }],
+    },
+    `Set Tuesday hours 10:00–12:00 at ${original.name}.`,
+  );
+  pass(
+    "conversational location, athlete, invitation and weekly hours actions use review; weeklyAction is clarified and Add preserves existing morning cells",
+  );
+
   await invoke(
     "change_availability",
     {
@@ -841,7 +1067,13 @@ export async function rehearseAssistantStageOne({
   assert.deepEqual(await snapshot(), beforeBooking);
   const off = await invoke(
     "change_availability",
-    { mode: "unavailable", weekdays: [], dates: [date], ranges: [] },
+    {
+      mode: "unavailable",
+      weeklyAction: null,
+      weekdays: [],
+      dates: [date],
+      ranges: [],
+    },
     `I am off ${date}.`,
   );
   assert.equal(off.data.retainedSessionCount, 1);
@@ -850,6 +1082,7 @@ export async function rehearseAssistantStageOne({
     "change_availability",
     {
       mode: "custom",
+      weeklyAction: null,
       weekdays: [],
       dates: [date],
       ranges: [{ startHour: 10, endHour: 13, location: original.name }],
@@ -877,7 +1110,13 @@ export async function rehearseAssistantStageOne({
   assert.equal(request.requestStatus, "pending");
   const restored = await invoke(
     "change_availability",
-    { mode: "restore", weekdays: [], dates: [date], ranges: [] },
+    {
+      mode: "restore",
+      weeklyAction: null,
+      weekdays: [],
+      dates: [date],
+      ranges: [],
+    },
     `Restore weekly hours on ${date}.`,
   );
   assert.equal(restored.data.closedRequestCount, 1);
@@ -902,7 +1141,13 @@ export async function rehearseAssistantStageOne({
   assert.deepEqual(await snapshot(), beforeBooking);
   const batch = await invoke(
     "change_availability",
-    { mode: "unavailable", weekdays: [], dates: [day(4), day(5)], ranges: [] },
+    {
+      mode: "unavailable",
+      weeklyAction: null,
+      weekdays: [],
+      dates: [day(4), day(5)],
+      ranges: [],
+    },
     `Take ${day(4)} through ${day(5)} off.`,
     { apply: false },
   );

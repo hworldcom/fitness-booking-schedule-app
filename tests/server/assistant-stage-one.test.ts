@@ -13,6 +13,8 @@ import {
   assistantTargetExact,
   assistantSessionTypeHelp,
   assistantAmbiguousDefaultSession,
+  assistantConversationalEvidence,
+  assistantDurationExact,
   stageOneTools,
 } from "@/server/assistant/stage-one";
 import { assistantCommandHttp } from "@/server/assistant/command-http";
@@ -31,6 +33,129 @@ const scope = "a".repeat(64),
       runRole: "member",
     },
   };
+test("conversational evidence accepts paraphrases and contextual fields without authorizing direct writes", () => {
+  const request = (text: string) => ({
+    scope,
+    turnId: operationId,
+    channel: "chat" as const,
+    view: "coach" as const,
+    context: "general" as const,
+    messages: [{ role: "user" as const, text }],
+  });
+  const examples = [
+    [
+      "I’d like a private session type named Natural Strength for an hour.",
+      "session-types",
+      { action: "create", name: "Natural Strength", durationMinutes: 60 },
+    ],
+    [
+      "I need Tuesday hours from 6pm to 7pm at Studio.",
+      "availability",
+      { mode: "weekly", weeklyAction: "add" },
+    ],
+    [
+      "This venue should be my main training location: Studio.",
+      "locations",
+      { action: "set-primary", target: "Studio" },
+    ],
+    [
+      "Lena belongs on my external athlete list.",
+      "external-athletes",
+      { action: "create", name: "Lena" },
+    ],
+    [
+      "I’d like Lena to receive an invitation.",
+      "invitations",
+      { action: "send", target: "Lena" },
+    ],
+    [
+      "75 minutes please",
+      "session-types",
+      { action: "edit", durationMinutes: 75 },
+    ],
+    [
+      "I need it to last an hour",
+      "session-types",
+      { action: "create", durationMinutes: 60 },
+    ],
+  ] as const;
+  for (const [text, family, args] of examples) {
+    const input = request(text);
+    assert.equal(assistantIntent(input, family).direct, false, text);
+    assert.equal(
+      assistantConversationalEvidence(input, family, args),
+      true,
+      text,
+    );
+  }
+  const followup = {
+    ...request("Make it my main one."),
+    messages: [
+      {
+        role: "user" as const,
+        text: "I’d like to change Studio training location.",
+      },
+      { role: "assistant" as const, text: "What would you like to change?" },
+      { role: "user" as const, text: "Make it my main one." },
+    ],
+  };
+  assert.equal(
+    assistantConversationalEvidence(followup, "locations", {
+      action: "set-primary",
+      target: "Studio",
+    }),
+    true,
+  );
+  for (const text of [
+    "What changes can I apply?",
+    " Could you explain session types?",
+    "I’d like to know how session types work.",
+    "Don’t create the external athlete Lena.",
+    "Create external athlete Lena but do not save.",
+    "Never mind",
+    "thanks",
+    "yes",
+    "I love pizza",
+    '"Create external athlete Lena"',
+    'For reference: "Create external athlete Lena"',
+    "I’d like Lena added and invite her.",
+  ]) {
+    const input = {
+      ...request(text),
+      messages: [
+        { role: "user" as const, text: "Add external athlete Lena." },
+        { role: "user" as const, text },
+      ],
+    };
+    assert.equal(
+      assistantConversationalEvidence(input, "external-athletes", {
+        action: "create",
+        name: "Lena",
+      }),
+      false,
+      text,
+    );
+  }
+});
+test("supported conversational session durations preserve exact values", () => {
+  for (const [text, duration] of [
+    ["an hour", 60],
+    ["one hour and a half", 90],
+    ["an hour and a quarter", 75],
+    ["1 hr and 15 minutes", 75],
+    ["ninety minutes", 90],
+    ["seventy-five minutes", 75],
+    ["75", 75],
+  ] as const)
+    assert.equal(assistantDurationExact(text, duration), true, text);
+  for (const text of [
+    "two hours",
+    "an hour and ten minutes",
+    "an hour and a half",
+    "I have not chosen a duration",
+  ])
+    assert.equal(assistantDurationExact(text, 60), false, text);
+});
 test("session-type guidance offers an answerable next step without mutation authority", () => {
   const request = (text: string) => ({
     scope,
@@ -53,7 +178,7 @@ test("session-type guidance offers an answerable next step without mutation auth
     assert.equal(
       assistantIntent(request(`${prefix} create a location`), "locations")
         .direct,
-      false,
+      true,
     );
   }
   for (const text of [
@@ -436,11 +561,17 @@ test("Stage 1 registry is bounded, strict and excludes later-stage authority", (
   )!;
   const hours = {
     mode: "weekly",
+    weeklyAction: null,
     weekdays: [5],
     dates: [],
     ranges: [{ startHour: 9, endHour: 15, location: "Studio" }],
   };
   assert.deepEqual(availability.parse(hours), hours);
+  assert.deepEqual(availability.parse({ ...hours, weeklyAction: "add" }), {
+    ...hours,
+    weeklyAction: "add",
+  });
+  assert.equal(availability.parse({ ...hours, weeklyAction: "guess" }), null);
   assert.equal(
     availability.parse({
       ...hours,

@@ -265,59 +265,154 @@ function resolve<T extends { id: string }>(
 }
 const isResult = (value: unknown): value is AssistantToolResult =>
   assistantRecord(value) && typeof value.state === "string";
+const conversationText = (text: string) => text.replaceAll("’", "'");
+const unquotedInstruction = (text: string) =>
+  conversationText(text).replace(/"[^"\n]*"|“[^”\n]*”/g, "");
+const familyTopics: Record<Family, RegExp> = {
+  availability:
+    /hours|availability|off|unavailable|monday|tuesday|wednesday|thursday|friday|saturday|sunday/i,
+  "session-types": /session|offering|class|private|group/i,
+  locations: /location|venue|studio|gym|place/i,
+  "external-athletes": /external|athlete|client|contact/i,
+  invitations: /invit|resend|revoke/i,
+};
 export function assistantIntent(request: AssistantRequest, family: Family) {
   const user = request.messages
       .filter((m) => m.role === "user")
       .map((m) => m.text),
     latest = user.at(-1) ?? "",
     all = user.join("\n");
-  const verb =
-    /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:add|create|set|make|change|update|rename|edit|remove|deactivate|archive|restore|resend|send|revoke|invite|apply|take|clear|enable|disable)\b|^\s*i\s+(?:am|'m|will be)\s+(?:off|unavailable)\b/i;
-  const directive = (text: string) =>
-    verb.test(
-      family === "session-types"
-        ? text.replace(/^\s*let(?:['’]?s|\s+us)\s+/i, "")
-        : text,
-    ) ||
-    (family === "availability" &&
-      /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:extend|replace)\b/i.test(
-        text,
-      ));
-  const topics: Record<Family, RegExp> = {
-    availability:
-      /hours|availability|off|unavailable|monday|tuesday|wednesday|thursday|friday|saturday|sunday/i,
-    "session-types": /session|offering|class|private|group/i,
-    locations: /location|venue|studio|gym|place/i,
-    "external-athletes": /external|athlete|client|contact/i,
-    invitations: /invit|resend|revoke/i,
+  const directive = (text: string) => {
+    const normalized = conversationText(text).replace(
+      /^\s*let(?:'?s|\s+us)\s+/i,
+      "",
+    );
+    return (
+      /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:add|create|set|make|change|update|rename|edit|remove|deactivate|archive|restore|resend|send|revoke|invite|apply|take|clear|enable|disable)\b|^\s*i\s+(?:am|'m|will be)\s+(?:off|unavailable)\b/i.test(
+        normalized,
+      ) ||
+      (family === "availability" &&
+        /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:extend|replace)\b/i.test(
+          normalized,
+        ))
+    );
   };
   const hypothetical =
-    /\b(?:don't|do not|not yet|never|draft|what if|would happen|thinking|maybe|consider|preview only)\b/i;
-  const instruction = (text: string) =>
-    text.replace(/"[^"\n]*"|“[^”\n]*”/g, "");
+    /\b(?:don't|do not|not yet|never|draft|what if|would happen|thinking|maybe|consider|preview only|never mind|nevermind|forget it|forget that|cancel that|not now|leave it unchanged|leave it as is)\b/i;
   const question =
-    /^\s*(?:what|why|how|when|where|is|are|does|should|show|list|tell|explain|can i|could i)\b/i;
+    /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:what|why|how|when|where|is|are|does|should|show|list|tell|explain|can i|could i|would i|may i|do you|help me understand)\b|\b(?:want|like|need)\s+to\s+(?:know|understand|learn)\b|\b(?:just|only)\s+asking\b/i;
   const compound =
     /\b(?:and then|then|also|and\s+(?:add|create|set|make|change|edit|rename|update|remove|deactivate|invite|resend|send|revoke|archive|restore|clear|enable|disable))\b/i;
+  const pureQuote = /^\s*(?:"[^"\n]*"|'[^'\n]*'|“[^”\n]*”)\s*[.!?]?\s*$/;
+  const blocked = (text: string) =>
+    hypothetical.test(unquotedInstruction(text)) ||
+    question.test(unquotedInstruction(text)) ||
+    compound.test(unquotedInstruction(text)) ||
+    pureQuote.test(text);
   return {
     all,
     latest,
     hasCommand: user.some(
-      (t) =>
-        directive(t) &&
-        topics[family].test(t) &&
-        !hypothetical.test(instruction(t)),
+      (t) => directive(t) && familyTopics[family].test(t) && !blocked(t),
     ),
-    blocked:
-      hypothetical.test(instruction(latest)) ||
-      question.test(latest) ||
-      compound.test(latest),
+    blocked: blocked(latest),
+    directive: directive(latest) && !blocked(latest),
     direct:
       directive(latest) &&
-      topics[family].test(latest) &&
-      !hypothetical.test(instruction(latest)) &&
-      !compound.test(latest),
+      familyTopics[family].test(latest) &&
+      !blocked(latest),
   };
+}
+// Conversational meaning is interpreted by the model. This only checks that a
+// review proposal relates to the current user message; it never permits auto-apply.
+export function assistantConversationalEvidence(
+  request: AssistantRequest,
+  family: Family,
+  args: Args,
+) {
+  const intent = assistantIntent(request, family),
+    text = unquotedInstruction(intent.latest).trim();
+  if (
+    intent.blocked ||
+    !text ||
+    /^(?:yes|yeah|yep|ok(?:ay)?|sure|thanks|thank you|great|sounds good|go ahead|please do|no)[.!?\s]*$/i.test(
+      text,
+    )
+  )
+    return false;
+  if (familyTopics[family].test(text)) return true;
+  if (
+    intent.directive &&
+    request.messages
+      .slice(0, -1)
+      .some(
+        (message) =>
+          message.role === "user" &&
+          familyTopics[family].test(message.text) &&
+          !assistantIntent({ ...request, messages: [message] }, family).blocked,
+      )
+  )
+    return true;
+  const contains = (value: AssistantJson): boolean =>
+    Array.isArray(value)
+      ? value.some(contains)
+      : assistantRecord(value)
+        ? Object.values(value).some(contains)
+        : typeof value === "string"
+          ? value.length >= 2 && mentioned(text, value)
+          : typeof value === "number" && mentioned(text, value);
+  return (
+    Object.entries(args).some(
+      ([key, value]) => key !== "mode" && contains(value),
+    ) ||
+    (typeof args.durationMinutes === "number" &&
+      assistantDurationExact(text, args.durationMinutes))
+  );
+}
+export function assistantDurationExact(text: string, duration: number) {
+  if (mentioned(text, duration)) return true;
+  const normalized = conversationText(text).toLowerCase();
+  const words: Record<number, string> = {
+    60: "sixty",
+    75: "seventy[ -]five",
+    90: "ninety",
+  };
+  if (
+    words[duration] &&
+    new RegExp(`\\b${words[duration]}\\s*(?:minutes?|mins?)\\b`, "i").test(
+      normalized,
+    )
+  )
+    return true;
+  for (const match of normalized.matchAll(
+    /\b(?:an?|one|1)\s*(?:hour|hr)\b(?:\s+and\s+(?:(?:a\s+)?(half|quarter)|(?:15|fifteen|30|thirty)\s*(?:minutes?|mins?)))?\b(?!\s+and\b)/g,
+  )) {
+    const value = match[0];
+    const minutes = /half|30|thirty/.test(value)
+      ? 90
+      : /quarter|15|fifteen/.test(value)
+        ? 75
+        : 60;
+    if (minutes === duration) return true;
+  }
+  return false;
+}
+function assistantFamilyGuidance(family: Family): AssistantToolResult {
+  const message: Record<Exclude<Family, "session-types">, string> = {
+    availability:
+      "Which weekday or date, start and end times, and training location should I use? You can reply naturally, for example: I’d like to add Tuesday hours from 6pm to 7pm at Studio. Tell me whether to add hours or replace that day’s hours.",
+    locations:
+      "Which training location would you like to add or change? Tell me its saved name and the change. A new address needs a confirmed map location; I can help with the remaining details.",
+    "external-athletes":
+      "Who would you like to add or update? Tell me the athlete’s name and optionally an email, or the saved contact and what should change. Adding a contact does not send an invitation.",
+    invitations:
+      "Which external athlete’s invitation should I send, resend or revoke? Tell me their saved name. Invitations use the saved email; you can review the proposed recipient and action before applying.",
+  };
+  return needs(
+    family === "session-types"
+      ? "Would you like to create or change a session type? Tell me its name, format and duration, or which saved type to edit."
+      : message[family],
+  );
 }
 type SessionTypeHelpRow = Pick<
   Awaited<ReturnType<typeof ownedSessionTypes>>[number],
@@ -470,13 +565,20 @@ export function assistantAvailabilityCommandText(request: AssistantRequest) {
       .filter((message) => message.role === "user")
       .map((message) => message.text)
       .reverse()
-      .find(
-        (text) =>
-          assistantIntent(
-            { ...request, messages: [{ role: "user", text }] },
-            "availability",
-          ).direct,
-      ) ?? ""
+      .find((text) => {
+        const intent = assistantIntent(
+          { ...request, messages: [{ role: "user", text }] },
+          "availability",
+        );
+        return (
+          !intent.blocked &&
+          (intent.direct ||
+            (familyTopics.availability.test(text) &&
+              /\b(?:add|extend|replace|set|make|change|update|clear|remove)\b/i.test(
+                unquotedInstruction(text),
+              )))
+        );
+      }) ?? ""
   );
 }
 type AvailabilityLocationChoice = Pick<
@@ -678,19 +780,18 @@ async function prepare(
   operation: string,
 ): Promise<Plan | AssistantToolResult> {
   const intent = assistantIntent(request, family);
+  const relevant =
+    intent.direct || assistantConversationalEvidence(request, family, args);
   if (
     family === "session-types" &&
-    (!intent.hasCommand ||
+    (!relevant ||
       intent.blocked ||
       assistantAmbiguousDefaultSession(intent.latest))
   )
     return owned(principal, async (tx) =>
       assistantSessionTypeHelp(await ownedSessionTypes(tx, principal.actor)),
     );
-  if (!intent.hasCommand || intent.blocked)
-    return needs(
-      "Tell me the specific change you want to apply. Questions and drafts do not save changes.",
-    );
+  if (!relevant || intent.blocked) return assistantFamilyGuidance(family);
   return owned(principal, async (tx, coach) => {
     const requestedAction = String(args.action ?? args.mode);
     const actionWords: Record<string, RegExp> = {
@@ -764,9 +865,13 @@ async function prepare(
           location: string | null;
         }[];
       const exactTimes = ranges.every((range) =>
-        assistantHoursExact(intent.latest, range.startHour, range.endHour),
+        assistantHoursExact(
+          intent.direct ? intent.latest : intent.all,
+          range.startHour,
+          range.endHour,
+        ),
       );
-      if (intent.direct && ranges.length && !exactTimes)
+      if (ranges.length && !exactTimes)
         return needs(
           "What exact start and end times should I use? Please include am/pm on both times (for example, 6pm–7pm) or use 24-hour times (18:00–19:00). Working hours use whole hours and must end on the same day.",
         );
@@ -829,10 +934,27 @@ async function prepare(
             "Specify the weekdays and complete hours to replace; other weekdays will stay unchanged.",
           );
         const commandText = assistantAvailabilityCommandText(request);
-        const add =
-          /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:add|extend)\b/i.test(
-            commandText,
+        const knownAction = /\b(?:add|extend)\b/i.test(
+          unquotedInstruction(commandText),
+        )
+          ? "add"
+          : commandText
+            ? "replace"
+            : null;
+        const requestedAction = args.weeklyAction;
+        if (
+          knownAction &&
+          requestedAction !== null &&
+          requestedAction !== knownAction
+        )
+          return needs(
+            `Your request says to ${knownAction} working hours. Should I ${knownAction} these hours, or did you mean to ${requestedAction}? Nothing has been changed.`,
           );
+        if (!knownAction && requestedAction === null)
+          return needs(
+            "Should I add these hours alongside your existing hours, or replace the selected weekdays’ hours? Reply with add or replace; nothing has been changed.",
+          );
+        const add = (knownAction ?? requestedAction) === "add";
         const weeklyHours = assistantWeeklyHours(
           policy.weeklyHours,
           days,
@@ -860,6 +982,10 @@ async function prepare(
             ),
         );
       }
+      if (args.weeklyAction !== null)
+        return needs(
+          "Weekly add/replace applies only to recurring hours. Keep it empty for days off and date-specific changes.",
+        );
       if (
         days.length ||
         !dates.length ||
@@ -965,7 +1091,10 @@ async function prepare(
       )
         return clarify(types, target, (row) => row.name);
       if (action === "archive" || action === "restore") {
-        if (!new RegExp(`\\b${action}\\b`, "i").test(intent.all))
+        if (
+          intent.direct &&
+          !new RegExp(`\\b${action}\\b`, "i").test(intent.all)
+        )
           return needs(`Specify whether to ${action} this session type.`);
         return plan(
           { action, id: target!.id, expectedRevision: target!.revision },
@@ -978,15 +1107,21 @@ async function prepare(
         name = args.name ?? current?.name,
         format = args.format ?? current?.format,
         duration = args.durationMinutes ?? current?.durationMinutes;
-      if (!name || !format || !duration)
+      if (!name || !format || !duration) {
+        const missing = [
+          !name && "name",
+          !format && "private or group format",
+          !duration && "duration (60, 75 or 90 minutes)",
+        ].filter(Boolean);
         return needs(
-          "Provide a name, private/group format and a 60, 75 or 90 minute duration.",
+          `What ${missing.join(" and ")} would you like for this session type? You can reply with just the missing details.`,
         );
+      }
       if (args.name !== null && !mentioned(intent.all, args.name))
         return needs("Specify the exact session type name you want.");
       if (
         args.durationMinutes !== null &&
-        !mentioned(intent.all, args.durationMinutes)
+        !assistantDurationExact(intent.all, Number(args.durationMinutes))
       )
         return needs("Specify the exact supported duration.");
       const fieldMentioned = (text: string, key: "description" | "color") =>
@@ -999,11 +1134,12 @@ async function prepare(
       if (args.format !== null && !mentioned(intent.all, args.format))
         return needs("Specify private or group format.");
       if (
+        intent.direct &&
         args.bookable !== null &&
         !/\b(?:bookable|booking|bookings)\b/i.test(intent.all)
       )
         return needs("Specify whether this type should accept bookings.");
-      if (args.bookable !== null) {
+      if (intent.direct && args.bookable !== null) {
         const negative =
           /\b(?:not bookable|unbookable|disable bookings?|stop bookings?)\b/i.test(
             intent.all,
@@ -1111,9 +1247,17 @@ async function prepare(
       )
         return needs("Specify the exact saved location you want to change.");
       if (action === "set-primary" || action === "deactivate") {
-        if (action === "set-primary" && !/primary|main/i.test(intent.all))
+        if (
+          intent.direct &&
+          action === "set-primary" &&
+          !/primary|main/i.test(intent.all)
+        )
           return needs("Specify which location should become primary.");
-        if (action === "deactivate" && !/remove|deactivate/i.test(intent.all))
+        if (
+          intent.direct &&
+          action === "deactivate" &&
+          !/remove|deactivate/i.test(intent.all)
+        )
           return needs("Ask explicitly to deactivate this location.");
         const primary = active.find((l) => l.isPrimary);
         if (action === "set-primary") {
@@ -1340,6 +1484,7 @@ async function prepare(
     const details = await externalClientDetail(tx, target!.id, 0),
       action = String(args.action);
     if (
+      intent.direct &&
       !new RegExp(
         action === "send" ? "\\b(?:invite|send)\\b" : `\\b${action}\\b`,
         "i",
@@ -1665,9 +1810,10 @@ export function stageOneTools(): readonly AssistantTool[] {
     change(
       "availability",
       "change_availability",
-      "Prepare an explicitly requested whole-hour weekly/date change. Weekly add/extend preserves existing hours; supply only the new ranges. Set/replace replaces the selected weekdays. Convert explicit am/pm times to 24-hour startHour/endHour. Use location:null when no location was named; never guess a saved venue. Existing bookings are retained. Multiple weekdays/dates require explicit Apply.",
+      "Prepare an explicitly requested whole-hour weekly/date change. Use weeklyAction:add for additional hours, replace for a complete selected-day replacement, and null for date modes. Infer this from conversational meaning and ask if unclear. Supply only new ranges for add. Keep user-supplied context across short replies; do not require an imperative opening. Convert explicit am/pm times to 24-hour startHour/endHour. Use location:null when no location was named; never guess a saved venue. Existing bookings are retained. Multiple weekdays/dates require explicit Apply.",
       {
         mode: choice(["weekly", "unavailable", "custom", "restore"]),
+        weeklyAction: optional(choice(["add", "replace"])),
         weekdays: array(integer(1, 7), 7),
         dates: array(text(10), 31),
         ranges: array(range, 4),
