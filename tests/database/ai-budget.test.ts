@@ -68,7 +68,12 @@ test(
       extrasMultiplierPpm: 1250000,
       fixedNanoeur: 11,
       monthlyOverheadNanoeur: 1000,
-      validUntil: new Date(Date.now() + 3600000).toISOString(),
+      validUntil: new Date(
+        Date.now() +
+          (process.env.AI_BUDGET_TEST_VALIDITY_DAYS === "30"
+            ? 30 * 24 * 3600000 - 60000
+            : 3600000),
+      ).toISOString(),
       reviewReference: "fixture-review-only",
       fxReference: "fixture-fx-upper-bound",
       extrasReference: "fixture-all-extras-included",
@@ -246,7 +251,12 @@ test(
             { ...base(), validUntil: "tomorrow" },
             {
               ...base(),
-              validUntil: new Date(Date.now() + 25 * 3600000).toISOString(),
+              validUntil: new Date(
+                Date.now() +
+                  (process.env.AI_BUDGET_TEST_VALIDITY_DAYS === "30"
+                    ? 31 * 24 * 3600000
+                    : 25 * 3600000),
+              ).toISOString(),
             },
             {
               ...base(),
