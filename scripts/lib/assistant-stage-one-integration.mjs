@@ -278,6 +278,120 @@ export async function rehearseAssistantStageOne({
     "chat type defaults/create/edit/archive/restore, exact retry and stale ordinary-edit conflict",
   );
 
+  // MOV-333: actual conversational guidance must not bind a guessed change.
+  const typeSnapshot = async () => ({
+    types:
+      await database`select id,revision,name from app.coach_session_types where coach_profile_id=${coach.profileId}::uuid and run_id=${coach.runId}::uuid order by id`,
+    commands: (
+      await database`select count(*)::int n from app.assistant_coach_commands where profile_id=${coach.profileId}::uuid`
+    )[0].n,
+  });
+  const beforeHelp = await typeSnapshot();
+  const defaultArgs = {
+    ...typeArgs,
+    action: "defaults",
+    name: null,
+    format: null,
+    durationMinutes: null,
+  };
+  const ambiguousDefault = await invoke(
+    "change_session_type",
+    defaultArgs,
+    "lets set a default session",
+    { apply: false },
+  );
+  assert.equal(ambiguousDefault.state, "needs-input");
+  assert.equal(ambiguousDefault.operationId, undefined);
+  assert.match(
+    ambiguousDefault.data.message,
+    /create a new session type or change an existing/,
+  );
+  assert.match(
+    ambiguousDefault.data.message,
+    /only be added to an empty catalog/,
+  );
+  const mistakenWrite = await invoke(
+    "change_session_type",
+    typeArgs,
+    "what changes can i capply?",
+    { apply: false },
+  );
+  assert.equal(mistakenWrite.state, "needs-input");
+  assert.equal(mistakenWrite.operationId, undefined);
+  const capabilities = await invoke(
+    "get_assistant_help",
+    { section: "session-types" },
+    "what changes can i capply?",
+  );
+  assert.equal(capabilities.state, "ready");
+  assert.match(
+    capabilities.data.message,
+    /name, private\/group format, description, color/,
+  );
+  assert.match(capabilities.data.message, /Stage One Strength/);
+  const listedTypes = await invoke(
+    "list_session_types",
+    { offset: 0 },
+    "Show my session types.",
+  );
+  assert.match(listedTypes.data.message, /Stage One Strength.*75 minutes/);
+
+  await coach.page.setViewportSize({ width: 1440, height: 1000 });
+  await coach.page.goto(base + "/coach", { waitUntil: "networkidle" });
+  await coach.page.locator(".assistant-entry:visible").click();
+  const helpDialog = coach.page.getByRole("dialog", {
+    name: "Coach assistant",
+  });
+  const helpComposer = helpDialog.getByRole("textbox", {
+    name: "Message your assistant",
+  });
+  await control({ tool: { name: "change_session_type", args: defaultArgs } });
+  await helpComposer.fill("lets set a default session");
+  await coach.page.keyboard.press("Enter");
+  await expect(helpDialog).toContainText(
+    "create a new session type or change an existing",
+  );
+  await expect(helpDialog).toContainText(
+    "Create a 60-minute private session type named Strength",
+  );
+  await expect(
+    helpDialog.getByRole("button", { name: "Apply this change" }),
+  ).toHaveCount(0);
+  // Even a wrong model tool on a help question cannot revive the earlier request.
+  await control({ tool: { name: "change_session_type", args: typeArgs } });
+  await helpComposer.fill("what changes can i capply?");
+  await coach.page.keyboard.press("Enter");
+  await expect(helpDialog.locator(".assistant-result")).toHaveCount(2);
+  await expect(helpDialog).not.toContainText("Tell me the specific change");
+  await expect(
+    helpDialog.getByRole("button", { name: "Apply this change" }),
+  ).toHaveCount(0);
+  for (const width of [1440, 375, 320]) {
+    await coach.page.setViewportSize({ width, height: 1000 });
+    const bounds = await helpDialog.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    await expect(helpComposer).toBeVisible();
+    await coach.page.screenshot({
+      path: path.join(output, `session-type-guidance-${width}.png`),
+    });
+  }
+  assert.deepEqual(await typeSnapshot(), beforeHelp);
+  assert.equal(await pending(), null);
+  await coach.page.setViewportSize({ width: 1440, height: 1000 });
+  await coach.page.keyboard.press("Escape");
+  await expect(helpDialog).toHaveCount(0);
+  await expect(coach.page.locator(".assistant-entry:visible")).toBeFocused();
+  const guided = await invoke(
+    "change_session_type",
+    { ...typeArgs, name: "Guided Strength", durationMinutes: 60 },
+    "let’s create a 60-minute private session type named Guided Strength.",
+  );
+  assert.equal(guided.plan.data.applyMode, "direct");
+  assert.equal(guided.state, "committed");
+  pass(
+    "default-session ambiguity and typo help show actionable guidance without catalog/journal writes; responsive keyboard chat continues to explicit let’s-create",
+  );
+
   const location = await invoke(
     "change_location",
     locationArgs,

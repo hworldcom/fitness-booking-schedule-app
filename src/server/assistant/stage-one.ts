@@ -274,7 +274,11 @@ export function assistantIntent(request: AssistantRequest, family: Family) {
   const verb =
     /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:add|create|set|make|change|update|rename|edit|remove|deactivate|archive|restore|resend|send|revoke|invite|apply|take|clear|enable|disable)\b|^\s*i\s+(?:am|'m|will be)\s+(?:off|unavailable)\b/i;
   const directive = (text: string) =>
-    verb.test(text) ||
+    verb.test(
+      family === "session-types"
+        ? text.replace(/^\s*let(?:['’]?s|\s+us)\s+/i, "")
+        : text,
+    ) ||
     (family === "availability" &&
       /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:extend|replace)\b/i.test(
         text,
@@ -314,6 +318,45 @@ export function assistantIntent(request: AssistantRequest, family: Family) {
       !hypothetical.test(instruction(latest)) &&
       !compound.test(latest),
   };
+}
+type SessionTypeHelpRow = Pick<
+  Awaited<ReturnType<typeof ownedSessionTypes>>[number],
+  "name" | "format" | "durationMinutes" | "archived"
+>;
+export function assistantSessionTypeHelp(
+  types: readonly SessionTypeHelpRow[],
+  state: "ready" | "needs-input" = "needs-input",
+): AssistantToolResult {
+  return {
+    state,
+    data: {
+      message: [
+        "Do you want to create a new session type or change an existing one? There is no single default session type setting.",
+        "I can create, edit, archive or restore session types. Editable fields are name, private/group format, description, color, duration (60, 75 or 90 minutes), default training location and whether bookings are enabled.",
+        types.length
+          ? `Your session types include: ${types
+              .slice(0, 5)
+              .map(
+                (t) =>
+                  `${t.name} (${t.format}, ${t.durationMinutes} minutes${t.archived ? ", archived" : ""})`,
+              )
+              .join(
+                "; ",
+              )}. Starter defaults can only be added to an empty catalog.`
+          : 'Your catalog is empty. To add the app’s two starter types, reply: "Add the default session types." You will review them before applying.',
+        'For a new type, reply: "Create a 60-minute private session type named Strength." To edit one, tell me its name and what to change, for example: "Change Strength session type duration to 75 minutes." Nothing has been changed.',
+      ].join(" "),
+      href: "/coach/session-types",
+    },
+  };
+}
+export function assistantAmbiguousDefaultSession(text: string) {
+  const instruction = text
+    .replace(/"[^"\n]*"|“[^”\n]*”/g, "")
+    .replace(/\bnamed\s+default\s+session(?:\s+type)?\b/gi, "");
+  return /\bdefault\s+session(?:\s+type)?\b(?!\s*types?\b|s\b)/i.test(
+    instruction,
+  );
 }
 const literal = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const mentioned = (text: string, value: AssistantJson) =>
@@ -635,6 +678,15 @@ async function prepare(
   operation: string,
 ): Promise<Plan | AssistantToolResult> {
   const intent = assistantIntent(request, family);
+  if (
+    family === "session-types" &&
+    (!intent.hasCommand ||
+      intent.blocked ||
+      assistantAmbiguousDefaultSession(intent.latest))
+  )
+    return owned(principal, async (tx) =>
+      assistantSessionTypeHelp(await ownedSessionTypes(tx, principal.actor)),
+    );
   if (!intent.hasCommand || intent.blocked)
     return needs(
       "Tell me the specific change you want to apply. Questions and drafts do not save changes.",
@@ -1439,7 +1491,7 @@ export function stageOneTools(): readonly AssistantTool[] {
         return {
           state: "ready",
           data: data({
-            message: `${items.length} session types on this page.`,
+            message: `${items.length} session types on this page: ${items.map((r) => `${r.name} (${r.format}, ${r.durationMinutes} minutes${r.archived ? ", archived" : ""})`).join("; ") || "none"}. I can create, edit, archive or restore a session type. Tell me which type and what to change, or provide a new name, private/group format and 60, 75 or 90 minute duration.`,
             items,
             nextOffset: offset + 10 < rows.length ? offset + 10 : null,
             href: "/coach/session-types",
@@ -1584,6 +1636,27 @@ export function stageOneTools(): readonly AssistantTool[] {
     location: optional(text(120)),
   });
   return [
+    tool(
+      "get_assistant_help",
+      "Explain supported coach assistant actions without preparing or saving changes. Use session-types for default-session ambiguity or session-type capability questions, including follow-up questions. General help lists current capabilities only.",
+      { section: choice(["general", "session-types"]) },
+      (p, a) =>
+        owned(p, async (tx) =>
+          a.section === "session-types"
+            ? assistantSessionTypeHelp(
+                await ownedSessionTypes(tx, p.actor),
+                "ready",
+              )
+            : {
+                state: "ready",
+                data: {
+                  message:
+                    'I can show or change working hours, days off and date-specific hours; create, edit, archive or restore session types; manage training locations and the primary location; add or edit external athletes; and send, resend or revoke their invitations. For example, reply "Help me create a session type" or "Show my working hours." Which area would you like help with? Bookings, cancellations, rescheduling and voice are not available in this chat release. Nothing has been changed.',
+                  href: "/coach",
+                },
+              },
+        ),
+    ),
     availability,
     listTypes,
     listLocations,

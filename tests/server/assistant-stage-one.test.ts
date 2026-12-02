@@ -11,6 +11,8 @@ import {
   assistantHoursExact,
   assistantIntent,
   assistantTargetExact,
+  assistantSessionTypeHelp,
+  assistantAmbiguousDefaultSession,
   stageOneTools,
 } from "@/server/assistant/stage-one";
 import { assistantCommandHttp } from "@/server/assistant/command-http";
@@ -29,6 +31,89 @@ const scope = "a".repeat(64),
       runRole: "member",
     },
   };
+test("session-type guidance offers an answerable next step without mutation authority", () => {
+  const request = (text: string) => ({
+    scope,
+    turnId: operationId,
+    channel: "chat" as const,
+    view: "coach" as const,
+    context: "general" as const,
+    messages: [{ role: "user" as const, text }],
+  });
+  for (const prefix of ["lets", "let's", "let’s", "let us"]) {
+    assert.equal(
+      assistantIntent(
+        request(
+          `${prefix} create a private session type named Strength for 60 minutes`,
+        ),
+        "session-types",
+      ).direct,
+      true,
+    );
+    assert.equal(
+      assistantIntent(request(`${prefix} create a location`), "locations")
+        .direct,
+      false,
+    );
+  }
+  for (const text of [
+    "lets set a default session",
+    "Let's set a default session type",
+    "Set a default session to Strength",
+  ])
+    assert.equal(assistantAmbiguousDefaultSession(text), true, text);
+  for (const text of [
+    "Add the default session types.",
+    "Create a private session named Strength.",
+    "Add defaults for session types.",
+    'Create a 60-minute private session type named "Default Session".',
+    "Create a 60-minute private session type named Default Session.",
+  ])
+    assert.equal(assistantAmbiguousDefaultSession(text), false, text);
+  for (const text of [
+    "what changes can i capply?",
+    "What would happen if I archived a session type?",
+    "Let's create a session but do not save it.",
+  ])
+    assert.equal(
+      assistantIntent(request(text), "session-types").blocked,
+      true,
+      text,
+    );
+  const empty = assistantSessionTypeHelp([]);
+  assert.equal(empty.state, "needs-input");
+  assert.equal(empty.operationId, undefined);
+  assert.match(
+    JSON.stringify(empty.data),
+    /Create a 60-minute private session type named Strength/,
+  );
+  assert.match(JSON.stringify(empty.data), /Add the default session types/);
+  const populated = assistantSessionTypeHelp(
+    [
+      {
+        name: "Existing Strength",
+        format: "private",
+        durationMinutes: 75,
+        archived: false,
+      },
+    ],
+    "ready",
+  );
+  assert.equal(populated.state, "ready");
+  assert.match(JSON.stringify(populated.data), /Existing Strength/);
+  assert.match(
+    JSON.stringify(populated.data),
+    /only be added to an empty catalog/,
+  );
+  const help = stageOneTools().find(
+    (t) => t.definition.name === "get_assistant_help",
+  )!;
+  assert.equal(help.mutation, false);
+  assert.deepEqual(help.parse({ section: "session-types" }), {
+    section: "session-types",
+  });
+  assert.equal(help.parse({ section: "bookings" }), null);
+});
 test("availability reads expose full ranges for each location without bridging breaks", () => {
   const first = randomUUID(),
     second = randomUUID();
@@ -306,7 +391,7 @@ test("Stage 1 registry is bounded, strict and excludes later-stage authority", (
     assert.equal(intent(text).blocked, true, text);
   }
   const tools = stageOneTools();
-  assert.equal(tools.length, 10);
+  assert.equal(tools.length, 11);
   assert.equal(tools.filter((t) => t.mutation).length, 5);
   assert.ok(
     tools.every(

@@ -285,6 +285,11 @@ test("OpenAI wire stays private, bounded and nonpersistent; CRLF/chunked unicode
     String(captured.instructions),
     /start and end of every supplied range/,
   );
+  assert.match(String(captured.instructions), /get_assistant_help/);
+  assert.match(
+    String(captured.instructions),
+    /never call a change tool for a question/,
+  );
   assert.equal("previous_response_id" in captured, false);
   assert.equal(events[0].type, "text");
   assert.equal(JSON.stringify(events).includes("resp_fixture"), false);
