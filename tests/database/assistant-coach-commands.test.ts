@@ -362,6 +362,104 @@ test(
         },
       );
       await t.test(
+        "hidden owners save weekly hours and date overrides without public inventory; retries and suspension stay authoritative",
+        { skip: process.env.OWNER_AVAILABILITY_TEST !== "true" },
+        async () => {
+          const hidden = await enroll();
+          await premium(hidden);
+          await work(
+            hidden,
+            (tx) =>
+              tx`select app.upsert_owned_coach_profile('Assistant fixture','A disposable approved coach for command authority and recovery checks.',array['Boxing'],'Europe/Berlin','hidden',null,'Disposable Berlin fixture',52.51,13.4,'manual',null)`,
+          );
+          const [venue] =
+            await admin`select id,to_jsonb(updated_at)#>>'{}' stamp from app.coach_training_locations where profile_id=${hidden.profile}::uuid and is_primary`;
+          const [clock] =
+            await admin`select ((clock_timestamp() at time zone 'Europe/Berlin')::date+2)::text target_date`;
+          const readPolicy = () =>
+            work(
+              hidden,
+              async (tx) =>
+                (
+                  await tx`select app.owned_effective_coach_availability(${clock.target_date}::date,${clock.target_date}::date) value`
+                )[0].value,
+            );
+          const base = {
+            kind: "weekly",
+            operationId: randomUUID(),
+            expectedRevision: 0,
+            hours: [
+              {
+                isoWeekday: 1,
+                localStartTime: "09:00",
+                locationId: venue.id,
+                locationUpdatedAt: venue.stamp,
+              },
+            ],
+          };
+          const savePolicy = (actor: Actor, payload: object) =>
+            work(
+              actor,
+              async (tx) =>
+                (
+                  await tx`select app.save_owned_effective_coach_availability(${tx.json(payload as postgres.JSONValue)}) value`
+                )[0].value,
+            );
+          const saved = await savePolicy(hidden, base);
+          assert.equal(saved.outcome, "saved");
+          assert.deepEqual(await savePolicy(hidden, base), saved);
+          assert.equal(
+            (await savePolicy(hidden, { ...base, operationId: randomUUID() }))
+              .outcome,
+            "conflict",
+          );
+          assert.equal((await readPolicy()).weeklyHours.length, 1);
+          const date = await execute(hidden, "availability", (op) => ({
+            kind: "dates",
+            operationId: op,
+            expectedRevision: saved.revision,
+            dates: [
+              { date: clock.target_date, mode: "unavailable", hours: [] },
+            ],
+          }));
+          assert.equal(date.state, "committed");
+          assert.equal((await readPolicy()).dates[0].mode, "unavailable");
+          assert.equal(
+            (
+              await admin`select visibility from app.coach_profiles where profile_id=${hidden.profile}::uuid`
+            )[0].visibility,
+            "hidden",
+          );
+          assert.equal(
+            (
+              await admin`select count(*)::int n from app.coach_availability_slots where profile_id=${hidden.profile}::uuid and status='open'`
+            )[0].n,
+            0,
+          );
+          const before = await readPolicy();
+          await assert.rejects(
+            savePolicy(pending, { ...base, operationId: randomUUID() }),
+          );
+          await assert.rejects(
+            savePolicy(other, {
+              ...base,
+              operationId: randomUUID(),
+              expectedRevision: 0,
+            }),
+          );
+          await admin`select app.review_coach_application(${hidden.profile}::uuid,'approved','suspended','Isolated suspension checks.','database-test','movx-identity-application-v1')`;
+          await assert.rejects(
+            savePolicy(hidden, {
+              ...base,
+              operationId: randomUUID(),
+              expectedRevision: before.revision,
+            }),
+          );
+          await assert.rejects(command(hidden, "pending"), code("42501"));
+          assert.deepEqual(await readPolicy(), before);
+        },
+      );
+      await t.test(
         "invitation send/revoke keep saved recipient and canonical outbox identity",
         async () => {
           const created = await execute(owner, "external-athletes", (op) => ({

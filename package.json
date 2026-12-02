@@ -31,6 +31,8 @@
     "test:assistant-stage-one-integration": "node scripts/rehearse-notifications-integration.mjs --assistant-stage-one",
     "test:assistant-chat-ui": "node scripts/rehearse-assistant-chat-ui.mjs",
     "test:assistant-coach-commands-db": "node scripts/rehearse-assistant-coach-commands-database.mjs",
+    "test:owner-availability-db": "node scripts/rehearse-assistant-coach-commands-database.mjs --owner-availability",
+    "test:coach-marketplace-listing-db": "node scripts/rehearse-assistant-coach-commands-database.mjs --marketplace-listing",
     "test:assistant-db": "node scripts/rehearse-assistant-runtime-database.mjs",
     "test:ai-budget-terms-db": "node scripts/rehearse-ai-budget-terms-database.mjs",
     "test:ai-budget-db": "node scripts/rehearse-ai-budget-database.mjs",

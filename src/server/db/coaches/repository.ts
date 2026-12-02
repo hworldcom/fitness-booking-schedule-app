@@ -46,6 +46,7 @@ type CoachProjectionRow = Readonly<{
   location_provider: string | null;
   location_confirmed_at: string | Date;
   visibility: string;
+  marketplace_listed: boolean;
   record_source: string;
   trust_kind: string | null;
   portrait_source: string | null;
@@ -245,6 +246,7 @@ function mapCoach(row: CoachProjectionRow): CoachProjection {
     gymName: primaryLocation.gymName,
     location: primaryLocation.location,
     visibility: row.visibility,
+    marketplaceListed: row.marketplace_listed,
     recordSource: row.record_source,
     trustKind: row.trust_kind,
     portraitUrl,
@@ -270,6 +272,7 @@ function projectionSelect() {
     coach.location_provider,
     coach.location_confirmed_at,
     coach.visibility,
+    coalesce((to_jsonb(coach)->>'marketplace_listed')::boolean,true) as marketplace_listed,
     coach.record_source,
     app.coach_trust_kind(coach.profile_id, coach.is_demo) as trust_kind,
     coach.portrait_source,
@@ -328,6 +331,7 @@ export async function publicCoachDirectoryRecords(
         on gym.run_id = coach.run_id
         and gym.id = coach.selected_gym_id
       where coach.visibility = 'visible'
+        and coalesce((to_jsonb(coach)->>'marketplace_listed')::boolean,true)
         and (
           ${filters.query} = ''
           or pg_catalog.strpos(
@@ -746,6 +750,11 @@ export async function upsertOwnedCoachProfileRecord(
     `);
     const slug = rows[0]?.public_slug;
     if (!slug || rows.length !== 1) throw new CoachProfileConflictError();
+    if (input.marketplaceListed !== undefined) {
+      await transaction.execute(
+        sql`select app.set_owned_coach_marketplace_listing(${input.marketplaceListed}::boolean)`,
+      );
+    }
     return slug;
   } catch (error) {
     if (error instanceof CoachProfileConflictError) throw error;

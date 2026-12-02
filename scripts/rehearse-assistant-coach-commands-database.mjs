@@ -9,14 +9,19 @@ import {
   assertLocalSupabaseConfiguration,
 } from "./lib/local-supabase-project.mjs";
 
-assert.equal(
-  process.argv.length,
-  2,
+const ownerAvailability = process.argv.includes("--owner-availability");
+const marketplaceListing = process.argv.includes("--marketplace-listing");
+assert.ok(
+  process.argv
+    .slice(2)
+    .every((arg) =>
+      ["--owner-availability", "--marketplace-listing"].includes(arg),
+    ),
   "This rehearsal accepts no target overrides",
 );
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const tag = randomUUID().replaceAll("-", "").slice(0, 12);
-const directory = `test-results/assistant-coach-commands-database/${tag}`;
+const directory = `test-results/${marketplaceListing ? "coach-marketplace-listing-database" : ownerAvailability ? "owner-availability-database" : "assistant-coach-commands-database"}/${tag}`;
 mkdirSync(directory, { recursive: true, mode: 0o700 });
 const created = [],
   logins = [],
@@ -69,10 +74,19 @@ function query(name, sql) {
   );
 }
 const hashes = `select jsonb_object_agg(name,hash) from (select schemaname||'.'||tablename name,(xpath('/table/row/hash/text()',query_to_xml(format('select md5(coalesce(jsonb_agg(to_jsonb(x) order by to_jsonb(x)::text)::text,''[]'')) hash from %I.%I x',schemaname,tablename),false,false,'')))[1]::text hash from pg_tables where schemaname='app' or(schemaname='auth' and tablename='users')or(schemaname='storage' and tablename in('buckets','objects'))) hashes;`;
-const snapshot = (name) =>
+const snapshot = (name, omitListing = false) =>
   JSON.parse(
     verifiedDatabaseFingerprints(
-      query(name, "set transaction read only;" + hashes),
+      query(
+        name,
+        "set transaction read only;" +
+          (omitListing
+            ? hashes.replaceAll(
+                "to_jsonb(x)",
+                "(to_jsonb(x)-''marketplace_listed'')",
+              )
+            : hashes),
+      ),
     ),
   );
 const attrs = `select jsonb_agg(jsonb_build_object('name',p.oid::regprocedure::text,'owner',p.proowner,'acl',p.proacl,'config',p.proconfig,'security',p.prosecdef,'volatility',p.provolatile,'sourceHash',md5(p.prosrc)) order by p.oid::regprocedure::text) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='app';`;
@@ -80,7 +94,11 @@ const rolesQuery =
   "select md5(jsonb_agg(to_jsonb(r) order by oid)::text) from pg_authid r;";
 const retained = snapshot("postgres"),
   roles = query("postgres", rolesQuery);
-const target = "20261129000100_assistant_coach_commands.sql";
+const target = marketplaceListing
+  ? "20261130000200_coach_marketplace_listing.sql"
+  : ownerAvailability
+    ? "20261130000100_owner_availability_visibility.sql"
+    : "20261129000100_assistant_coach_commands.sql";
 const files = readdirSync("supabase/migrations")
   .filter((f) => f.endsWith(".sql") && f < target)
   .sort();
@@ -164,7 +182,7 @@ try {
         `insert into auth.users(id,email,email_confirmed_at,is_sso_user,is_anonymous) values('${auth}','mov322-${auth}@example.test',statement_timestamp(),false,false); select * from app.enroll_application_identity('${auth}','Preserved fixture','Preserved fixture','qa_${tag}');`,
       );
     }
-    const before = snapshot(name),
+    const before = snapshot(name, marketplaceListing),
       prior = query(name, attrs);
     const priorLint = lintSchema(name, "before");
     {
@@ -184,7 +202,7 @@ try {
         "begin;" + migration + "rollback;",
       );
       assert.deepEqual(
-        snapshot(name),
+        snapshot(name, marketplaceListing),
         before,
         "Rollback changed existing data",
       );
@@ -203,11 +221,11 @@ try {
           name,
           "select to_regprocedure('app.assistant_coach_command(text,uuid,text,jsonb)') is null;",
         ).trim(),
-        "t",
+        ownerAvailability || marketplaceListing ? "f" : "t",
       );
     }
     query(name, migration);
-    const after = snapshot(name);
+    const after = snapshot(name, marketplaceListing);
     for (const [table, hash] of Object.entries(before))
       assert.equal(after[table], hash, "Migration changed " + table);
     assert.equal(
@@ -216,12 +234,20 @@ try {
       "Migration must create no assistant command records",
     );
     const current = JSON.parse(query(name, attrs));
-    for (const item of JSON.parse(prior))
+    for (const item of JSON.parse(prior)) {
+      const next = current.find((x) => x.name === item.name);
       assert.deepEqual(
-        current.find((x) => x.name === item.name),
+        ownerAvailability &&
+          [
+            "app.save_owned_effective_coach_availability(jsonb)",
+            "app.assistant_coach_command(text,uuid,text,jsonb)",
+          ].includes(item.name)
+          ? { ...next, sourceHash: item.sourceHash }
+          : next,
         item,
         "Changed existing authority: " + item.name,
       );
+    }
     const urls = {};
     for (const role of [
       "app_runtime",
@@ -260,6 +286,9 @@ try {
         "--test",
         "--test-concurrency=1",
         "tests/database/assistant-coach-commands.test.ts",
+        ...(marketplaceListing
+          ? ["tests/database/coach-marketplace-listing.test.ts"]
+          : []),
       ],
       {
         encoding: "utf8",
@@ -267,6 +296,8 @@ try {
           ...process.env,
           DATABASE_TEST_URL: `postgresql://postgres:postgres@127.0.0.1:55322/${name}`,
           ASSISTANT_COMMAND_TEST_URLS: JSON.stringify(urls),
+          OWNER_AVAILABILITY_TEST:
+            ownerAvailability || marketplaceListing ? "true" : "false",
         },
         maxBuffer: 16 * 1024 * 1024,
       },
@@ -281,7 +312,7 @@ try {
       "Migration introduced schema lint findings",
     );
     console.log(
-      `PASS MOV-322 ${mode}: isolated migration, preserved data/authority, SQL contracts; lint has no errors/new findings (${priorLint.length} unchanged legacy function findings)`,
+      `PASS ${marketplaceListing ? "MOV-327" : ownerAvailability ? "MOV-326" : "MOV-322"} ${mode}: isolated migration, preserved data/authority, SQL contracts; lint has no errors/new findings (${priorLint.length} unchanged legacy function findings)`,
     );
   }
 } catch (error) {

@@ -31,7 +31,11 @@ export function CoachProfilePreview({
           ) : (
             <EyeOff size={13} aria-hidden="true" />
           )}
-          {publiclyVisible ? "Published" : "Not public"}
+          {publiclyVisible
+            ? coach.marketplaceListed === false
+              ? "Link only"
+              : "Marketplace"
+            : "Private"}
         </span>
       </div>
       <div className="coach-profile-preview-media">

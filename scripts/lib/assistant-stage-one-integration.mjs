@@ -428,6 +428,23 @@ export async function rehearseAssistantStageOne({
         .toISOString()
         .slice(0, 10),
     date = day(3);
+  // Restoration must remove this request's coverage on every calendar day.
+  // Today+3 can itself be Monday or Friday, which the earlier checks populated.
+  const weekday = new Date(date + "T12:00:00Z").getUTCDay();
+  const weekdayName = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+  ][weekday];
+  await invoke(
+    "change_availability",
+    { ...availabilityArgs, weekdays: [weekday || 7], ranges: [] },
+    `Clear ${weekdayName} working hours.`,
+  );
   const currentType = (
     await database`select revision from app.coach_session_types where id=${typeId}::uuid`
   )[0];
@@ -898,20 +915,20 @@ export async function rehearseAssistantStageOne({
     const commandCount = (
       await database`select count(*)::int n from app.assistant_coach_commands where profile_id=${coach.profileId}::uuid`
     )[0].n;
-    const blocked = await invoke(
+    const savedHidden = await invoke(
       "change_availability",
       availabilityArgs,
       "Clear Friday working hours.",
-      { apply: false },
     );
-    assert.equal(blocked.state, "needs-input");
-    assert.equal(blocked.operationId, undefined);
-    assert.match(blocked.data.message, /Publish your coach profile/);
+    assert.equal(savedHidden.state, "committed");
+    assert.ok(savedHidden.operationId);
+    const repeatedHidden = await act("apply", savedHidden.operationId);
+    assert.equal(repeatedHidden.value.state, "committed");
     assert.equal(
       (
         await database`select count(*)::int n from app.assistant_coach_commands where profile_id=${coach.profileId}::uuid`
       )[0].n,
-      commandCount,
+      commandCount + 1,
     );
     const foreign = await athlete.context.request.post(
       base + "/api/assistant",
@@ -935,7 +952,7 @@ export async function rehearseAssistantStageOne({
       "hidden",
     );
     pass(
-      "approved hidden coach reads the same owned weekly/date policy, while hidden writes and foreign actors remain blocked",
+      "approved hidden coach reads and saves owned working hours with exact retry; visibility stays private and foreign actors remain blocked",
     );
   } finally {
     await visibility(profile.visibility);

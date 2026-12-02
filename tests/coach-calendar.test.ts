@@ -291,6 +291,6 @@ test("calendar history allows suspended owners but clears another account/run or
   );
   assert.equal(
     calendarFixture(query, 0, "profile-hidden").mayEditAvailability,
-    false,
+    true,
   );
 });

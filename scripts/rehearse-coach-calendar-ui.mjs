@@ -200,6 +200,7 @@ for (const stream of [server.stdout, server.stderr])
 let browser;
 let page;
 const passed = [];
+const errors = [];
 function record(message) {
   passed.push(message);
   console.log(`PASS ${message}`);
@@ -215,9 +216,15 @@ try {
       throw new Error(`Calendar fixture unavailable: ${log.slice(-3000)}`);
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
+  // Compile this explicit destination fixture before timing keyboard navigation.
+  // A cold development compile is not a failure of the Calendar link.
+  assert.equal(
+    (await fetch(base + "/account?section=connected-calendars")).status,
+    200,
+  );
+  assert.equal((await fetch(base + "/profile/coach")).status, 200);
   browser = await chromium.launch({ channel: "chrome", headless: true });
   page = await browser.newPage({ viewport: { width: 1440, height: 1040 } });
-  const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const open = async (query = "") => {
     await page.goto(`${base}/coach?date=2026-10-16${query}`, {
@@ -798,23 +805,17 @@ try {
     }
     await open("&historyOnly=1");
     const notice = page.locator(".coach-calendar-feedback");
-    await notice.filter({ hasText: "Your coach profile is hidden." }).waitFor();
-    assert.match(
-      await notice.innerText(),
-      /Make it public to publish availability/,
-    );
-    assert.match(
-      await notice.innerText(),
-      /choose Visible under Discovery visibility and save your coach profile/,
-    );
-    assert.match(
-      await notice.innerText(),
-      /Existing sessions and history are still available/,
-    );
     assert.equal(
-      await page.getByRole("link", { name: /Edit availability for/ }).count(),
+      await notice.count(),
       0,
+      "Private approved coaches retain availability editing",
     );
+    if (width === 1440)
+      assert.ok(
+        (await page
+          .getByRole("link", { name: /Edit availability for/ })
+          .count()) > 0,
+      );
     assert.ok((await agenda().getByRole("button").count()) > 0);
     assert.equal(
       await page.evaluate(
@@ -827,47 +828,32 @@ try {
       fullPage: true,
     });
     await page.reload({ waitUntil: "domcontentloaded" });
-    const profileLink = page.getByRole("link", {
-      name: "Review profile visibility",
-      exact: true,
-    });
-    await profileLink.waitFor();
-    assert.equal(
-      await profileLink.getAttribute("href"),
-      "/profile/coach#coach-profile-visibility",
-    );
-    // Reach the action through the actual Tab order, then activate it with Enter.
-    await page
-      .getByRole("button", { name: "Apply filters", exact: true })
-      .focus();
-    await page.keyboard.press("Tab");
-    assert.equal(
-      await profileLink.evaluate((node) => node === document.activeElement),
-      true,
-    );
-    await profileLink.press("Enter");
-    await page.waitForURL(/\/profile\/coach#coach-profile-visibility$/, {
-      waitUntil: "domcontentloaded",
-    });
+    assert.equal(await notice.count(), 0);
+    await page.goto(base + "/profile/coach#coach-profile-visibility");
     const heading = page.getByRole("heading", {
-      name: "Discovery visibility",
+      name: "Profile access",
       exact: true,
     });
     await heading.waitFor();
     await page.waitForFunction(
       () => document.activeElement?.id === "coach-profile-visibility",
     );
-    await page.waitForFunction(() => {
-      const bounds = document
-        .getElementById("coach-profile-visibility")
-        ?.getBoundingClientRect();
-      return bounds && bounds.top >= 0 && bounds.bottom <= innerHeight;
-    });
     const bounds = await heading.boundingBox();
     assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 1040);
+    const privateOption = page.getByRole("radio", {
+      name: /Private Only you can view/,
+    });
+    assert.equal(await privateOption.isChecked(), true);
+    await heading.focus();
+    await page.keyboard.press("Tab");
+    assert.equal(
+      await privateOption.evaluate((node) => node === document.activeElement),
+      true,
+    );
+    await page.keyboard.press("ArrowUp");
     assert.equal(
       await page
-        .getByRole("radio", { name: /Hidden Save the profile/ })
+        .getByRole("radio", { name: /Link only Public profile/ })
         .isChecked(),
       true,
     );
@@ -905,7 +891,7 @@ try {
       fullPage: true,
     });
     record(
-      `${width}px visible/hidden/suspended notices, retained history, reload and keyboard profile-setting navigation`,
+      `${width}px public/private owner editing, suspended history, reload and keyboard access-choice navigation`,
     );
   }
   assert.deepEqual(errors, [], "no browser runtime errors");
@@ -929,7 +915,11 @@ try {
     .catch(() => {});
   await writeFile(
     path.join(output, "partial-results.json"),
-    JSON.stringify({ passed, error: String(error) }, null, 2),
+    JSON.stringify(
+      { passed, error: String(error), url: page?.url(), pageErrors: errors },
+      null,
+      2,
+    ),
   );
   throw error;
 } finally {

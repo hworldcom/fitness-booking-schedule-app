@@ -181,7 +181,7 @@ test("coach workspace heading and profile preview use current bounded coach data
   );
   assert.match(header, /Run your coaching week/);
   assert.match(header, /Welcome, Schedule Coach/);
-  assert.match(header, /Profile published/);
+  assert.match(header, /Marketplace profile/);
   assert.match(header, /href="\/coaches\/schedule-coach"/);
 
   const preview = renderToStaticMarkup(
@@ -191,7 +191,7 @@ test("coach workspace heading and profile preview use current bounded coach data
     }),
   );
   assert.match(preview, /PUBLIC PREVIEW/);
-  assert.match(preview, /Published/);
+  assert.match(preview, /Marketplace/);
   assert.match(preview, />SC<\/span>/);
   assert.match(preview, /Schedule Coach/);
   assert.match(preview, /Private coaching with deliberate practice/);
@@ -206,8 +206,8 @@ test("coach workspace heading and profile preview use current bounded coach data
     }),
   );
   assert.match(draft, /PRIVATE DRAFT PREVIEW/);
-  assert.match(draft, /Not public/);
-  assert.doesNotMatch(draft, /Published/);
+  assert.match(draft, /Private/);
+  assert.doesNotMatch(draft, /Marketplace/);
 });
 
 test("Schedule mounts its editor inside the shared coach frame", () => {
@@ -329,7 +329,7 @@ test("suspended gate preserves the Bookings shortcut and bounded existing-histor
   assert.doesNotMatch(bookingsHtml, /View bookings/);
 });
 
-test("hidden coach profile keeps the recurring editor unavailable", () => {
+test("private coach can open the recurring editor without publishing", () => {
   const html = renderToStaticMarkup(
     createElement(CoachAvailabilityPanel, {
       coach: { ...COACH, visibility: "hidden" },
@@ -343,8 +343,9 @@ test("hidden coach profile keeps the recurring editor unavailable", () => {
     }),
   );
 
-  assert.match(html, /Publish your profile before offering times/);
-  assert.doesNotMatch(html, /Weekly hours and date overrides/);
+  assert.match(html, /Your profile is private/);
+  assert.match(html, /Weekly hours and date overrides/);
+  assert.doesNotMatch(html, /Publish your profile before offering times/);
   assert.equal((html.match(/<button/g) ?? []).length, 0);
 });
 
@@ -358,7 +359,7 @@ test("coach Profile has its own title and workspace return while preserving publ
   );
   assert.match(html, /<h1>Profile\.<\/h1>/);
   assert.match(html, /href="\/coach"/);
-  assert.match(html, /Profile published/);
+  assert.match(html, /Marketplace profile/);
   assert.match(html, /href="\/coaches\/schedule-coach"/);
   assert.doesNotMatch(html, /Run your coaching week|coach-workspace-nav/);
 });

@@ -511,9 +511,9 @@ async function prepare(
     };
     const active = coach.locations.filter((l) => l.status === "active");
     if (family === "availability") {
-      if (coach.visibility !== "visible" || coach.timezone !== "Europe/Berlin")
+      if (coach.timezone !== "Europe/Berlin")
         return needs(
-          "Publish your coach profile with Europe/Berlin scheduling before changing working hours.",
+          "Working-hours changes currently support Europe/Berlin scheduling.",
         );
       const today = berlinAvailabilityDate(new Date()),
         policy = await ownedEffectiveAvailabilityRecord(

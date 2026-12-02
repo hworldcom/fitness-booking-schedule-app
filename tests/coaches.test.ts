@@ -77,6 +77,33 @@ test("coach profile validation separates gym and independent locations", () => {
   }
 });
 
+test("profile access distinguishes private, public link and marketplace without changing legacy saves", () => {
+  const profile = {
+    displayName: "Access Coach",
+    bio: "Private coaching with patient feedback and a clear adaptable training plan.",
+    disciplines: ["Boxing"],
+    timezone: "Europe/Berlin",
+    selectedGymId: "40000000-0000-4000-8000-000000000001",
+  };
+  for (const [value, visibility, listing] of [
+    ["hidden", "hidden", undefined],
+    ["visible", "visible", undefined],
+    ["unlisted", "visible", false],
+    ["marketplace", "visible", true],
+  ] as const) {
+    const result = validateCoachProfileInput({ ...profile, visibility: value });
+    assert.equal(result.valid, true);
+    if (result.valid) {
+      assert.equal(result.value.visibility, visibility);
+      assert.equal(result.value.marketplaceListed, listing);
+    }
+  }
+  assert.equal(
+    validateCoachProfileInput({ ...profile, visibility: "anyone" }).valid,
+    false,
+  );
+});
+
 test("Wellness is a selectable profile category and a bounded directory filter", () => {
   const result = validateCoachProfileInput({
     displayName: "Wellness Coach",

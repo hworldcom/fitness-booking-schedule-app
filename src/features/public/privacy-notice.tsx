@@ -254,6 +254,14 @@ const sections = [
     content: (
       <>
         <p>
+          Coaches choose Private, Link only or Marketplace access. Private
+          profiles are available only to their owner. Link-only profiles are
+          public through their shared link and support normal booking, but are
+          excluded from Home and Explore. Marketplace profiles also appear in
+          those discovery pages. Saving working hours does not change this
+          choice.
+        </p>
+        <p>
           Published coach pages, services, locations, portraits and selected
           media are public. Your private full name, account contact details and
           private training logs are not part of a public coach profile. Other
@@ -553,7 +561,8 @@ const sections = [
           in-product notice or email where appropriate.
         </p>
         <p>
-          This version takes effect on 26 November 2026 and adds Explore’s
+          This version takes effect on 30 November 2026 and explains Private,
+          Link-only and Marketplace coach profiles. It retains Explore’s
           browser-local saved coaches, view preference and optional Home and
           Work locations. It retains combined Calendar connection and booking
           sync setup, explicit Google calendar deletion and test-environment
@@ -580,7 +589,7 @@ export function PrivacyNotice() {
         </p>
         <p className="privacy-date">
           Effective and last updated{" "}
-          <time dateTime="2026-11-26">26 November 2026</time>
+          <time dateTime="2026-11-30">30 November 2026</time>
         </p>
       </header>
 

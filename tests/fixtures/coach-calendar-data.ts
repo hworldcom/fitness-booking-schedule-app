@@ -142,8 +142,9 @@ export function calendarFixture(
     scope: "fixture-user:fixture-profile:fixture-run:member",
     actorIdentity: "schedule-coach:fixture-run:member",
     locations: CALENDAR_FIXTURE_LOCATIONS,
-    mayEditAvailability: !pausedReason,
-    availabilityPausedReason: pausedReason,
+    mayEditAvailability: pausedReason !== "coach-suspended",
+    availabilityPausedReason:
+      pausedReason === "coach-suspended" ? pausedReason : null,
     query,
     page: parseCalendarPage(
       {

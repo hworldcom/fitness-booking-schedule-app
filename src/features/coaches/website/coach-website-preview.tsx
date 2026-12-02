@@ -49,7 +49,9 @@ export function CoachWebsitePreview({
         </strong>
         <span>
           {visible
-            ? "Visibility setting: Visible · Website layout preview."
+            ? coach.marketplaceListed === false
+              ? "Link only · Not listed on the marketplace."
+              : "Marketplace profile · Website layout preview."
             : "Private draft · Your profile is not public."}
         </span>
         <small>

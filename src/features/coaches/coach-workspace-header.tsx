@@ -43,14 +43,18 @@ export function CoachWorkspaceHeader({
           <span>
             <strong>
               {coach?.visibility === "visible"
-                ? "Profile published"
+                ? coach.marketplaceListed === false
+                  ? "Link-only profile"
+                  : "Marketplace profile"
                 : coach
                   ? "Profile hidden"
                   : "Profile not set up"}
             </strong>
             <small>
               {coach?.visibility === "visible"
-                ? "Visible in Explore"
+                ? coach.marketplaceListed === false
+                  ? "Not listed in Home or Explore"
+                  : "Listed in Home and Explore"
                 : coach
                   ? "Not visible in Explore"
                   : "Complete your coach profile"}

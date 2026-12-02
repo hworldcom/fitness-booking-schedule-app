@@ -31,6 +31,7 @@ assert.ok(
         "--webpack",
         "--diagnose-storage",
         "--profile-editor",
+        "--profile-editor-only",
         "--athlete-training",
         "--member-welcome",
         "--external-clients",
@@ -41,7 +42,20 @@ assert.ok(
 const externalClientsOnly = process.argv.includes("--external-clients-only");
 const externalClients =
   process.argv.includes("--external-clients") || externalClientsOnly;
-const profileEditor = process.argv.includes("--profile-editor");
+const profileEditorOnly = process.argv.includes("--profile-editor-only");
+assert.ok(
+  !profileEditorOnly ||
+    process.argv
+      .slice(2)
+      .every((arg) =>
+        ["--profile-editor-only", "--diagnose-storage", "--webpack"].includes(
+          arg,
+        ),
+      ),
+  "Focused profile validation cannot be combined with independent journeys",
+);
+const profileEditor =
+  process.argv.includes("--profile-editor") || profileEditorOnly;
 const athleteTraining = process.argv.includes("--athlete-training");
 const memberWelcome = process.argv.includes("--member-welcome");
 const diagnoseStorage = process.argv.includes("--diagnose-storage");
@@ -605,6 +619,12 @@ async function run() {
       errors,
       tag,
     });
+    if (profileEditorOnly) {
+      pass(
+        "complete profile/access acceptance finished; independent media mutation journey was not selected",
+      );
+      return;
+    }
   }
 
   phase = "real owner photo upload and private drafts";
