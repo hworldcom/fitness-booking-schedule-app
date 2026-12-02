@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { expandAvailabilityRanges } from "@/domain/effective-availability";
 import {
   assistantDates,
+  assistantAvailabilityHours,
   assistantHoursExact,
   assistantIntent,
   assistantTargetExact,
@@ -24,6 +26,37 @@ const scope = "a".repeat(64),
       runRole: "member",
     },
   };
+test("availability reads expose full ranges for each location without bridging breaks", () => {
+  const first = randomUUID(),
+    second = randomUUID();
+  const venue = {
+    locationId: first,
+    locationUpdatedAt: "2026-10-16T10:00:00Z",
+  };
+  const hours = expandAvailabilityRanges([
+    { ...venue, startTime: "09:00", endTime: "12:00" },
+    { ...venue, startTime: "14:00", endTime: "15:00" },
+    { ...venue, locationId: second, startTime: "15:00", endTime: "17:00" },
+  ]);
+  assert.deepEqual(
+    assistantAvailabilityHours(hours, [
+      { id: first, publicName: "Studio" },
+      { id: second, publicName: "Park" },
+    ]),
+    [
+      { location: "Studio", hours: ["09:00–12:00", "14:00–15:00"] },
+      { location: "Park", hours: ["15:00–17:00"] },
+    ],
+  );
+  assert.deepEqual(
+    assistantAvailabilityHours([], [{ id: first, publicName: "Studio" }]),
+    [],
+  );
+  assert.deepEqual(
+    assistantAvailabilityHours([{ ...venue, localStartTime: "22:00" }], []),
+    [{ location: "Unavailable venue", hours: ["22:00–23:00"] }],
+  );
+});
 test("Stage 1 registry is bounded, strict and excludes later-stage authority", () => {
   const one = { id: randomUUID(), name: "Lena", email: "one@example.invalid" };
   const two = { id: randomUUID(), name: "Lena", email: "two@example.invalid" };

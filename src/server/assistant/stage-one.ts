@@ -12,8 +12,10 @@ import {
 } from "@/domain/assistant";
 import {
   berlinAvailabilityDate,
+  collapseAvailabilityHours,
   expandAvailabilityRanges,
   isAvailabilityDate,
+  type AvailabilityHour,
 } from "@/domain/effective-availability";
 import {
   clientFields,
@@ -365,6 +367,26 @@ export function assistantHoursExact(text: string, start: number, end: number) {
     `(?<![\\d.:])0?${start}(?::00)?\\s*(?:[-–—]|to|until)\\s*0?${end}(?::00)?(?![\\d.:]|\\s*(?:am|pm)\\b)`,
     "i",
   ).test(text);
+}
+export function assistantAvailabilityHours(
+  hours: readonly AvailabilityHour[],
+  locations: readonly Pick<
+    CoachProjection["locations"][number],
+    "id" | "publicName"
+  >[],
+) {
+  const groups = new Map<string, { location: string; hours: string[] }>();
+  for (const range of collapseAvailabilityHours(hours)) {
+    const group = groups.get(range.locationId) ?? {
+      location:
+        locations.find((location) => location.id === range.locationId)
+          ?.publicName ?? "Unavailable venue",
+      hours: [],
+    };
+    group.hours.push(`${range.startTime}–${range.endTime}`);
+    groups.set(range.locationId, group);
+  }
+  return [...groups.values()];
 }
 const cleanName = (value: string) =>
   value
@@ -1337,7 +1359,7 @@ export function stageOneTools(): readonly AssistantTool[] {
   );
   const availability = tool(
     "get_availability",
-    "Read weekly hours or a maximum of seven date overrides from the Berlin 30-day horizon.",
+    "Read complete start–end working-hours ranges by location, for the recurring week or at most seven date overrides in the Berlin 30-day horizon. Each range includes its closing time.",
     { section: choice(["weekly", "dates"]), from: optional(text(10)) },
     (p, a) =>
       owned(p, async (tx, coach) => {
@@ -1352,22 +1374,8 @@ export function stageOneTools(): readonly AssistantTool[] {
         const through =
             day(from, 6) < day(today, 30) ? day(from, 6) : day(today, 30),
           policy = await ownedEffectiveAvailabilityRecord(tx, from, through);
-        const compact = (
-          hours: readonly { locationId: string; localStartTime: string }[],
-        ) => {
-          const groups = new Map<string, string[]>();
-          for (const h of hours)
-            groups.set(h.locationId, [
-              ...(groups.get(h.locationId) ?? []),
-              h.localStartTime,
-            ]);
-          return [...groups].map(([id, hours]) => ({
-            location:
-              coach.locations.find((l) => l.id === id)?.publicName ??
-              "Unavailable venue",
-            hours,
-          }));
-        };
+        const compact = (hours: readonly AvailabilityHour[]) =>
+          assistantAvailabilityHours(hours, coach.locations);
         const items =
           a.section === "weekly"
             ? [1, 2, 3, 4, 5, 6, 7].map((d) => ({

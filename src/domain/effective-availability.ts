@@ -8,6 +8,30 @@ export type AvailabilityHour = Readonly<{
   locationUpdatedAt: string;
   localStartTime: string;
 }>;
+export type CollapsedAvailabilityRange = AvailabilityHour &
+  Readonly<{ startTime: string; endTime: string }>;
+
+/** Each canonical cell covers the full hour after its local start. */
+export function collapseAvailabilityHours(
+  hours: readonly AvailabilityHour[],
+): readonly CollapsedAvailabilityRange[] {
+  const ranges: CollapsedAvailabilityRange[] = [];
+  for (const hour of [...hours].sort((a, b) =>
+    a.localStartTime.localeCompare(b.localStartTime),
+  )) {
+    const endTime = `${String(Number(hour.localStartTime.slice(0, 2)) + 1).padStart(2, "0")}:00`;
+    const last = ranges.at(-1);
+    if (
+      last &&
+      last.endTime === hour.localStartTime &&
+      last.locationId === hour.locationId &&
+      last.locationUpdatedAt === hour.locationUpdatedAt
+    )
+      ranges[ranges.length - 1] = { ...last, endTime };
+    else ranges.push({ ...hour, startTime: hour.localStartTime, endTime });
+  }
+  return ranges;
+}
 export type AvailabilityDate = Readonly<{
   date: string;
   mode: "custom" | "unavailable" | "weekly";
