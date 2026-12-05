@@ -816,6 +816,541 @@ export async function rehearseAssistantStageOne({
     ).data.revision,
     afterAdd.data.revision,
   );
+  // MOV-335: a typed saved name must survive model UUID selection and a read.
+  const typedVenueName = "Fictional pilot location";
+  const typedVenue = await invoke(
+    "change_location",
+    {
+      ...locationArgs,
+      publicName: typedVenueName,
+      label: "Disposable typed reply venue",
+      latitude: 52.53,
+      longitude: 13.42,
+    },
+    'Create location "Fictional pilot location" at Disposable typed reply venue, confirmed coordinates 52.53,13.42.',
+  );
+  const typedVenueId = typedVenue.target.split(":")[1];
+  // MOV-337: real owned reads, only reverse/provider transport is fictional.
+  const addressSnapshot = async () => ({
+    locations:
+      await database`select to_jsonb(l) value from app.coach_training_locations l where profile_id=${coach.profileId}::uuid order by id`,
+    journals:
+      await database`select count(*)::int n from app.assistant_coach_commands where profile_id=${coach.profileId}::uuid`,
+  });
+  const beforeAddresses = await addressSnapshot();
+  await control({ addressMode: "ok" });
+  const addresses = await invoke(
+    "get_location_addresses",
+    { offset: 0 },
+    "could you show me address of all locatioins",
+  );
+  assert.equal(addresses.state, "ready");
+  assert.equal(addresses.operationId, undefined);
+  assert.ok(addresses.data.items.length > 1);
+  assert.ok(
+    addresses.data.items.every((l) => l.addressStatus === "approximate"),
+  );
+  assert.match(
+    addresses.data.message,
+    /approximate address: Fictional QA Street 12, Berlin, Germany/,
+  );
+  assert.match(addresses.data.message, /Geoapify/);
+  const countAddresses = async () =>
+    (
+      await (
+        await coach.context.request.get(base + "/api/qa-assistant", {
+          headers: { "x-qa-assistant": fixture.controlSecret },
+        })
+      ).json()
+    ).addressCalls;
+  const addressCalls = await countAddresses();
+  await invoke(
+    "get_location_addresses",
+    { offset: 0 },
+    "Show all saved location addresses.",
+  );
+  assert.equal(await countAddresses(), addressCalls);
+  for (const mode of ["partial", "empty", "unconfigured", "nohouse"]) {
+    await control({ addressMode: mode });
+    const result = await invoke(
+      "get_location_addresses",
+      { offset: 0 },
+      "Show the addresses of my saved pins.",
+    );
+    assert.equal(result.operationId, undefined);
+    if (mode === "partial") {
+      assert.ok(
+        result.data.items.some((l) => l.addressStatus === "approximate"),
+      );
+      assert.ok(
+        result.data.items.some((l) => l.addressStatus === "unavailable"),
+      );
+      assert.ok(result.data.items.some((l) => l.addressStatus === "not-found"));
+    } else if (mode === "empty")
+      assert.ok(
+        result.data.items.every((l) => l.addressStatus === "not-found"),
+      );
+    else if (mode === "unconfigured") {
+      assert.equal(await countAddresses(), 0);
+      assert.ok(
+        result.data.items.every((l) => l.addressStatus === "unavailable"),
+      );
+    } else {
+      assert.ok(
+        result.data.items.every(
+          (l) => l.addressStatus === "approximate" && !l.houseNumberAvailable,
+        ),
+      );
+      assert.match(result.data.message, /House number unavailable/);
+    }
+  }
+  await control({ addressMode: "ok" });
+  await invoke(
+    "list_locations",
+    { offset: 0 },
+    "Show my training location names.",
+  );
+  assert.equal(await countAddresses(), 0);
+  const unsolicited = await invoke(
+    "get_location_addresses",
+    { offset: 0 },
+    "Show my session types.",
+  );
+  assert.equal(unsolicited.state, "needs-input");
+  assert.equal(await countAddresses(), 0);
+  const deniedAddress = await athlete.context.request.post(
+    base + "/api/assistant",
+    {
+      headers: { origin: base },
+      data: {
+        scope,
+        turnId: randomUUID(),
+        channel: "chat",
+        view: "coach",
+        context: "general",
+        messages: [{ role: "user", text: "Show all saved addresses." }],
+      },
+    },
+  );
+  assert.equal(deniedAddress.status(), 403);
+  assert.equal(await countAddresses(), 0);
+  await coach.page.goto(base + "/coach", { waitUntil: "networkidle" });
+  await control({ tool: { name: "list_locations", args: { offset: 0 } } });
+  await coach.page.locator(".assistant-entry:visible").click();
+  const addressDialog = coach.page.getByRole("dialog", {
+    name: "Coach assistant",
+  });
+  await addressDialog
+    .getByRole("textbox", { name: "Message your assistant" })
+    .fill("could you show me address of all locatioins");
+  await coach.page.keyboard.press("Enter");
+  await expect(addressDialog).toContainText(
+    "approximate address: Fictional QA Street 12",
+  );
+  await expect(
+    addressDialog.getByRole("button", { name: "Apply this change" }),
+  ).toHaveCount(0);
+  for (const width of [1440, 375, 320]) {
+    await coach.page.setViewportSize({ width, height: 1000 });
+    const bounds = await addressDialog.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    await coach.page.screenshot({
+      path: path.join(output, `location-addresses-${width}.png`),
+    });
+  }
+  await coach.page.setViewportSize({ width: 1440, height: 1000 });
+  await coach.page.keyboard.press("Escape");
+  await expect(coach.page.locator(".assistant-entry:visible")).toBeFocused();
+  assert.equal(await pending(), null);
+  assert.deepEqual(await addressSnapshot(), beforeAddresses);
+  pass(
+    "owned saved-pin reverse addresses are approximate, cached, truthful on partial/no-result/unconfigured/no-house states, foreign/unsolicited reads blocked, no Apply/journal/location changes, responsive1440/375/320 and keyboard",
+  );
+
+  const typedInitial = "ok lets change tuesday hours to 2pm until 6 pm";
+  const typedReply = "Use Fictional pilot location for that change.";
+  const typedArgs = {
+    ...availabilityArgs,
+    weeklyAction: "replace",
+    weekdays: [2],
+    ranges: [{ startHour: 14, endHour: 18, location: null }],
+  };
+  const browserMessages = [];
+  const captureMessages = (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/assistant"
+    )
+      browserMessages.push(request.postDataJSON().messages);
+  };
+  coach.page.on("request", captureMessages);
+  await coach.page.setViewportSize({ width: 1440, height: 1000 });
+  await coach.page.goto(base + "/coach", { waitUntil: "networkidle" });
+  await control({ tool: { name: "change_availability", args: typedArgs } });
+  await coach.page.locator(".assistant-entry:visible").click();
+  const typedDialog = coach.page.getByRole("dialog", {
+    name: "Coach assistant",
+  });
+  const typedComposer = typedDialog.getByRole("textbox", {
+    name: "Message your assistant",
+  });
+  await typedComposer.fill(typedInitial);
+  await coach.page.keyboard.press("Enter");
+  await expect(typedDialog).toContainText("Which training location");
+  await expect(typedDialog).toContainText("14:00–18:00");
+  await control({
+    tools: [
+      { name: "get_availability", args: { section: "weekly", from: null } },
+      {
+        name: "change_availability",
+        args: {
+          ...typedArgs,
+          ranges: [{ startHour: 14, endHour: 18, location: typedVenueId }],
+        },
+      },
+    ],
+  });
+  await typedComposer.fill(typedReply);
+  await coach.page.keyboard.press("Enter");
+  const typedApply = typedDialog.getByRole("button", {
+    name: "Apply this change",
+  });
+  await expect(typedApply).toBeVisible();
+  await expect(typedDialog).toContainText("Current recurring weekly hours.");
+  await expect(typedDialog).toContainText(
+    `Replace tuesday working hours with 14:00–18:00 at ${typedVenueName}`,
+  );
+  await expect(typedDialog).not.toContainText(
+    "Which weekday or date, start and end times",
+  );
+  assert.equal(browserMessages.length, 2);
+  assert.equal(browserMessages[1][0].text, typedInitial);
+  assert.ok(
+    browserMessages[1].some(
+      (message) =>
+        message.role === "assistant" &&
+        message.text.includes("Which training location") &&
+        message.text.includes(typedVenueName),
+    ),
+  );
+  assert.equal(browserMessages[1].at(-1).text, typedReply);
+  coach.page.off("request", captureMessages);
+  const beforeTypedApply = await invoke(
+    "get_availability",
+    { section: "weekly", from: null },
+    "Show my working hours.",
+  );
+  assert.deepEqual(beforeTypedApply.data.items, afterAdd.data.items);
+  const typedOperation = (await pending()).operationId;
+  for (const width of [1440, 375, 320]) {
+    await coach.page.setViewportSize({ width, height: 1000 });
+    const bounds = await typedDialog.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    await expect(typedApply).toBeVisible();
+    await coach.page.screenshot({
+      path: path.join(output, `typed-availability-followup-${width}.png`),
+    });
+  }
+  await coach.page.setViewportSize({ width: 1440, height: 1000 });
+  await typedApply.focus();
+  await coach.page.keyboard.press("Enter");
+  await expect(typedDialog.getByText("Saved", { exact: true })).toBeVisible();
+  await expect.poll(pending, { timeout: 15000 }).toBeNull();
+  const afterTypedApply = await invoke(
+    "get_availability",
+    { section: "weekly", from: null },
+    "Show my working hours.",
+  );
+  assert.deepEqual(
+    afterTypedApply.data.items.find((day) => day.weekday === "tuesday").hours,
+    [{ location: typedVenueName, hours: ["14:00–18:00"] }],
+  );
+  for (const day of afterAdd.data.items.filter(
+    (day) => day.weekday !== "tuesday",
+  ))
+    assert.deepEqual(
+      afterTypedApply.data.items.find((item) => item.weekday === day.weekday),
+      day,
+    );
+  assert.equal((await act("verify", typedOperation)).value.state, "committed");
+  assert.equal((await act("apply", typedOperation)).value.state, "committed");
+  assert.equal(
+    (
+      await invoke(
+        "get_availability",
+        { section: "weekly", from: null },
+        "Show my hours.",
+      )
+    ).data.revision,
+    afterTypedApply.data.revision,
+  );
+  // Explicit typed choice also wins if the model leaves the field blank or
+  // selects another owned record; neither reviewed proposal is applied here.
+  for (const proposed of [null, original.id]) {
+    const reviewed = await invoke(
+      "change_availability",
+      {
+        ...typedArgs,
+        ranges: [{ startHour: 14, endHour: 18, location: proposed }],
+      },
+      typedReply,
+      { apply: false, history: browserMessages[1].slice(0, -1) },
+    );
+    assert.ok(reviewed.operationId);
+    assert.equal(reviewed.data.applyMode, "review");
+    assert.match(
+      reviewed.data.message,
+      /14:00–18:00 at Fictional pilot location/,
+    );
+    await act("discard", reviewed.operationId);
+    await act("ack", reviewed.operationId);
+    assert.equal(await pending(), null);
+  }
+  await coach.page.keyboard.press("Escape");
+  await expect(typedDialog).toHaveCount(0);
+  await expect(coach.page.locator(".assistant-entry:visible")).toBeFocused();
+  await invoke(
+    "change_availability",
+    {
+      ...availabilityArgs,
+      weeklyAction: "replace",
+      weekdays: [2],
+      ranges: [
+        { startHour: 10, endHour: 12, location: original.name },
+        { startHour: 18, endHour: 19, location: original.name },
+      ],
+    },
+    `Set Tuesday working hours 10:00–12:00 and 18:00–19:00 at ${original.name}.`,
+  );
+  // MOV-336: deliberately misroute the exact one-off request, then recover
+  // through a typed venue reply and a read-before-UUID proposal.
+  await invoke(
+    "change_availability",
+    {
+      ...availabilityArgs,
+      weeklyAction: "replace",
+      weekdays: [5],
+      ranges: [{ startHour: 9, endHour: 15, location: original.name }],
+    },
+    `Set Friday working hours 09:00–15:00 at ${original.name}.`,
+  );
+  const oneOffBookings =
+    await database`select to_jsonb(b) value from app.coach_private_bookings b where coach_profile_id=${coach.profileId}::uuid order by id`;
+  const oneOffToday = weekly.data.today;
+  const oneOffOffset =
+    7 - ((new Date(oneOffToday + "T12:00:00Z").getUTCDay() + 6) % 7) + 4;
+  const oneOffDate = new Date(
+    Date.parse(oneOffToday + "T12:00:00Z") + oneOffOffset * 86400000,
+  )
+    .toISOString()
+    .slice(0, 10);
+  const oneOffText =
+    "lets set my working hours for friday next week from 3pm until 6pm. but only that particular week";
+  const oneOffArgs = {
+    ...availabilityArgs,
+    mode: "custom",
+    weeklyAction: null,
+    weekdays: [],
+    dates: [oneOffDate],
+    ranges: [{ startHour: 15, endHour: 18, location: null }],
+  };
+  const oneOffWeekly = await invoke(
+    "get_availability",
+    { section: "weekly", from: null },
+    "Show my recurring working hours.",
+  );
+  const oneOffBefore = await invoke(
+    "get_availability",
+    { section: "dates", from: oneOffDate },
+    "Show my working hours on friday.",
+  );
+  const initialHistory = [
+    { role: "user", text: "show me my working hours on friday" },
+  ];
+  for (const [name, args] of [
+    ["get_assistant_help", { section: "session-types" }],
+    ["list_session_types", { offset: 0 }],
+    ["change_session_type", typeArgs],
+  ]) {
+    const safeHelp = await invoke(name, args, oneOffText, {
+      apply: false,
+      history: initialHistory,
+    });
+    assert.equal(safeHelp.operationId, undefined);
+    assert.match(
+      safeHelp.data.message,
+      new RegExp(`Which training location.*${oneOffDate} 15:00–18:00`),
+    );
+    assert.doesNotMatch(safeHelp.data.message, /session type|catalog|default/i);
+    assert.equal(await pending(), null);
+  }
+  for (const args of [
+    {
+      ...oneOffArgs,
+      mode: "weekly",
+      weeklyAction: "replace",
+      weekdays: [5],
+      dates: [],
+    },
+    {
+      ...oneOffArgs,
+      dates: [
+        oneOffDate,
+        new Date(Date.parse(oneOffDate + "T12:00:00Z") + 86400000)
+          .toISOString()
+          .slice(0, 10),
+      ],
+    },
+  ]) {
+    const refused = await invoke("change_availability", args, oneOffText, {
+      apply: false,
+    });
+    assert.equal(refused.operationId, undefined);
+    assert.match(
+      refused.data.message,
+      /date-specific change for exactly those dates/,
+    );
+    assert.equal(await pending(), null);
+  }
+  await coach.page.goto(base + "/coach", { waitUntil: "networkidle" });
+  await control({
+    tool: {
+      name: "get_availability",
+      args: { section: "dates", from: oneOffDate },
+    },
+  });
+  await coach.page.locator(".assistant-entry:visible").click();
+  const oneOffDialog = coach.page.getByRole("dialog", {
+    name: "Coach assistant",
+  });
+  const oneOffComposer = oneOffDialog.getByRole("textbox", {
+    name: "Message your assistant",
+  });
+  await oneOffComposer.fill("show me my working hours on friday");
+  await coach.page.keyboard.press("Enter");
+  await expect(oneOffDialog).toContainText(`Date overrides from ${oneOffDate}`);
+  await control({
+    tool: { name: "get_assistant_help", args: { section: "session-types" } },
+  });
+  await oneOffComposer.fill(oneOffText);
+  await coach.page.keyboard.press("Enter");
+  await expect(oneOffDialog).toContainText(
+    `Which training location should I use for ${oneOffDate} 15:00–18:00`,
+  );
+  await expect(oneOffDialog).not.toContainText("Starter defaults");
+  await control({
+    tools: [
+      {
+        name: "get_availability",
+        args: { section: "dates", from: oneOffDate },
+      },
+      {
+        name: "change_availability",
+        args: {
+          ...oneOffArgs,
+          ranges: [{ startHour: 15, endHour: 18, location: typedVenueId }],
+        },
+      },
+    ],
+  });
+  await oneOffComposer.fill(typedReply);
+  await coach.page.keyboard.press("Enter");
+  const oneOffApply = oneOffDialog.getByRole("button", {
+    name: "Apply this change",
+  });
+  const oneOffSummary = `Replace date hours only on ${oneOffDate} with 15:00–18:00 at Fictional pilot location`;
+  await expect(oneOffApply).toBeVisible();
+  await expect(oneOffDialog).toContainText(oneOffSummary);
+  await expect(oneOffDialog).toContainText(
+    "Recurring weekly hours, other dates and confirmed sessions stay unchanged.",
+  );
+  await expect(oneOffDialog).not.toContainText(typedVenueId);
+  const oneOffOperation = (await pending()).operationId;
+  assert.deepEqual(
+    (
+      await invoke(
+        "get_availability",
+        { section: "dates", from: oneOffDate },
+        "Show date hours.",
+      )
+    ).data.items,
+    oneOffBefore.data.items,
+  );
+  for (const width of [1440, 375, 320]) {
+    await coach.page.setViewportSize({ width, height: 1000 });
+    const bounds = await oneOffDialog.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    await expect(oneOffApply).toBeVisible();
+    await coach.page.screenshot({
+      path: path.join(output, `one-off-friday-review-${width}.png`),
+    });
+  }
+  await coach.page.setViewportSize({ width: 1440, height: 1000 });
+  await oneOffApply.focus();
+  await coach.page.keyboard.press("Enter");
+  await expect(oneOffDialog.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(oneOffDialog).toContainText(oneOffSummary);
+  await expect.poll(pending, { timeout: 15000 }).toBeNull();
+  const oneOffReceipt = (await act("verify", oneOffOperation)).value;
+  assert.equal(oneOffReceipt.state, "committed");
+  assert.deepEqual((await act("apply", oneOffOperation)).value, oneOffReceipt);
+  const oneOffAfter = await invoke(
+    "get_availability",
+    { section: "dates", from: oneOffDate },
+    "Show date hours.",
+  );
+  assert.deepEqual(
+    oneOffAfter.data.items.filter((d) => d.date !== oneOffDate),
+    oneOffBefore.data.items.filter((d) => d.date !== oneOffDate),
+  );
+  const oneOffSaved = oneOffAfter.data.items.find((d) => d.date === oneOffDate);
+  assert.equal(oneOffSaved.mode, "custom");
+  assert.deepEqual(oneOffSaved.hours, [
+    { location: typedVenueName, hours: ["15:00–18:00"] },
+  ]);
+  assert.deepEqual(
+    (
+      await invoke(
+        "get_availability",
+        { section: "weekly", from: null },
+        "Show recurring hours.",
+      )
+    ).data.items,
+    oneOffWeekly.data.items,
+  );
+  assert.deepEqual(
+    await database`select to_jsonb(b) value from app.coach_private_bookings b where coach_profile_id=${coach.profileId}::uuid order by id`,
+    oneOffBookings,
+  );
+  await coach.page.keyboard.press("Escape");
+  await expect(coach.page.locator(".assistant-entry:visible")).toBeFocused();
+  await invoke(
+    "change_availability",
+    { ...oneOffArgs, mode: "restore", ranges: [] },
+    `Restore weekly hours only on ${oneOffDate}.`,
+  );
+  pass(
+    "one-off Friday help remains availability despite wrong help/read/preparation selection; weekly/extra-date mistakes do not bind; typed UUID proposal requires Apply, names exact date/range/venue at1440/375/320, preserves recurring/neighbor dates and retries",
+  );
+
+  await invoke(
+    "change_location",
+    {
+      ...locationArgs,
+      action: "deactivate",
+      target: typedVenueName,
+      publicName: null,
+      label: null,
+      latitude: null,
+      longitude: null,
+      replacement: null,
+    },
+    `Deactivate location ${typedVenueName}.`,
+  );
+  pass(
+    "exact typed venue follow-up survives visible-question history and read-before-model-UUID proposal; Tuesday14–18 review/Apply, no pre-Apply write, other-day preservation and duplicate recovery",
+  );
+
   await invoke(
     "change_location",
     {
@@ -1028,6 +1563,559 @@ export async function rehearseAssistantStageOne({
       await database`select to_jsonb(b) value from app.coach_private_bookings b where id=${booking.bookingId}::uuid`
     )[0].value;
   const beforeBooking = await snapshot();
+  // MOV-338: verified address search/selection uses existing canonical location
+  // commands; the booked target keeps its captured historical venue.
+  const addressName = "Chat Address Studio";
+  const forwardQuery = "Spandauer Straße 4, Berlin";
+  const createAddressArgs = {
+    action: "create",
+    target: null,
+    publicName: addressName,
+    address: forwardQuery,
+  };
+  const selectedAddressArgs = {
+    action: "create",
+    target: null,
+    publicName: null,
+    address: null,
+  };
+  const choiceText = (choice) =>
+    `Use the exact record ${choice.id} for the previous requested change.\nVerified address choice: ${choice.addressProof}`;
+  const locationRows = async () =>
+    await database`select to_jsonb(l) value from app.coach_training_locations l where profile_id=${coach.profileId}::uuid order by id`;
+  const journalCount = async () =>
+    (
+      await database`select count(*)::int n from app.assistant_coach_commands where profile_id=${coach.profileId}::uuid`
+    )[0].n;
+  // Prior deactivation cases deliberately leave one active venue. This
+  // regression needs the user's two-location clarification context.
+  await invoke(
+    "change_location",
+    {
+      ...locationArgs,
+      publicName: "Clarification Context Studio",
+      label: "Berlin context venue",
+      latitude: 52.54,
+      longitude: 13.43,
+    },
+    "Create location Clarification Context Studio at Berlin context venue, 52.54, 13.43.",
+  );
+  const beforeAddressRows = await locationRows(),
+    beforeAddressJournals = await journalCount();
+  await control({ addressSearchMode: "ambiguous" });
+  const providerCalls = async () =>
+    (
+      await (
+        await coach.context.request.get(base + "/api/qa-assistant", {
+          headers: { "x-qa-assistant": fixture.controlSecret },
+        })
+      ).json()
+    ).calls;
+  const addressMessages = [];
+  const captureAddress = (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/assistant"
+    )
+      addressMessages.push(request.postDataJSON().messages);
+  };
+  coach.page.on("request", captureAddress);
+  await coach.page.goto(base + "/coach", { waitUntil: "networkidle" });
+  await control({
+    tool: { name: "change_location_address", args: createAddressArgs },
+  });
+  await coach.page.locator(".assistant-entry:visible").click();
+  const addressEditDialog = coach.page.getByRole("dialog", {
+    name: "Coach assistant",
+  });
+  const addressEditComposer = addressEditDialog.getByRole("textbox", {
+    name: "Message your assistant",
+  });
+  await control({
+    tool: { name: "get_assistant_help", args: { section: "availability" } },
+  });
+  await addressEditComposer.fill(
+    "Set Friday working hours from 12pm until 2pm.",
+  );
+  await coach.page.keyboard.press("Enter");
+  await expect(addressEditDialog).toContainText(
+    "Which training location should I use for",
+  );
+  await control({
+    tool: { name: "change_location_address", args: createAddressArgs },
+  });
+  await addressEditComposer.fill(
+    `I’d like a new training location named ${addressName} at ${forwardQuery}.`,
+  );
+  await coach.page.keyboard.press("Enter");
+  await expect(addressEditDialog).toContainText("Choose the matching address");
+  await expect(
+    addressEditDialog.getByRole("link", { name: "View this pin on map" }),
+  ).toHaveCount(2);
+  assert.deepEqual(await locationRows(), beforeAddressRows);
+  assert.equal(await journalCount(), beforeAddressJournals);
+  assert.equal(await pending(), null);
+  for (const width of [1440, 375, 320]) {
+    await coach.page.setViewportSize({ width, height: 1000 });
+    const bounds = await addressEditDialog.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    await coach.page.screenshot({
+      path: path.join(output, `address-search-choices-${width}.png`),
+    });
+  }
+  await coach.page.setViewportSize({ width: 1440, height: 1000 });
+  // A deliberately wrong model response must never be consumed for this explicit choice.
+  await control({
+    tool: { name: "get_assistant_help", args: { section: "availability" } },
+  });
+  const callsBeforeChoice = await providerCalls();
+  const venueQuestionsBeforeChoice = await addressEditDialog
+    .getByText(/^Which training location should I use for/)
+    .count();
+  const chosenAddress = addressEditDialog.getByRole("button", {
+    name: /^Use Spandauer Straße 4, 10178 Berlin, Germany/,
+  });
+  await chosenAddress.focus();
+  await coach.page.keyboard.press("Enter");
+  const addressApply = addressEditDialog.getByRole("button", {
+    name: "Apply this change",
+  });
+  await expect(addressApply).toBeVisible();
+  await expect(addressEditDialog).toContainText(
+    `Create location “${addressName}” at Spandauer Straße 4`,
+  );
+  await expect(
+    addressEditDialog.getByRole("link", { name: "View selected pin on map" }),
+  ).toHaveAttribute(
+    "href",
+    /https:\/\/www\.openstreetmap\.org\/\?mlat=52\.52&mlon=13\.41/,
+  );
+  assert.deepEqual(await locationRows(), beforeAddressRows);
+  assert.equal(addressMessages.length, 3);
+  assert.match(addressMessages[2].at(-1).text, /Verified address choice:/);
+  assert.ok(
+    addressMessages[2].some((message) => /12pm until 2pm/.test(message.text)),
+  );
+  assert.equal(await providerCalls(), callsBeforeChoice);
+  assert.equal(
+    await addressEditDialog
+      .getByText(/^Which training location should I use for/)
+      .count(),
+    venueQuestionsBeforeChoice,
+  );
+  await expect(addressEditDialog).not.toContainText("Verified address choice:");
+  const createAddressOperation = (await pending()).operationId;
+  for (const width of [1440, 375, 320]) {
+    await coach.page.setViewportSize({ width, height: 1000 });
+    await expect(addressApply).toBeVisible();
+    await coach.page.screenshot({
+      path: path.join(output, `address-create-review-${width}.png`),
+    });
+  }
+  await coach.page.setViewportSize({ width: 1440, height: 1000 });
+  await addressApply.focus();
+  await coach.page.keyboard.press("Enter");
+  await expect(
+    addressEditDialog.getByText("Saved", { exact: true }),
+  ).toBeVisible();
+  await expect.poll(pending).toBeNull();
+  coach.page.off("request", captureAddress);
+  const [createdAddressRow] =
+    await database`select * from app.coach_training_locations where profile_id=${coach.profileId}::uuid and public_name=${addressName}`;
+  assert.equal(
+    createdAddressRow.public_location_label,
+    "Spandauer Straße 4, 10178 Berlin, Germany",
+  );
+  assert.equal(Number(createdAddressRow.latitude), 52.52);
+  assert.equal(Number(createdAddressRow.longitude), 13.41);
+  assert.equal(createdAddressRow.location_source, "permanent-geocoding");
+  assert.equal(createdAddressRow.location_provider, "geoapify");
+  const addressReceipt = (await act("verify", createAddressOperation)).value;
+  assert.equal(addressReceipt.state, "committed");
+  assert.deepEqual(
+    (await act("apply", createAddressOperation)).value,
+    addressReceipt,
+  );
+  assert.equal(
+    (
+      await database`select count(*)::int n from app.coach_training_locations where profile_id=${coach.profileId}::uuid and public_name=${addressName}`
+    )[0].n,
+    1,
+  );
+  await coach.page.keyboard.press("Escape");
+  await expect(coach.page.locator(".assistant-entry:visible")).toBeFocused();
+  await control({ addressSearchMode: "ok" });
+  const draftArgs = {
+    ...createAddressArgs,
+    publicName: "Address Candidate Studio",
+  };
+  for (const [args, text, pattern] of [
+    [
+      { ...createAddressArgs, publicName: null },
+      `Add a new training location at ${forwardQuery}.`,
+      /name/,
+    ],
+    [
+      {
+        ...createAddressArgs,
+        publicName: "Address Candidate Studio",
+        address: null,
+      },
+      "Add a new training location named Address Candidate Studio.",
+      /street address/,
+    ],
+    [
+      { ...createAddressArgs, action: "update", publicName: null },
+      `Change the address to ${forwardQuery}.`,
+      /Which saved training location/,
+    ],
+  ]) {
+    const missing = await invoke("change_location_address", args, text, {
+      apply: false,
+    });
+    assert.equal(missing.operationId, undefined);
+    assert.match(missing.data.message, pattern);
+    assert.equal(await pending(), null);
+  }
+  const targetQuestion = await invoke(
+    "change_location_address",
+    { ...createAddressArgs, action: "update", publicName: null },
+    `Change the address to ${forwardQuery}.`,
+    { apply: false },
+  );
+  const namedTargetReply = await invoke(
+    "change_location_address",
+    {
+      ...createAddressArgs,
+      action: "update",
+      target: original.id,
+      publicName: null,
+    },
+    `Use ${original.name} for that change.`,
+    {
+      apply: false,
+      history: [
+        { role: "user", text: `Change the address to ${forwardQuery}.` },
+        { role: "assistant", text: targetQuestion.data.message },
+      ],
+    },
+  );
+  assert.equal(namedTargetReply.operationId, undefined);
+  assert.ok(
+    namedTargetReply.data.choices?.[0]?.addressProof,
+    JSON.stringify(namedTargetReply),
+  );
+  const sameFamilySearch = await invoke(
+    "change_location",
+    {
+      ...locationArgs,
+      publicName: "Address Candidate Studio",
+      label: forwardQuery,
+      latitude: null,
+      longitude: null,
+    },
+    `Add training location Address Candidate Studio at ${forwardQuery}.`,
+    { apply: false },
+  );
+  assert.equal(sameFamilySearch.operationId, undefined);
+  assert.ok(
+    sameFamilySearch.data.choices?.[0]?.addressProof,
+    JSON.stringify(sameFamilySearch),
+  );
+  const draftSearch = await invoke(
+    "change_location_address",
+    draftArgs,
+    `Add training location Address Candidate Studio at ${forwardQuery}.`,
+    { apply: false },
+  );
+  assert.equal(draftSearch.operationId, undefined);
+  assert.ok(draftSearch.data.choices?.length, JSON.stringify(draftSearch));
+  const draftChoice = draftSearch.data.choices[0];
+  const [encoded, signature] = draftChoice.addressProof.split(".");
+  const forged = {
+    ...draftChoice,
+    addressProof:
+      (encoded[0] === "A" ? "B" : "A") + encoded.slice(1) + "." + signature,
+  };
+  for (const invalidChoice of [forged, { ...draftChoice, id: randomUUID() }]) {
+    const result = await invoke(
+      "change_location_address",
+      selectedAddressArgs,
+      choiceText(invalidChoice),
+      { apply: false },
+    );
+    assert.equal(result.operationId, undefined);
+    assert.match(result.data.message, /expired|no longer valid/);
+  }
+  const oldChoice = await invoke(
+    "change_location_address",
+    selectedAddressArgs,
+    choiceText(draftChoice),
+    {
+      apply: false,
+      history: [
+        {
+          role: "user",
+          text: `Add training location Address Candidate Studio at ${forwardQuery}.`,
+        },
+        { role: "user", text: "Never mind, don't save that." },
+      ],
+    },
+  );
+  assert.equal(oldChoice.operationId, undefined);
+  assert.match(oldChoice.data.message, /older request/);
+  const wrongFamily = await invoke(
+    "change_session_type",
+    typeArgs,
+    choiceText(draftChoice),
+    { apply: false },
+  );
+  assert.equal(wrongFamily.operationId, undefined);
+  assert.match(wrongFamily.data.message, /older request/);
+  const wrongAction = await invoke(
+    "change_location_address",
+    { ...selectedAddressArgs, action: "update" },
+    choiceText(draftChoice),
+    { apply: false },
+  );
+  assert.equal(wrongAction.operationId, undefined);
+  const questionAddress = await invoke(
+    "change_location_address",
+    draftArgs,
+    `What would happen if I added Address Candidate Studio at ${forwardQuery}?`,
+    { apply: false },
+  );
+  assert.equal(questionAddress.operationId, undefined);
+  const mistakenCreate = await invoke(
+    "change_location_address",
+    draftArgs,
+    `Change ${addressName} address to ${forwardQuery}.`,
+    { apply: false },
+  );
+  assert.equal(mistakenCreate.operationId, undefined);
+  assert.match(
+    mistakenCreate.data.message,
+    /adding a new|changing an existing/,
+  );
+  const deniedChoice = await athlete.context.request.post(
+    base + "/api/assistant",
+    {
+      headers: { origin: base },
+      data: {
+        scope,
+        turnId: randomUUID(),
+        channel: "chat",
+        view: "coach",
+        context: "general",
+        messages: [{ role: "user", text: choiceText(draftChoice) }],
+      },
+    },
+  );
+  assert.equal(deniedChoice.status(), 403);
+  const staleSearch = await invoke(
+    "change_location_address",
+    {
+      action: "update",
+      target: addressName,
+      publicName: null,
+      address: "Prenzlauer Allee 11, Berlin",
+    },
+    `Change the address of ${addressName} to Prenzlauer Allee 11, Berlin.`,
+    { apply: false },
+  );
+  await invoke(
+    "change_location",
+    {
+      ...locationArgs,
+      action: "update",
+      target: addressName,
+      publicName: addressName + " Current",
+      label: null,
+      latitude: null,
+      longitude: null,
+    },
+    `Rename location ${addressName} to ${addressName} Current.`,
+  );
+  const staleChoice = await invoke(
+    "change_location_address",
+    { ...selectedAddressArgs, action: "update" },
+    choiceText(staleSearch.data.choices[0]),
+    {
+      apply: false,
+      history: [
+        {
+          role: "user",
+          text: `Change the address of ${addressName} to Prenzlauer Allee 11, Berlin.`,
+        },
+      ],
+    },
+  );
+  assert.equal(staleChoice.state, "conflict");
+  assert.equal(staleChoice.operationId, undefined);
+  assert.equal(await pending(), null);
+  for (const mode of ["empty", "unavailable", "unconfigured"]) {
+    await control({ addressSearchMode: mode });
+    const result = await invoke(
+      "change_location_address",
+      draftArgs,
+      `Add location Address Candidate Studio at ${forwardQuery}.`,
+      { apply: false },
+    );
+    assert.equal(result.operationId, undefined);
+    assert.equal(await pending(), null);
+    assert.match(result.data.message, /No street address|unavailable/);
+  }
+  await control({ addressSearchMode: "ok" });
+  const updateAddressArgs = {
+    action: "update",
+    target: original.name,
+    publicName: null,
+    address: "Prenzlauer Allee 11, Berlin",
+  };
+  const oldBookedLocation = (
+    await database`select to_jsonb(l) value from app.coach_training_locations l where id=${original.id}::uuid`
+  )[0].value;
+  await invoke(
+    "change_session_type",
+    {
+      ...typeArgs,
+      name: "Shared Address Default",
+      durationMinutes: 60,
+      defaultLocation: original.name,
+    },
+    `Create a 60 minute private session type named Shared Address Default with default location ${original.name}.`,
+  );
+  const separateName = "Separate Address Studio";
+  await invoke(
+    "change_location",
+    {
+      ...locationArgs,
+      publicName: separateName,
+      label: oldBookedLocation.public_location_label,
+      latitude: Number(oldBookedLocation.latitude),
+      longitude: Number(oldBookedLocation.longitude),
+    },
+    `Create location ${separateName} at ${oldBookedLocation.public_location_label}, ${oldBookedLocation.latitude}, ${oldBookedLocation.longitude}.`,
+  );
+  const locationReferences = async () => ({
+    overrides:
+      await database`select to_jsonb(o) value from app.coach_availability_date_overrides o where profile_id=${coach.profileId}::uuid order by local_date`,
+    rules:
+      await database`select to_jsonb(r) value from app.coach_availability_rules r where profile_id=${coach.profileId}::uuid order by id`,
+    types:
+      await database`select to_jsonb(t) value from app.coach_session_types t where coach_profile_id=${coach.profileId}::uuid order by id`,
+  });
+  const referencesBeforeAddress = await locationReferences();
+  assert.ok(
+    referencesBeforeAddress.rules.some(
+      (r) => r.value.coach_training_location_id === original.id,
+    ),
+  );
+  assert.ok(
+    referencesBeforeAddress.types.some(
+      (r) => r.value.default_location_id === original.id,
+    ),
+  );
+  const otherLocationsBeforeAddress = (await locationRows()).filter(
+    (r) => r.value.id !== original.id,
+  );
+
+  await coach.page.goto(base + "/coach", { waitUntil: "networkidle" });
+  await control({
+    tool: { name: "change_location_address", args: updateAddressArgs },
+  });
+  await coach.page.locator(".assistant-entry:visible").click();
+  await addressEditComposer.fill(
+    `Add an address to ${original.name}: Prenzlauer Allee 11, Berlin.`,
+  );
+  await coach.page.keyboard.press("Enter");
+  await expect(addressEditDialog).toContainText("Choose the matching address");
+  await control({
+    tool: {
+      name: "change_availability",
+      args: {
+        mode: "weekly",
+        weeklyAction: "replace",
+        weekdays: [5],
+        dates: [],
+        ranges: [{ startHour: 12, endHour: 14, location: null }],
+      },
+    },
+  });
+  const callsBeforeEditChoice = await providerCalls();
+  await addressEditDialog
+    .getByRole("button", { name: /^Use Prenzlauer Allee 11/ })
+    .click();
+  await expect(addressApply).toBeVisible();
+  assert.equal(await providerCalls(), callsBeforeEditChoice);
+  await expect(addressEditDialog).toContainText(
+    "Working-hours rules and session-type defaults keep using this saved location.",
+  );
+  const editAddressOperation = (await pending()).operationId;
+  assert.deepEqual(
+    (
+      await database`select to_jsonb(l) value from app.coach_training_locations l where id=${original.id}::uuid`
+    )[0].value,
+    oldBookedLocation,
+  );
+  assert.deepEqual(await snapshot(), beforeBooking);
+  await coach.page.reload({ waitUntil: "networkidle" });
+  await coach.page.locator(".assistant-entry:visible").click();
+  await expect(addressEditDialog).toContainText(
+    "Selected map pin: 52.53, 13.42",
+  );
+  await expect(
+    addressEditDialog.getByRole("link", { name: "View selected pin on map" }),
+  ).toHaveAttribute("href", /mlat=52\.53&mlon=13\.42/);
+  await addressEditDialog
+    .getByRole("button", { name: "Retry same change" })
+    .focus();
+  await coach.page.keyboard.press("Enter");
+  await expect(
+    addressEditDialog.getByText("Saved", { exact: true }),
+  ).toBeVisible();
+  await expect.poll(pending).toBeNull();
+  const [editedAddressRow] =
+    await database`select * from app.coach_training_locations where id=${original.id}::uuid`;
+  assert.equal(editedAddressRow.public_name, original.name);
+  assert.equal(editedAddressRow.id, original.id);
+  assert.deepEqual(await locationReferences(), referencesBeforeAddress);
+  assert.deepEqual(
+    (await locationRows()).filter((r) => r.value.id !== original.id),
+    otherLocationsBeforeAddress,
+  );
+  assert.equal(
+    editedAddressRow.public_location_label,
+    "Prenzlauer Allee 11, 10405 Berlin, Germany",
+  );
+  assert.equal(Number(editedAddressRow.latitude), 52.53);
+  assert.equal(Number(editedAddressRow.longitude), 13.42);
+  assert.deepEqual(await snapshot(), beforeBooking);
+  const editReceipt = (await act("verify", editAddressOperation)).value;
+  assert.deepEqual(
+    (await act("apply", editAddressOperation)).value,
+    editReceipt,
+  );
+  await coach.page.keyboard.press("Escape");
+  await invoke(
+    "change_location",
+    {
+      ...locationArgs,
+      action: "update",
+      target: original.name,
+      publicName: null,
+      label: null,
+      gym: original.name,
+      latitude: null,
+      longitude: null,
+    },
+    `Update location ${original.name} using the saved gym ${original.name}.`,
+  );
+  assert.deepEqual(await snapshot(), beforeBooking);
+  pass(
+    "address create/edit search→deterministic choice despite old hours/wrong model tool→review/Apply, no choice inference or early writes, unchanged shared references/other saved locations, map links1440/375/320, hidden proof/forged/foreign/stale guards, provider failures, exact retry/reload and booked-venue preservation",
+  );
+
   await invoke(
     "change_session_type",
     {

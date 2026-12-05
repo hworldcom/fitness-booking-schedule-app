@@ -15,8 +15,17 @@ import {
   assistantAmbiguousDefaultSession,
   assistantConversationalEvidence,
   assistantDurationExact,
+  assistantAvailabilityFollowupEvidence,
+  assistantAvailabilityFollowupLocation,
+  assistantAvailabilityTopic,
+  assistantAvailabilityScope,
+  assistantAvailabilityHelp,
+  assistantLocationAddressPage,
+  assistantLocationAddressTopic,
+  assistantLocationAddressFollowupEvidence,
   stageOneTools,
 } from "@/server/assistant/stage-one";
+import { createAddressChoiceProof } from "@/server/assistant/location-address-choice";
 import { assistantCommandHttp } from "@/server/assistant/command-http";
 import {
   AssistantError,
@@ -33,6 +42,166 @@ const scope = "a".repeat(64),
       runRole: "member",
     },
   };
+test("one-off availability stays in its topic and resolves calendar dates independently of model arguments", () => {
+  const request = (text: string) => ({
+    scope,
+    turnId: operationId,
+    channel: "chat" as const,
+    view: "coach" as const,
+    context: "general" as const,
+    messages: [{ role: "user" as const, text }],
+  });
+  const message = (result: ReturnType<typeof assistantAvailabilityHelp>) => {
+    const body = result.data;
+    assert.ok(body && typeof body === "object" && !Array.isArray(body));
+    return String(body.message);
+  };
+  const text =
+    "lets set my working hours for friday next week from 3pm until 6pm. but only that particular week";
+  const input = request(text);
+  assert.equal(assistantAvailabilityTopic(input), true);
+  assert.deepEqual(assistantAvailabilityScope(input, "2026-12-03"), [
+    "2026-12-11",
+  ]);
+  assert.deepEqual(assistantDates("Friday 2026-12-11", "2026-12-03"), [
+    "2026-12-11",
+  ]);
+  assert.deepEqual(assistantDates("Friday next week", "2026-12-31"), [
+    "2027-01-08",
+  ]);
+  assert.deepEqual(assistantDates("Friday next week", "2026-03-27"), [
+    "2026-04-03",
+  ]);
+  for (const recurring of [
+    "Set working hours every Friday from 3pm to 6pm",
+    "Set weekly working hours on Fridays",
+    "Set working hours each Friday from next week onwards",
+  ])
+    assert.equal(
+      assistantAvailabilityScope(request(recurring), "2026-12-03"),
+      null,
+      recurring,
+    );
+  const first = {
+    id: randomUUID(),
+    publicName: "Fictional pilot location",
+    updatedAt: "2026-12-03T12:00:00Z",
+  };
+  const second = { ...first, id: randomUUID(), publicName: "Pilot Annex" };
+  const help = assistantAvailabilityHelp(input, [first, second], "2026-12-03");
+  assert.equal(help.state, "needs-input");
+  assert.equal(help.operationId, undefined);
+  assert.match(
+    message(help),
+    /Which training location.*2026-12-11 15:00–18:00/,
+  );
+  assert.doesNotMatch(message(help), /session type|catalog/);
+  const followup = {
+    ...input,
+    messages: [
+      ...input.messages,
+      { role: "assistant" as const, text: "Here is the session-type catalog." },
+      {
+        role: "user" as const,
+        text: "i just want you to set my working hours just for friday next week",
+      },
+    ],
+  };
+  assert.equal(assistantAvailabilityTopic(followup), true);
+  assert.deepEqual(assistantAvailabilityScope(followup, "2026-12-03"), [
+    "2026-12-11",
+  ]);
+  assert.match(
+    message(assistantAvailabilityHelp(followup, [first, second], "2026-12-03")),
+    /2026-12-11 15:00–18:00/,
+  );
+  const switched = {
+    ...followup,
+    messages: [
+      ...followup.messages,
+      { role: "user" as const, text: "Now show my session types." },
+    ],
+  };
+  assert.equal(assistantAvailabilityTopic(switched), false);
+  assert.equal(
+    assistantAvailabilityTopic(
+      request('Create session type named "Working hours".'),
+    ),
+    false,
+  );
+  assert.equal(
+    assistantAvailabilityTopic(
+      request("Create session type named Working hours."),
+    ),
+    false,
+  );
+  assert.equal(
+    assistantAvailabilityTopic({
+      ...input,
+      messages: [
+        ...input.messages,
+        { role: "user" as const, text: "Show my locations." },
+      ],
+    }),
+    false,
+  );
+  const named = {
+    ...input,
+    messages: [
+      ...input.messages,
+      {
+        role: "user" as const,
+        text: "Use Fictional pilot location for that change.",
+      },
+    ],
+  };
+  const namedHelp = assistantAvailabilityHelp(
+    named,
+    [first, second],
+    "2026-12-03",
+  );
+  assert.equal(namedHelp.operationId, undefined);
+  assert.match(
+    message(namedHelp),
+    /2026-12-11 15:00–18:00 at Fictional pilot location/,
+  );
+  assert.doesNotMatch(message(namedHelp), new RegExp(first.id));
+});
+test("address results page long Unicode labels without exceeding the shared tool-result bound", () => {
+  const items = Array.from({ length: 10 }, (_, i) => ({
+    id: randomUUID(),
+    name: "場".repeat(240),
+    label: "地".repeat(240),
+    status: "active",
+    primary: i === 0,
+    addressStatus: "approximate",
+    address: "街".repeat(400),
+    houseNumberAvailable: false,
+    message: "場".repeat(240) + " — approximate address: " + "街".repeat(400),
+  }));
+  const result = assistantLocationAddressPage(items, 0, 10);
+  assert.ok(Buffer.byteLength(JSON.stringify(result)) <= 8192);
+  const body = result.data;
+  assert.ok(body && typeof body === "object" && !Array.isArray(body));
+  assert.ok(
+    Array.isArray(body.items) &&
+      body.items.length > 0 &&
+      body.items.length < 10,
+  );
+  assert.equal(body.nextOffset, body.items.length);
+  const tool = stageOneTools().find(
+    (t) => t.definition.name === "get_location_addresses",
+  )!;
+  assert.equal(tool.mutation, false);
+  assert.deepEqual(tool.parse({ offset: 0 }), { offset: 0 });
+  for (const extras of [
+    { latitude: 52, longitude: 13 },
+    { actorId: randomUUID() },
+    { target: randomUUID() },
+    { url: "https://example.com" },
+  ])
+    assert.equal(tool.parse({ offset: 0, ...extras }), null);
+});
 test("conversational evidence accepts paraphrases and contextual fields without authorizing direct writes", () => {
   const request = (text: string) => ({
     scope,
@@ -136,6 +305,131 @@ test("conversational evidence accepts paraphrases and contextual fields without 
       text,
     );
   }
+});
+test("typed owned location replies retain a verified availability request even when the model uses its UUID", () => {
+  const location = { id: randomUUID(), publicName: "Fictional pilot location" };
+  const annex = { id: randomUUID(), publicName: "Pilot Annex" };
+  const request = {
+    scope,
+    turnId: operationId,
+    channel: "chat" as const,
+    view: "coach" as const,
+    context: "general" as const,
+    messages: [
+      {
+        role: "user" as const,
+        text: "ok lets change tuesday hours to 2pm until 6 pm",
+      },
+      {
+        role: "assistant" as const,
+        text: "Which training location should I use for tuesday 14:00–18:00 (Europe/Berlin)?\nFictional pilot location\nPilot Annex",
+      },
+      {
+        role: "user" as const,
+        text: "Use Fictional pilot location for that change.",
+      },
+    ],
+  };
+  const args = {
+    mode: "weekly",
+    weeklyAction: "replace",
+    weekdays: [2],
+    dates: [],
+    ranges: [{ startHour: 14, endHour: 18, location: location.id }],
+  };
+  assert.equal(
+    assistantConversationalEvidence(request, "availability", args),
+    false,
+  );
+  assert.equal(
+    assistantAvailabilityFollowupEvidence(request, args, [location, annex]),
+    true,
+  );
+  for (const proposed of [location.id, annex.id, null]) {
+    assert.equal(
+      assistantAvailabilityFollowupLocation(
+        request,
+        { ...args, ranges: [{ ...args.ranges[0], location: proposed }] },
+        [location, annex],
+      )?.id,
+      location.id,
+    );
+  }
+  assert.equal(
+    assistantAvailabilityFollowupLocation(request, args, [
+      location,
+      { ...annex, publicName: location.publicName },
+    ]),
+    undefined,
+  );
+  assert.equal(
+    assistantAvailabilityCommandText(request),
+    request.messages[0].text,
+  );
+  assert.equal(
+    assistantAvailabilityFollowupEvidence(request, args, [annex]),
+    false,
+  );
+  assert.equal(
+    assistantAvailabilityFollowupEvidence(
+      request,
+      {
+        ...args,
+        ranges: [{ startHour: 9, endHour: 12, location: location.id }],
+      },
+      [location],
+    ),
+    false,
+  );
+  for (const text of [
+    "Don’t use Fictional pilot location.",
+    "What is Fictional pilot location?",
+    "Thanks",
+    "Use a foreign venue for that change.",
+  ])
+    assert.equal(
+      assistantAvailabilityFollowupEvidence(
+        {
+          ...request,
+          messages: [...request.messages.slice(0, -1), { role: "user", text }],
+        },
+        args,
+        [location, annex],
+      ),
+      false,
+      text,
+    );
+  assert.equal(
+    assistantAvailabilityFollowupEvidence(
+      {
+        ...request,
+        messages: [
+          request.messages[0],
+          { role: "user", text: "Create external athlete Lena." },
+          request.messages[1],
+          request.messages[2],
+        ],
+      },
+      args,
+      [location],
+    ),
+    false,
+  );
+  assert.equal(
+    assistantAvailabilityFollowupEvidence(
+      {
+        ...request,
+        messages: [
+          { role: "user", text: "Show my working hours." },
+          request.messages[1],
+          request.messages[2],
+        ],
+      },
+      args,
+      [location],
+    ),
+    false,
+  );
 });
 test("supported conversational session durations preserve exact values", () => {
   for (const [text, duration] of [
@@ -516,8 +810,8 @@ test("Stage 1 registry is bounded, strict and excludes later-stage authority", (
     assert.equal(intent(text).blocked, true, text);
   }
   const tools = stageOneTools();
-  assert.equal(tools.length, 11);
-  assert.equal(tools.filter((t) => t.mutation).length, 5);
+  assert.equal(tools.length, 13);
+  assert.equal(tools.filter((t) => t.mutation).length, 6);
   assert.ok(
     tools.every(
       (t) =>
@@ -535,6 +829,23 @@ test("Stage 1 registry is bounded, strict and excludes later-stage authority", (
       assert.equal(typeof tool.recover, "function");
     }
   }
+  const addressTool = tools.find(
+    (t) => t.definition.name === "change_location_address",
+  )!;
+  const addressArgs = {
+    action: "create",
+    target: null,
+    publicName: "Studio",
+    address: "Spandauer Straße 4",
+  };
+  assert.deepEqual(addressTool.parse(addressArgs), addressArgs);
+  for (const extra of [
+    { latitude: 52.52, longitude: 13.41 },
+    { addressProof: "unselected" },
+    { actorId: randomUUID() },
+    { locationSource: "manual" },
+  ])
+    assert.equal(addressTool.parse({ ...addressArgs, ...extra }), null);
   const contact = tools.find(
     (t) => t.definition.name === "change_external_athlete",
   )!;
@@ -790,4 +1101,182 @@ test("post-commit refresh failures preserve the verified outcome; missing/failed
   );
   assert.equal(failed.status, 503);
   assert.deepEqual(await failed.json(), { state: "unavailable" });
+});
+
+test("a typed owned name answers the address target question even when model arguments use its UUID", () => {
+  const target = { id: randomUUID(), publicName: "Pilot Annex" };
+  const input = {
+    scope,
+    turnId: randomUUID(),
+    channel: "chat" as const,
+    view: "coach" as const,
+    context: "locations" as const,
+    messages: [
+      {
+        role: "user" as const,
+        text: "Change the address to Spandauer Straße 4, Berlin.",
+      },
+      {
+        role: "assistant" as const,
+        text: "Which saved training location’s address should I change? Choose its name below or tell me the saved name.",
+      },
+      { role: "user" as const, text: "Use Pilot Annex for that change." },
+    ],
+  };
+  assert.equal(
+    assistantLocationAddressFollowupEvidence(input, target, [target]),
+    true,
+  );
+  assert.equal(
+    assistantLocationAddressFollowupEvidence(input, target, []),
+    false,
+  );
+  for (const text of [
+    "Don't use Pilot Annex.",
+    "What is Pilot Annex?",
+    "Create a session type named Pilot Annex.",
+  ])
+    assert.equal(
+      assistantLocationAddressFollowupEvidence(
+        {
+          ...input,
+          messages: [...input.messages.slice(0, -1), { role: "user", text }],
+        },
+        target,
+        [target],
+      ),
+      false,
+    );
+});
+
+test("new address intent fences old availability help, including repeated venue replies", () => {
+  const messages = [
+    {
+      role: "user" as const,
+      text: "Set Friday working hours from 12pm until 2pm.",
+    },
+    {
+      role: "assistant" as const,
+      text: "Which training location should I use for 12:00–14:00 (Europe/Berlin)?",
+    },
+    {
+      role: "user" as const,
+      text: "Change Pilot Annex’s address to linienstrasse 1, Berlin.",
+    },
+    {
+      role: "assistant" as const,
+      text: "Choose the matching address for Pilot Annex.",
+    },
+    { role: "user" as const, text: "Use Pilot Annex for that change." },
+    {
+      role: "assistant" as const,
+      text: "Which training location should I use for 12:00–14:00 (Europe/Berlin)?",
+    },
+    {
+      role: "user" as const,
+      text: "Use Fictional pilot location for that change.",
+    },
+  ];
+  const input = {
+    scope,
+    turnId: operationId,
+    channel: "chat" as const,
+    view: "coach" as const,
+    context: "general" as const,
+    messages,
+  };
+  assert.equal(assistantLocationAddressTopic(input), true);
+  assert.equal(assistantAvailabilityTopic(input), false);
+  const guidance = assistantAvailabilityHelp(input, [], "2026-12-04");
+  assert.ok(
+    guidance.data &&
+      typeof guidance.data === "object" &&
+      !Array.isArray(guidance.data),
+  );
+  assert.match(String(guidance.data.message), /location address/);
+  assert.doesNotMatch(
+    String(guidance.data.message),
+    /12:00|14:00|Which training location/,
+  );
+  for (const text of [
+    "Set Tuesday working hours from 2pm to 6pm.",
+    "Change external athlete email address.",
+    "Create a new session type.",
+  ]) {
+    assert.equal(
+      assistantLocationAddressTopic({
+        ...input,
+        messages: [...messages, { role: "user", text }],
+      }),
+      false,
+    );
+  }
+});
+test("only the exact address-choice reply claims stable neutral continuation, without granting proof authority", () => {
+  const key = process.env.MOVX_ASSISTANT_SCOPE_KEY;
+  process.env.MOVX_ASSISTANT_SCOPE_KEY = Buffer.alloc(32, 5).toString("base64");
+  try {
+    const input = {
+      scope,
+      turnId: operationId,
+      channel: "chat" as const,
+      view: "coach" as const,
+      context: "general" as const,
+      messages: [] as { role: "user"; text: string }[],
+    };
+    const tool = stageOneTools().find(
+      (t) => t.definition.name === "change_location_address",
+    )!;
+    for (const action of ["create", "update"] as const) {
+      const { choice, proof } = createAddressChoiceProof().issue(
+        {
+          action,
+          target: action === "update" ? randomUUID() : null,
+          revision: action === "update" ? "2026-12-04T10:00:00.123456Z" : null,
+          name: "Pilot Annex",
+          query: "linienstrasse 1, Berlin",
+          intentHash: "a".repeat(64),
+          label: "Linienstraße 1, Berlin",
+          latitude: 52.527473,
+          longitude: 13.412312,
+        },
+        principal,
+      );
+      const text = `Use the exact record ${choice.id} for the previous requested change.\nVerified address choice: ${proof}`;
+      const continuation = tool.continuation!(
+        { ...input, messages: [{ role: "user", text }] },
+        principal,
+      );
+      assert.deepEqual(continuation, {
+        action: null,
+        target: null,
+        publicName: null,
+        address: null,
+      });
+      assert.deepEqual(
+        tool.continuation!(
+          { ...input, messages: [{ role: "user", text }] },
+          { ...principal, scope: "b".repeat(64) },
+        ),
+        { action: null, target: null, publicName: null, address: null },
+      );
+      for (const reply of [
+        "Use Linienstraße 1 for that change.",
+        `Use the exact record ${choice.id} for the previous requested change.`,
+        "Show my working hours.",
+        text + " and change my hours",
+      ]) {
+        assert.equal(
+          tool.continuation!(
+            { ...input, messages: [{ role: "user", text: reply }] },
+            principal,
+          ),
+          null,
+        );
+      }
+    }
+  } finally {
+    if (key === undefined) delete process.env.MOVX_ASSISTANT_SCOPE_KEY;
+    else process.env.MOVX_ASSISTANT_SCOPE_KEY = key;
+  }
 });

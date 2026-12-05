@@ -1,5 +1,15 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import {
+  searchLocationAddress,
+  type LocationAddressSearch,
+} from "@/server/location-address-search";
+import { addressChoiceProof } from "./location-address-choice";
+import {
+  lookupLocationAddress,
+  type LocationAddressLookup,
+  type LocationAddressResult,
+} from "@/server/location-addresses";
 import { assistantCoachCommandRecord } from "@/server/db/assistant/commands";
 import {
   assistantJson,
@@ -57,7 +67,13 @@ type Family =
   | "locations"
   | "external-athletes"
   | "invitations";
-type Plan = { family: Family; command: Args; summary: string; review: boolean };
+type Plan = {
+  family: Family;
+  command: Args;
+  summary: string;
+  review: boolean;
+  mapPoint?: { latitude: number; longitude: number };
+};
 type Schema = Record<string, AssistantJson>;
 const object = (properties: Record<string, AssistantJson>): Schema => ({
   type: "object",
@@ -369,6 +385,97 @@ export function assistantConversationalEvidence(
       assistantDurationExact(text, args.durationMinutes))
   );
 }
+// A reply to the visible venue question may use a human label while the model
+// supplies an owned UUID. This is relevance evidence only; preparation still
+// checks the actual target, all requested values and an explicit Apply review.
+export function assistantAvailabilityFollowupEvidence(
+  request: AssistantRequest,
+  args: Args,
+  locations: readonly Pick<
+    CoachProjection["locations"][number],
+    "id" | "publicName"
+  >[],
+) {
+  const intent = assistantIntent(request, "availability");
+  if (intent.blocked || !Array.isArray(args.ranges) || !args.ranges.length)
+    return false;
+  const previous = request.messages.slice(0, -1);
+  const question =
+    previous.filter((message) => message.role === "assistant").at(-1)?.text ??
+    "";
+  if (!/^Which training location should I use for /im.test(question.trim()))
+    return false;
+  const users = previous.filter((message) => message.role === "user");
+  const latestUser = users.at(-1);
+  if (
+    !latestUser ||
+    assistantIntent({ ...request, messages: users }, "availability").blocked
+  )
+    return false;
+  if (
+    !familyTopics.availability.test(latestUser.text) &&
+    (["session-types", "external-athletes", "invitations"] as const).some(
+      (family) => familyTopics[family].test(latestUser.text),
+    )
+  )
+    return false;
+  if (
+    assistantIntent({ ...request, messages: users }, "locations").direct &&
+    !familyTopics.availability.test(latestUser.text)
+  )
+    return false;
+  const supplied = users.map((message) => message.text).join("\n");
+  const suppliedDates =
+    Array.isArray(args.dates) &&
+    args.dates.length > 0 &&
+    args.dates.every(
+      (date) => typeof date === "string" && mentioned(supplied, date),
+    );
+  if (
+    (!familyTopics.availability.test(supplied) && !suppliedDates) ||
+    !args.ranges.every(
+      (range) =>
+        assistantRecord(range) &&
+        typeof range.startHour === "number" &&
+        typeof range.endHour === "number" &&
+        assistantHoursExact(supplied, range.startHour, range.endHour),
+    )
+  )
+    return false;
+  return locations.some(
+    (location) =>
+      mentioned(intent.latest, location.id) ||
+      mentioned(intent.latest, location.publicName),
+  );
+}
+export function assistantAvailabilityFollowupLocation<
+  T extends Pick<CoachProjection["locations"][number], "id" | "publicName">,
+>(
+  request: AssistantRequest,
+  args: Args,
+  locations: readonly T[],
+): T | undefined {
+  if (
+    assistantIntent(request, "availability").direct ||
+    !Array.isArray(args.ranges) ||
+    args.ranges.length !== 1 ||
+    !assistantAvailabilityFollowupEvidence(request, args, locations)
+  )
+    return undefined;
+  const latest =
+    request.messages.filter((message) => message.role === "user").at(-1)
+      ?.text ?? "";
+  const matches = locations.filter((location) =>
+    assistantTargetExact(
+      latest,
+      location,
+      locations,
+      (row) => row.publicName,
+      false,
+    ),
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
 export function assistantDurationExact(text: string, duration: number) {
   if (mentioned(text, duration)) return true;
   const normalized = conversationText(text).toLowerCase();
@@ -509,7 +616,8 @@ export function assistantTargetExact<T extends { id: string }>(
       mentioned(targetText, label(row)),
   );
 }
-export function assistantHoursExact(text: string, start: number, end: number) {
+export function assistantHourRanges(text: string) {
+  const ranges: { startHour: number; endHour: number }[] = [];
   const clock = "(\\d{1,2})(?::00)?\\s*(am|pm)?";
   const boundary = "(?![\\p{L}\\d_:]|\\.\\d)";
   for (const pattern of [
@@ -547,17 +655,16 @@ export function assistantHoursExact(text: string, start: number, end: number) {
         continue;
       const from = convert(rawStart, ampmStart),
         through = convert(rawEnd, ampmEnd);
-      if (
-        from !== null &&
-        through !== null &&
-        from < through &&
-        from === start &&
-        through === end
-      )
-        return true;
+      if (from !== null && through !== null && from < through)
+        ranges.push({ startHour: from, endHour: through });
     }
   }
-  return false;
+  return ranges;
+}
+export function assistantHoursExact(text: string, start: number, end: number) {
+  return assistantHourRanges(text).some(
+    (range) => range.startHour === start && range.endHour === end,
+  );
 }
 export function assistantAvailabilityCommandText(request: AssistantRequest) {
   return (
@@ -753,6 +860,9 @@ export function assistantDates(text: string, today: string): string[] | null {
       expanded.push(d);
     return expanded.length <= 31 ? expanded : null;
   }
+  // A weekday accompanying an absolute date describes that date, not a second
+  // occurrence of the weekday in the current week.
+  if (dates.length) return [...new Set(dates)].sort();
   if (/\btoday\b/i.test(text)) dates.push(today);
   if (/\btomorrow\b/i.test(text)) dates.push(day(today, 1));
   for (const [index, name] of weekdays.entries())
@@ -772,6 +882,154 @@ export function assistantDates(text: string, today: string): string[] | null {
     }
   return dates.length ? [...new Set(dates)].sort() : null;
 }
+
+// Topic selection only controls read-only guidance. All mutations still pass
+// through the corresponding owned command adapter and independent intent checks.
+export function assistantLocationAddressTopic(request: AssistantRequest) {
+  for (const message of [...request.messages].reverse()) {
+    if (message.role !== "user") continue;
+    const text = unquotedInstruction(message.text);
+    if (/Verified address choice:/i.test(text)) return true;
+    if (
+      /\b(?:working hours|availability|days? off|unavailable|session types?|athletes?|clients?|contacts?|invitations?|email|e-mail)\b/i.test(
+        text,
+      )
+    )
+      return false;
+    if (/\baddress(?:es)?\b/i.test(text)) return true;
+    if (
+      (
+        [
+          "session-types",
+          "locations",
+          "external-athletes",
+          "invitations",
+        ] as const
+      ).some(
+        (family) =>
+          assistantIntent({ ...request, messages: [message] }, family).direct,
+      )
+    )
+      return false;
+  }
+  return false;
+}
+export function assistantAvailabilityTopic(request: AssistantRequest) {
+  for (const message of [...request.messages].reverse()) {
+    if (message.role !== "user") continue;
+    const text = unquotedInstruction(message.text);
+    if (/\bsession types?\b/i.test(text)) return false;
+    if (/\b(?:working hours|availability|days? off|unavailable)\b/i.test(text))
+      return true;
+    if (/\baddress(?:es)?\b|Verified address choice:/i.test(text)) return false;
+    if (
+      /\b(?:session|offering|class|athlete|client|contact|invitation)s?\b/i.test(
+        text,
+      ) ||
+      assistantIntent({ ...request, messages: [message] }, "locations")
+        .direct ||
+      /\b(?:show|list|manage)\b.*\b(?:locations?|venues?|gyms?|studios?)\b/i.test(
+        text,
+      )
+    )
+      return false;
+  }
+  return false;
+}
+export function assistantAvailabilityScope(
+  request: AssistantRequest,
+  today: string,
+) {
+  const text = assistantAvailabilityCommandText(request);
+  if (!text) return null;
+  const explicitDate = /\b\d{4}-\d{2}-\d{2}\b|\btoday\b|\btomorrow\b/i.test(
+    text,
+  );
+  const oneOff =
+    explicitDate ||
+    (/\b(?:next|this|only|particular|specific)\b/i.test(text) &&
+      !/\b(?:every|each|recurring|weekly|onwards|ongoing)\b|from now on/i.test(
+        text,
+      ));
+  return oneOff ? assistantDates(text, today) : null;
+}
+export function assistantAvailabilityHelp(
+  request: AssistantRequest,
+  active: readonly AvailabilityLocationChoice[],
+  today: string,
+): AssistantToolResult {
+  if (assistantLocationAddressTopic(request))
+    return needs(
+      "Your latest request is not about working hours. Continue the location address change or tell me the action you want; nothing has been saved.",
+      { href: "/profile/coach" },
+    );
+  const dates = assistantAvailabilityScope(request, today);
+  const command = assistantAvailabilityCommandText(request);
+  const timedCommand = [
+    command,
+    ...request.messages
+      .filter((m) => m.role === "user")
+      .map((m) => m.text)
+      .reverse(),
+  ].find(
+    (text) =>
+      assistantHourRanges(text).length &&
+      (!dates ||
+        JSON.stringify(assistantDates(text, today)) === JSON.stringify(dates)),
+  );
+  const ranges = assistantHourRanges(timedCommand ?? command);
+  const when = [
+    dates?.join(", "),
+    ranges
+      .map(
+        (r) =>
+          `${String(r.startHour).padStart(2, "0")}:00–${String(r.endHour).padStart(2, "0")}:00`,
+      )
+      .join("; "),
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (when && ranges.length) {
+    const userText = request.messages
+      .filter((m) => m.role === "user")
+      .map((m) => m.text)
+      .join("\n");
+    const named = active.filter((location) =>
+      assistantTargetExact(
+        userText,
+        location,
+        active,
+        (l) => l.publicName,
+        false,
+      ),
+    );
+    const location = assistantAvailabilityLocation(
+      active,
+      named.length === 1 ? named[0].id : null,
+      userText,
+      when,
+    );
+    if (isResult(location))
+      return assistantRecord(location.data)
+        ? { ...location, data: { ...location.data, family: "availability" } }
+        : location;
+    return {
+      state: "ready",
+      data: {
+        message: `Your working-hours request is for ${when} at ${location.publicName} (Europe/Berlin)${dates ? ", only on those dates; recurring weekly hours stay unchanged" : ""}. I have the date, hours and location. Nothing has been changed.`,
+        href: "/coach",
+      },
+    };
+  }
+  return {
+    state: "ready",
+    data: {
+      message:
+        'I can show or change recurring working hours, set hours for specific dates, mark days off or restore the weekly schedule on selected dates. Tell me the weekday or date, start and end times and saved training location. For example: "Set working hours for Friday next week from 3pm to 6pm at Studio, only that Friday." Nothing has been changed.',
+      href: "/coach",
+    },
+  };
+}
 async function prepare(
   principal: AssistantPrincipal,
   family: Family,
@@ -780,19 +1038,40 @@ async function prepare(
   operation: string,
 ): Promise<Plan | AssistantToolResult> {
   const intent = assistantIntent(request, family);
-  const relevant =
-    intent.direct || assistantConversationalEvidence(request, family, args);
-  if (
-    family === "session-types" &&
-    (!relevant ||
-      intent.blocked ||
-      assistantAmbiguousDefaultSession(intent.latest))
-  )
-    return owned(principal, async (tx) =>
-      assistantSessionTypeHelp(await ownedSessionTypes(tx, principal.actor)),
-    );
-  if (!relevant || intent.blocked) return assistantFamilyGuidance(family);
   return owned(principal, async (tx, coach) => {
+    const active = coach.locations.filter(
+      (location) => location.status === "active",
+    );
+    if (family !== "locations" && assistantLocationAddressTopic(request))
+      return needs(
+        "Your latest request is a location address change. Continue that change or tell me the new action you want; nothing has been saved.",
+        { href: "/profile/coach" },
+      );
+    if (family === "session-types" && assistantAvailabilityTopic(request))
+      return assistantAvailabilityHelp(
+        request,
+        active,
+        berlinAvailabilityDate(new Date()),
+      );
+    const followupLocation =
+      family === "availability"
+        ? assistantAvailabilityFollowupLocation(request, args, active)
+        : undefined;
+    const relevant =
+      intent.direct ||
+      assistantConversationalEvidence(request, family, args) ||
+      (family === "availability" &&
+        assistantAvailabilityFollowupEvidence(request, args, active));
+    if (
+      family === "session-types" &&
+      (!relevant ||
+        intent.blocked ||
+        assistantAmbiguousDefaultSession(intent.latest))
+    )
+      return assistantSessionTypeHelp(
+        await ownedSessionTypes(tx, principal.actor),
+      );
+    if (!relevant || intent.blocked) return assistantFamilyGuidance(family);
     const requestedAction = String(args.action ?? args.mode);
     const actionWords: Record<string, RegExp> = {
       create: /\b(?:create|add)\b/i,
@@ -844,7 +1123,6 @@ async function prepare(
         ? target
         : clarify(items, target, (row) => row.publicName);
     };
-    const active = coach.locations.filter((l) => l.status === "active");
     if (family === "availability") {
       if (coach.timezone !== "Europe/Berlin")
         return needs(
@@ -864,6 +1142,16 @@ async function prepare(
           endHour: number;
           location: string | null;
         }[];
+      const requestedDates = assistantAvailabilityScope(request, today);
+      if (
+        requestedDates &&
+        (mode === "weekly" ||
+          JSON.stringify([...dates].sort()) !== JSON.stringify(requestedDates))
+      )
+        return needs(
+          `You asked for working hours only on ${requestedDates.join(", ")} (Europe/Berlin). Use a date-specific change for exactly those dates; recurring weekly hours must stay unchanged. Nothing has been changed.`,
+          { href: "/coach" },
+        );
       const exactTimes = ranges.every((range) =>
         assistantHoursExact(
           intent.direct ? intent.latest : intent.all,
@@ -887,7 +1175,7 @@ async function prepare(
           .join(" ");
         const target = assistantAvailabilityLocation(
           active,
-          range.location,
+          followupLocation?.id ?? range.location,
           intent.direct ? intent.latest : intent.all,
           when,
         );
@@ -1022,7 +1310,7 @@ async function prepare(
             hours,
           })),
         },
-        `${mode === "unavailable" ? "Mark unavailable" : mode === "restore" ? "Restore current weekly hours on" : "Replace date hours on"} ${[...dates].sort().join(", ")}${mode === "custom" ? " with " + ranges.map((r) => `${r.startHour}:00–${r.endHour}:00 at ${r.location ?? active[0]?.publicName}`).join("; ") : ""} (Europe/Berlin). Confirmed sessions are retained.`,
+        `${mode === "unavailable" ? "Mark unavailable only on" : mode === "restore" ? "Restore current weekly hours only on" : "Replace date hours only on"} ${[...dates].sort().join(", ")}${mode === "custom" ? " with " + expanded.map((r) => `${r.startTime}–${r.endTime} at ${active.find((location) => location.id === r.locationId)!.publicName}`).join("; ") : ""} (Europe/Berlin). Recurring weekly hours, other dates and confirmed sessions stay unchanged.`,
         dates.length > 1 || !exact || !exactMode,
       );
     }
@@ -1517,9 +1805,416 @@ async function prepare(
   });
 }
 
-export function stageOneTools(): readonly AssistantTool[] {
+export function assistantRequestsLocationAddress(request: AssistantRequest) {
+  const latest =
+    request.messages.filter((m) => m.role === "user").at(-1)?.text ?? "";
+  return /\b(?:address(?:es)?|street|pins?)\b|\bwhere\b.*\b(?:locations?|venues?|gyms?)\b/i.test(
+    latest,
+  );
+}
+// Relevance only: the caller resolves current owned records first; a verified
+// pin choice and reviewed Apply are still required before any address write.
+export function assistantLocationAddressFollowupEvidence(
+  request: AssistantRequest,
+  target: Pick<CoachProjection["locations"][number], "id" | "publicName">,
+  locations: readonly Pick<
+    CoachProjection["locations"][number],
+    "id" | "publicName"
+  >[],
+) {
+  const intent = assistantIntent(request, "locations");
+  const question =
+    request.messages
+      .slice(0, -1)
+      .filter((m) => m.role === "assistant")
+      .at(-1)?.text ?? "";
+  return (
+    !intent.blocked &&
+    locations.some((l) => l.id === target.id) &&
+    /^Which saved training location[’']s address should I change\?/im.test(
+      question,
+    ) &&
+    !/\b(?:working hours|availability|session|type|athlete|invite|invitation)\b/i.test(
+      intent.latest,
+    ) &&
+    assistantTargetExact(
+      intent.latest,
+      target,
+      locations,
+      (l) => l.publicName,
+      false,
+    )
+  );
+}
+type AddressListItem = {
+  id: string;
+  name: string;
+  label: string;
+  status: string;
+  primary: boolean;
+  addressStatus: string;
+  address: string | null;
+  houseNumberAvailable: boolean;
+  message: string;
+};
+export function assistantLocationAddressPage(
+  items: readonly AddressListItem[],
+  offset: number,
+  total: number,
+): AssistantToolResult {
+  let shown = items;
+  const body = () => ({
+    message: shown.length
+      ? shown.map((i) => i.message).join("\n") +
+        "\nAddress lookup: Geoapify / open data. All resolved addresses are approximate; saved names and pins are unchanged."
+      : "No saved locations on this page. Nothing has been changed.",
+    items: shown.map((item) => ({
+      id: item.id,
+      name: item.name,
+      label: item.label,
+      status: item.status,
+      primary: item.primary,
+      addressStatus: item.addressStatus,
+      address: item.address,
+      houseNumberAvailable: item.houseNumberAvailable,
+    })),
+    nextOffset: offset + shown.length < total ? offset + shown.length : null,
+    href: "/profile/coach",
+  });
+  // Keep large Unicode labels/addresses inside the shared8192-byte result bound.
+  while (shown.length > 1 && Buffer.byteLength(JSON.stringify(body())) > 7500)
+    shown = shown.slice(0, -1);
+  return { state: "ready", data: data(body()) };
+}
+export function stageOneTools({
+  locationAddresses = lookupLocationAddress,
+  locationAddressSearch = searchLocationAddress,
+}: {
+  locationAddresses?: LocationAddressLookup;
+  locationAddressSearch?: LocationAddressSearch;
+} = {}): readonly AssistantTool[] {
   const requests = new WeakMap<object, AssistantRequest>(),
-    plans = new Map<string, { summary: string; review: boolean }>();
+    plans = new Map<string, Pick<Plan, "summary" | "review" | "mapPoint">>();
+  const selectedAddress = (request: AssistantRequest) => {
+    const latest =
+      request.messages.filter((m) => m.role === "user").at(-1)?.text ?? "";
+    const match = latest.match(
+      /^Use the exact record ([0-9a-f-]{36}) for the previous requested change\.\nVerified address choice: ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43})$/,
+    );
+    return match ? { id: match[1], proof: match[2] } : null;
+  };
+  const prepareAddress = async (
+    p: AssistantPrincipal,
+    a: Args,
+    request: AssistantRequest,
+    signal: AbortSignal,
+  ): Promise<Plan | AssistantToolResult> => {
+    const intent = assistantIntent(request, "locations"),
+      selection = selectedAddress(request);
+    if (intent.blocked)
+      return needs(
+        "Tell me the location address you want to add or change. Questions and drafts do not save changes.",
+      );
+    if (selection) {
+      const choice = addressChoiceProof.verify(selection.proof, p);
+      if (!choice || choice.id !== selection.id)
+        return needs(
+          "This address selection expired or is no longer valid. Search the address again and choose a fresh result.",
+        );
+      const preceding = request.messages
+        .filter((m) => m.role === "user")
+        .slice(0, -1);
+      const issuedIndex = preceding.findLastIndex(
+        (m) =>
+          createHash("sha256").update(m.text).digest("hex") ===
+          choice.intentHash,
+      );
+      if (
+        issuedIndex < 0 ||
+        preceding
+          .slice(issuedIndex + 1)
+          .some(
+            (m) =>
+              !/^\s*(?:what|where|how|is|are|can you show)\b/i.test(m.text) ||
+              /\b(?:working hours|availability|session types?|athletes?|invitations?|never mind|forget|cancel|do not|don't)\b/i.test(
+                m.text,
+              ),
+          )
+      )
+        return needs(
+          "That address choice belongs to an older request. Tell me the location and address again so I can prepare a fresh change.",
+        );
+      if (
+        (a.action !== null && a.action !== choice.action) ||
+        (a.publicName !== null &&
+          a.publicName !== undefined &&
+          !same(String(a.publicName), choice.name)) ||
+        (a.address !== null &&
+          a.address !== undefined &&
+          !same(String(a.address), choice.query) &&
+          !same(String(a.address), choice.label))
+      )
+        return needs(
+          "That proposal differs from the address you selected. Tell me the new change and search again; nothing has been saved.",
+        );
+      return owned(p, async (_tx, coach) => {
+        const target = choice.target
+          ? coach.locations.find((l) => l.id === choice.target)
+          : null;
+        if (
+          choice.action === "update" &&
+          (!target ||
+            target.updatedAt !== choice.revision ||
+            target.status !== "active")
+        )
+          return {
+            state: "conflict",
+            data: {
+              message:
+                "This location changed after the address search. Search again to review its latest details. Nothing has been saved.",
+              href: "/profile/coach",
+            },
+          };
+        if (
+          a.target !== null &&
+          a.target !== undefined &&
+          (!target ||
+            (!same(String(a.target), target.id) &&
+              !same(String(a.target), target.publicName)))
+        )
+          return needs(
+            "The selected address belongs to a different location change. Search again for the intended location.",
+          );
+        return {
+          family: "locations",
+          review: true,
+          command: {
+            action: choice.action,
+            ...(target
+              ? { locationId: target.id, expectedUpdatedAt: choice.revision }
+              : {}),
+            publicName: choice.name,
+            gymId: null,
+            publicLocationLabel: choice.label,
+            latitude: choice.latitude,
+            longitude: choice.longitude,
+            locationSource: "permanent-geocoding",
+            locationProvider: "geoapify",
+          },
+          summary: `${target ? "Update address for" : "Create"} location “${choice.name}”${target ? " from " + target.location.label + " to " : " at "}${choice.label}. ${target ? "Working-hours rules and session-type defaults keep using this saved location. Separately saved locations stay unchanged. " : ""}${target?.selectedGymId ? "This replaces the saved gym selection with an independent address. " : ""}Selected map pin: ${choice.latitude}, ${choice.longitude}. Apply confirms this address and pin. Existing booked venue snapshots are retained.`,
+          mapPoint: { latitude: choice.latitude, longitude: choice.longitude },
+        };
+      });
+    }
+    const relevant =
+      intent.direct || assistantConversationalEvidence(request, "locations", a);
+    if (!["create", "update"].includes(String(a.action)))
+      return needs(
+        "Choose adding a new location or editing an existing location’s address.",
+      );
+    const query =
+      typeof a.address === "string"
+        ? a.address.trim().replace(/\s+/g, " ")
+        : "";
+    const users = request.messages
+      .filter((m) => m.role === "user")
+      .map((m) => m.text)
+      .join("\n");
+    const createCue =
+      /\b(?:add|create)\b|\b(?:new|another)\s+(?:training\s+)?(?:location|venue|studio|gym)\b/i;
+    const updateCue =
+      /\b(?:change|update|edit|move|relocate)\b|\b(?:add|set)\s+(?:an?\s+)?(?:street\s+)?address\b/i;
+    const actionText = request.messages
+      .filter((m) => m.role === "user")
+      .map((m) => m.text)
+      .reverse()
+      .find(
+        (text) =>
+          !assistantIntent(
+            { ...request, messages: [{ role: "user", text }] },
+            "locations",
+          ).blocked &&
+          (createCue.test(text) || updateCue.test(text)),
+      );
+    if (
+      (a.action === "create" && (!actionText || !createCue.test(actionText))) ||
+      (a.action === "update" &&
+        actionText &&
+        createCue.test(actionText) &&
+        !updateCue.test(actionText))
+    )
+      return needs(
+        "Are you adding a new training location or changing an existing location’s address? Tell me which change you want; nothing has been saved.",
+      );
+    if (
+      query.length < 3 ||
+      query.length > 160 ||
+      !users
+        .replace(/\s+/g, " ")
+        .toLocaleLowerCase()
+        .includes(query.toLocaleLowerCase())
+    )
+      return needs(
+        "What street address in Berlin should I search for? Include the house number if you know it.",
+      );
+    const context = await owned(p, async (_tx, coach) => {
+      if (a.action === "create" && a.target !== null && a.target !== undefined)
+        return needs(
+          "Are you creating a new location or changing an existing location’s address? Keep those changes separate.",
+        );
+      if (
+        a.action === "update" &&
+        (a.target === null || a.target === undefined)
+      )
+        return needs(
+          "Which saved training location’s address should I change? Choose its name below or tell me the saved name.",
+          {
+            choices: data(
+              coach.locations
+                .filter((l) => l.status === "active")
+                .slice(0, 10)
+                .map((l) => ({ id: l.id, label: l.publicName })),
+            ),
+            href: "/profile/coach",
+          },
+        );
+      const target =
+        a.action === "update"
+          ? resolve(coach.locations, a.target, (l) => l.publicName)
+          : null;
+      if (isResult(target)) return target;
+      if (
+        !relevant &&
+        !(
+          target &&
+          assistantLocationAddressFollowupEvidence(
+            request,
+            target,
+            coach.locations,
+          )
+        )
+      )
+        return needs(
+          "Tell me which location to add or edit and its new street address.",
+        );
+      if (
+        target &&
+        (!assistantTargetExact(
+          intent.all,
+          target,
+          coach.locations,
+          (l) => l.publicName,
+        ) ||
+          target.status !== "active")
+      )
+        return needs(
+          "Which active saved location’s address should I change? Use its exact saved name.",
+        );
+      const name =
+        typeof a.publicName === "string"
+          ? a.publicName.trim()
+          : target?.publicName;
+      if (
+        !name ||
+        name.length < 2 ||
+        name.length > 240 ||
+        /[\u0000-\u001f]/.test(name) ||
+        (!target && !mentioned(users, name)) ||
+        (a.publicName !== null &&
+          a.publicName !== undefined &&
+          !mentioned(users, name))
+      )
+        return needs("What name should I give this training location?");
+      return {
+        action: a.action as "create" | "update",
+        target: target?.id ?? null,
+        revision: target?.updatedAt ?? null,
+        name,
+        query,
+        intentHash: createHash("sha256")
+          .update(
+            request.messages.filter((m) => m.role === "user").at(-1)!.text,
+          )
+          .digest("hex"),
+      };
+    });
+    if (isResult(context)) return context;
+    const found = await locationAddressSearch(query, signal);
+    if (signal.aborted)
+      return needs("Address search stopped. No location has been saved.");
+    if (found.status !== "ready")
+      return needs(
+        "Address search is currently unavailable. Try again later, or use the location editor to enter and confirm a map pin manually.",
+        { href: "/profile/coach" },
+      );
+    if (!found.candidates.length)
+      return needs(
+        "No street address matched in Berlin. Add more details or a house number and try again. Nothing has been saved.",
+      );
+    return owned(p, async (_tx, coach) => {
+      if (
+        context.target &&
+        !coach.locations.some(
+          (l) =>
+            l.id === context.target &&
+            l.updatedAt === context.revision &&
+            l.status === "active",
+        )
+      )
+        return needs(
+          "This location changed during the search. Search again to use its latest details.",
+        );
+      const candidates = found.candidates
+        .map((candidate) => ({
+          ...candidate,
+          label: candidate.label
+            .replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, " ")
+            .trim(),
+        }))
+        .filter(
+          (candidate) =>
+            candidate.label.length >= 2 &&
+            candidate.label.length <= 240 &&
+            !/[<>]/.test(candidate.label),
+        );
+      if (!candidates.length)
+        return needs(
+          "The address service returned no usable street address. Refine the Berlin address and try again.",
+        );
+      const choices = candidates.slice(0, 3).map((candidate) => {
+        const { choice, proof } = addressChoiceProof.issue(
+          {
+            ...context,
+            label: candidate.label,
+            latitude: Math.round(candidate.latitude * 1e6) / 1e6,
+            longitude: Math.round(candidate.longitude * 1e6) / 1e6,
+          },
+          p,
+        );
+        return {
+          id: choice.id,
+          label: choice.label,
+          detail: `Map pin ${choice.latitude}, ${choice.longitude}`,
+          latitude: choice.latitude,
+          longitude: choice.longitude,
+          addressProof: proof,
+        };
+      });
+      while (
+        choices.length > 1 &&
+        Buffer.byteLength(JSON.stringify(choices)) > 6500
+      )
+        choices.pop();
+      return needs(
+        `Choose the matching address for “${context.name}” and check its map pin. Then review and Apply to save. Address search: Geoapify / open data. Nothing has been saved.`,
+        {
+          family: "location-addresses",
+          choices: data(choices),
+          href: "/profile/coach",
+        },
+      );
+    });
+  };
   const tool = (
     name: string,
     description: string,
@@ -1536,7 +2231,10 @@ export function stageOneTools(): readonly AssistantTool[] {
         valid(parameters, value)
           ? (value as Args)
           : null,
-      allowed: () => true,
+      allowed: (request, args) => {
+        requests.set(args, request);
+        return true;
+      },
       execute,
     };
   };
@@ -1555,6 +2253,7 @@ export function stageOneTools(): readonly AssistantTool[] {
         data: {
           message: plan.summary,
           applyMode: plan.review ? "review" : "direct",
+          ...(plan.mapPoint ? { mapPoint: plan.mapPoint } : {}),
           href:
             family === "session-types"
               ? "/coach/session-types"
@@ -1567,11 +2266,32 @@ export function stageOneTools(): readonly AssistantTool[] {
       };
     }),
     mutation: true,
+    ...(name === "change_location_address"
+      ? {
+          continuation: (request: AssistantRequest) => {
+            if (!selectedAddress(request)) return null;
+            // Stable neutral arguments let the ordinary journal recover a prior
+            // binding even after choice expiry. Bind alone verifies all proof
+            // authority before preparing any new command.
+            return {
+              action: null,
+              target: null,
+              publicName: null,
+              address: null,
+            };
+          },
+        }
+      : {}),
     allowed: (request, args) => {
       requests.set(args, request);
       return true;
     },
-    bind: async (principal, args, operation) => {
+    bind: async (
+      principal,
+      args,
+      operation,
+      signal = new AbortController().signal,
+    ) => {
       const previous = await stageOneCommand(
         principal,
         "verify",
@@ -1582,10 +2302,51 @@ export function stageOneTools(): readonly AssistantTool[] {
       if (previous) return previous;
       const request = requests.get(args);
       if (!request) return needs("Repeat the exact requested change.");
-      const plan = await prepare(principal, family, args, request, operation);
+      if (family !== "locations" && selectedAddress(request))
+        return needs(
+          "This address choice belongs to a training location change. Continue that address change or tell me the new action you want.",
+        );
+      const latest =
+        request.messages.filter((m) => m.role === "user").at(-1)?.text ?? "";
+      const typedAddress =
+        family === "locations" &&
+        name === "change_location" &&
+        ["create", "update"].includes(String(args.action)) &&
+        args.gym === null &&
+        args.latitude === null &&
+        args.longitude === null &&
+        typeof args.label === "string" &&
+        args.label.length >= 3 &&
+        latest.toLocaleLowerCase().includes(args.label.toLocaleLowerCase()) &&
+        (args.action === "create" ||
+          /\b(?:address|street|relocate|move)\b/i.test(latest));
+      const plan =
+        name === "change_location_address" ||
+        typedAddress ||
+        (family === "locations" && selectedAddress(request))
+          ? await prepareAddress(
+              principal,
+              typedAddress
+                ? {
+                    action: args.action,
+                    target: args.target,
+                    publicName: args.publicName,
+                    address: args.label,
+                  }
+                : args,
+              request,
+              signal,
+            )
+          : await prepare(principal, family, args, request, operation);
       if (isResult(plan))
         return assistantRecord(plan.data) && Array.isArray(plan.data.choices)
-          ? { ...plan, data: { ...plan.data, family } as AssistantJson }
+          ? {
+              ...plan,
+              data: {
+                ...plan.data,
+                family: plan.data.family ?? family,
+              } as AssistantJson,
+            }
           : plan;
       if (plan.summary.length > 2000)
         return needs(
@@ -1603,7 +2364,11 @@ export function stageOneTools(): readonly AssistantTool[] {
         },
       );
       if (bound) return bound;
-      plans.set(operation, { summary: plan.summary, review: plan.review });
+      plans.set(operation, {
+        summary: plan.summary,
+        review: plan.review,
+        mapPoint: plan.mapPoint,
+      });
       return null;
     },
     recover: (principal, args, operation) =>
@@ -1612,12 +2377,83 @@ export function stageOneTools(): readonly AssistantTool[] {
       }),
   });
   const pageProps = { offset: integer(0, 1000) };
+  const readLocationAddresses: AssistantTool["execute"] = async (
+    p,
+    a,
+    _operation,
+    signal,
+  ) => {
+    const request = requests.get(a);
+    if (!request || !assistantRequestsLocationAddress(request))
+      return needs(
+        "Ask which saved training locations’ addresses you would like to see. Nothing has been changed.",
+      );
+    const offset = Number(a.offset);
+    const snapshot = await owned(p, async (_tx, coach) =>
+      coach.locations.slice(offset, offset + 10),
+    );
+    const resolved = new Map<string, LocationAddressResult>();
+    let next = 0;
+    const worker = async () => {
+      while (next < snapshot.length && !signal.aborted) {
+        const location = snapshot[next++];
+        resolved.set(
+          location.id,
+          await locationAddresses(location.location, signal),
+        );
+      }
+    };
+    // External requests never hold the owned database transaction open.
+    await Promise.all([worker(), worker()]);
+    return owned(p, async (_tx, coach) => {
+      const items = coach.locations
+        .slice(offset, offset + 10)
+        .map((location) => {
+          const original = snapshot.find((l) => l.id === location.id);
+          const lookup =
+            original?.updatedAt === location.updatedAt
+              ? resolved.get(location.id)
+              : undefined;
+          const status = lookup?.status ?? "unavailable";
+          return {
+            id: location.id,
+            name: location.publicName,
+            label: location.location.label,
+            status: location.status,
+            primary: location.isPrimary,
+            addressStatus: status,
+            address:
+              lookup?.status === "approximate" ? lookup.address.address : null,
+            houseNumberAvailable:
+              lookup?.status === "approximate"
+                ? lookup.address.houseNumberAvailable
+                : false,
+            message:
+              lookup?.status === "approximate"
+                ? `${location.publicName} — approximate address: ${lookup.address.address}${lookup.address.houseNumberAvailable ? "" : ". House number unavailable"}.`
+                : `${location.publicName} — ${status === "not-found" ? "No street address could be resolved from this pin" : !lookup ? "This location changed during lookup; ask again to use its latest pin" : lookup.status === "unavailable" && lookup.reason === "configuration" ? "Address lookup is not enabled yet" : lookup.status === "unavailable" && lookup.reason === "quota" ? "Address lookup is busy or has reached its provider limit; try again shortly" : "The address service could not return a usable result; try again later"}. Saved label: ${location.location.label}.`,
+          };
+        });
+      return assistantLocationAddressPage(
+        items,
+        offset,
+        coach.locations.length,
+      );
+    });
+  };
   const listTypes = tool(
     "list_session_types",
     "Read your session types. Paginated; descriptions are omitted unless needed for the change.",
     pageProps,
     (p, a) =>
       owned(p, async (tx, coach) => {
+        const request = requests.get(a);
+        if (request && assistantAvailabilityTopic(request))
+          return assistantAvailabilityHelp(
+            request,
+            coach.locations.filter((l) => l.status === "active"),
+            berlinAvailabilityDate(new Date()),
+          );
         const rows = await ownedSessionTypes(tx, p.actor),
           offset = Number(a.offset),
           items = rows.slice(offset, offset + 10).map((r) => ({
@@ -1646,10 +2482,13 @@ export function stageOneTools(): readonly AssistantTool[] {
   );
   const listLocations = tool(
     "list_locations",
-    "Read your saved training locations and primary status.",
+    "Read your saved training locations and primary status. For street addresses from saved pins use get_location_addresses.",
     pageProps,
-    (p, a) =>
-      owned(p, async (_tx, coach) => {
+    (p, a, operation, signal) => {
+      const request = requests.get(a);
+      if (request && assistantRequestsLocationAddress(request))
+        return readLocationAddresses(p, a, operation, signal);
+      return owned(p, async (_tx, coach) => {
         const offset = Number(a.offset),
           items = coach.locations.slice(offset, offset + 10).map((l) => ({
             id: l.id,
@@ -1668,7 +2507,8 @@ export function stageOneTools(): readonly AssistantTool[] {
             href: "/profile/coach",
           }),
         };
-      }),
+      });
+    },
   );
   const listContacts = tool(
     "list_external_athletes",
@@ -1783,11 +2623,22 @@ export function stageOneTools(): readonly AssistantTool[] {
   return [
     tool(
       "get_assistant_help",
-      "Explain supported coach assistant actions without preparing or saving changes. Use session-types for default-session ambiguity or session-type capability questions, including follow-up questions. General help lists current capabilities only.",
-      { section: choice(["general", "session-types"]) },
+      "Explain supported coach assistant actions without preparing or saving changes. Use availability for working hours, days off or date-specific hours, session-types for default-session ambiguity or session-type capability questions. General help lists current capabilities only.",
+      { section: choice(["general", "availability", "session-types"]) },
       (p, a) =>
-        owned(p, async (tx) =>
-          a.section === "session-types"
+        owned(p, async (tx, coach) => {
+          const request = requests.get(a);
+          if (
+            request &&
+            (a.section === "availability" ||
+              assistantAvailabilityTopic(request))
+          )
+            return assistantAvailabilityHelp(
+              request,
+              coach.locations.filter((l) => l.status === "active"),
+              berlinAvailabilityDate(new Date()),
+            );
+          return a.section === "session-types"
             ? assistantSessionTypeHelp(
                 await ownedSessionTypes(tx, p.actor),
                 "ready",
@@ -1796,15 +2647,21 @@ export function stageOneTools(): readonly AssistantTool[] {
                 state: "ready",
                 data: {
                   message:
-                    'I can show or change working hours, days off and date-specific hours; create, edit, archive or restore session types; manage training locations and the primary location; add or edit external athletes; and send, resend or revoke their invitations. For example, reply "Help me create a session type" or "Show my working hours." Which area would you like help with? Bookings, cancellations, rescheduling and voice are not available in this chat release. Nothing has been changed.',
+                    'I can show or change working hours, days off and date-specific hours; create, edit, archive or restore session types; manage training locations and the primary location; look up saved-pin addresses or add/edit location addresses through verified map selection and Apply; add or edit external athletes; and send, resend or revoke their invitations. For example, reply "Help me create a session type" or "Show my working hours." Which area would you like help with? Bookings, cancellations, rescheduling and voice are not available in this chat release. Nothing has been changed.',
                   href: "/coach",
                 },
-              },
-        ),
+              };
+        }),
     ),
     availability,
     listTypes,
     listLocations,
+    tool(
+      "get_location_addresses",
+      "Look up approximate street addresses from your currently saved training-location pins. Read-only, no Apply and no label/pin changes. Use when asked for addresses or where saved venues are. Results may be approximate, missing a house number, not found or unavailable; never invent an address. Paginated, at most10 saved locations per page; supply only offset, never coordinates or foreign IDs.",
+      pageProps,
+      readLocationAddresses,
+    ),
     listContacts,
     details,
     change(
@@ -1834,6 +2691,17 @@ export function stageOneTools(): readonly AssistantTool[] {
         defaultLocation: optional(text(120)),
         clearLocation: { type: "boolean" },
         bookable: optional({ type: "boolean" }),
+      },
+    ),
+    change(
+      "locations",
+      "change_location_address",
+      "Add a new training location from a street address, or edit an existing location’s address. Supply the user's address wording, exact saved target for update or a user-supplied name for create. Search is limited to Berlin. First returns verified address/pin choices without saving. After the user selects a choice, call this tool again carrying the original action, target, name and address (nullable missing context fields are allowed). The application verifies selected proof and prepares Review/Apply. Never invent coordinates, select a result for the user, or treat a question as a write.",
+      {
+        action: optional(choice(["create", "update"])),
+        target: optional(text(240)),
+        publicName: optional(text(240)),
+        address: optional(text(160)),
       },
     ),
     change(

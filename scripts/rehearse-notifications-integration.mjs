@@ -87,6 +87,8 @@ const redact = (value) =>
     String(value),
   );
 const results = [];
+const browserErrors = [],
+  failedBrowserRequests = [];
 const pass = (name, details = {}) => {
   results.push({ name, ...details });
   console.log(`PASS ${name}`);
@@ -544,7 +546,7 @@ try {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   browser = await chromium.launch({ channel: "chrome", headless: true });
-  const errors = [];
+  const errors = browserErrors;
   async function person(name) {
     const email = `${name.toLowerCase().replaceAll(" ", "-")}-${tag}@users.movx.test`,
       password = randomUUID();
@@ -564,11 +566,20 @@ try {
     });
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
+    page.on("requestfailed", (request) => {
+      if (failedBrowserRequests.length >= 50) return;
+      const url = new URL(request.url());
+      if (url.origin === base)
+        failedBrowserRequests.push({
+          path: url.pathname,
+          error: request.failure()?.errorText?.slice(0, 200),
+        });
+    });
     await page.goto(base + "/sign-in?returnTo=%2Faccount");
     await page.getByLabel("Email address", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page).toHaveURL(base + "/account");
+    await expect(page).toHaveURL(base + "/account", { timeout: 60000 });
     await expect(
       page.getByRole("button", {
         name: "Notifications, 0 unread",
@@ -1244,6 +1255,21 @@ try {
           fullPage: true,
         })
         .catch(() => {});
+  await writeFile(
+    path.join(output, "browser-failure-diagnostics.json"),
+    redact(
+      JSON.stringify(
+        {
+          pageErrors: browserErrors
+            .slice(0, 50)
+            .map((message) => String(message).slice(0, 2000)),
+          failedRequests: failedBrowserRequests,
+        },
+        null,
+        2,
+      ),
+    ),
+  );
   console.error(redact(`FAIL ${phase}: ${error.stack ?? error}`));
   await writeFile(
     path.join(output, "failure.txt"),

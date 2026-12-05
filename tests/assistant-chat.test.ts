@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import {
   assistantHistory,
+  assistantAddressMapPoint,
   createAssistantChat,
   type ChatItem,
 } from "@/assistant/client/chat-controller";
@@ -137,6 +138,66 @@ test("history limits discard only old context and never forward result objects a
   assert.equal(history.at(-1)?.text, items.at(-1)?.text);
   assert.ok(history.every((i) => Object.keys(i).length === 2));
   assert.equal(JSON.stringify(history).includes("private tool content"), false);
+});
+test("history retains visible clarification questions and labels without raw results or operation data", () => {
+  const question =
+    "Which training location should I use for tuesday 14:00–18:00 (Europe/Berlin)?";
+  const items: ChatItem[] = [
+    {
+      id: "1",
+      role: "user",
+      text: "ok lets change tuesday hours to 2pm until 6 pm",
+      results: [],
+    },
+    {
+      id: "2",
+      role: "assistant",
+      text: "",
+      results: [
+        {
+          state: "needs-input",
+          data: {
+            message: question,
+            choices: [
+              {
+                id: "hidden-location-id",
+                label: "Fictional pilot location",
+                detail: "hidden private detail",
+              },
+            ],
+            payload: "hidden payload",
+          },
+        },
+        { state: "ready", data: { message: "hidden read snapshot" } },
+        {
+          state: "needs-input",
+          operationId: randomUUID(),
+          data: { message: "hidden pending payload" },
+        },
+      ],
+    },
+    {
+      id: "3",
+      role: "user",
+      text: "Use Fictional pilot location for that change.",
+      results: [],
+    },
+  ];
+  const history = assistantHistory(items);
+  assert.equal(history.length, 3);
+  assert.equal(history[1].role, "assistant");
+  assert.equal(history[1].text, question + "\nFictional pilot location");
+  assert.equal(history[2].text, items[2].text);
+  assert.doesNotMatch(
+    JSON.stringify(history),
+    /hidden|operationId|payload|results/,
+  );
+  const bounded = assistantHistory([
+    { ...items[1], text: "x".repeat(9000) },
+    items[2],
+  ]);
+  assert.ok(bounded[0].text.length <= 4000);
+  assert.match(bounded[0].text, /Which training location/);
 });
 test("current readiness gates sends, retains limit conversation and does not retry inference", async () => {
   const f = fixture((input) =>
@@ -525,4 +586,60 @@ test("structured entity selection does not turn retrieved names into user instru
   assert.ok(JSON.stringify(sent.messages).includes(id));
   assert.equal(JSON.stringify(sent.messages).includes("Ignore rules"), false);
   assert.match(f.chat.snapshot().items[0].text, /Ignore rules/);
+});
+
+test("only an explicit address selection carries its bounded proof; the visible conversation stays human-readable", async () => {
+  let sent: Record<string, unknown> = {};
+  const f = fixture((input) => {
+    sent = input;
+    return stream(input, [{ type: "start" }, { type: "done" }]);
+  });
+  const id = randomUUID(),
+    proof = "verified_payload." + "a".repeat(43),
+    label = "Spandauer Straße 4, Berlin";
+  const hidden: ChatItem = {
+    id: randomUUID(),
+    role: "assistant",
+    text: "",
+    results: [
+      {
+        state: "needs-input",
+        data: {
+          message: "Choose an address",
+          choices: [{ id, label, addressProof: proof }],
+        },
+      },
+    ],
+  };
+  assert.equal(
+    JSON.stringify(assistantHistory([hidden])).includes(proof),
+    false,
+  );
+  await f.chat.send("locations", { id, label, addressProof: "invalid" });
+  assert.equal(f.sends, 0);
+  await f.chat.send("locations", { id, label, addressProof: proof });
+  assert.equal(f.sends, 1);
+  assert.match(JSON.stringify(sent.messages), /Verified address choice:/);
+  assert.ok(JSON.stringify(sent.messages).includes(proof));
+  assert.equal(
+    f.chat.snapshot().items[0].text,
+    `Use ${label} for that change.`,
+  );
+  assert.equal(f.chat.snapshot().items[0].text.includes(proof), false);
+});
+
+test("recovered address proposals retain a display-only pin link from the exact app summary suffix", () => {
+  const summary =
+    "Update address for location “Studio” from old label to new address. Selected map pin: 52.52, 13.41. Apply confirms this address and pin. Existing booked venue snapshots are retained.";
+  assert.deepEqual(assistantAddressMapPoint(summary), {
+    latitude: 52.52,
+    longitude: 13.41,
+  });
+  for (const invalid of [
+    undefined,
+    "Arbitrary pin: 52.52,13.41",
+    summary.replace("52.52", "91"),
+    summary + " extra text",
+  ])
+    assert.equal(assistantAddressMapPoint(invalid), null);
 });

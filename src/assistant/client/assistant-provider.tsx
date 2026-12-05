@@ -22,7 +22,11 @@ import {
   type AssistantRequest,
   type AssistantToolResult,
 } from "@/domain/assistant";
-import { createAssistantChat, type AssistantChat } from "./chat-controller";
+import {
+  assistantAddressMapPoint,
+  createAssistantChat,
+  type AssistantChat,
+} from "./chat-controller";
 import { sessionUuid } from "@/domain/session-types";
 
 const Context = createContext<{
@@ -189,6 +193,19 @@ const titles: Record<AssistantToolResult["state"], string> = {
   unavailable: "Could not verify",
   denied: "Not permitted",
 };
+function mapPinHref(value: unknown) {
+  if (
+    !assistantRecord(value) ||
+    typeof value.latitude !== "number" ||
+    typeof value.longitude !== "number" ||
+    !Number.isFinite(value.latitude) ||
+    !Number.isFinite(value.longitude) ||
+    Math.abs(value.latitude) > 90 ||
+    Math.abs(value.longitude) > 180
+  )
+    return null;
+  return `https://www.openstreetmap.org/?mlat=${value.latitude}&mlon=${value.longitude}#map=18/${value.latitude}/${value.longitude}`;
+}
 const destinations = [
   "/coach",
   "/coach/session-types",
@@ -208,13 +225,21 @@ function ResultCard({
 }) {
   const path = usePathname();
   const data = assistantRecord(result.data) ? result.data : null;
+  const pinHref = data
+    ? (mapPinHref(data.mapPoint) ??
+      mapPinHref(assistantAddressMapPoint(data.message ?? data.summary)))
+    : null;
   const href =
     data && typeof data.href === "string" && destinations.includes(data.href)
       ? data.href
       : "/coach";
   return (
     <div className={`assistant-result assistant-result-${result.state}`}>
-      <strong>{titles[result.state]}</strong>
+      <strong>
+        {result.state === "needs-input" && result.operationId
+          ? "Review this change"
+          : titles[result.state]}
+      </strong>
       {data && typeof data.summary === "string" && (
         <p>{data.summary.slice(0, 2048)}</p>
       )}
@@ -263,11 +288,20 @@ function ResultCard({
                     void chat.send(assistantContext(path), {
                       id: String(raw.id),
                       label: String(raw.label),
+                      ...(data.family === "location-addresses" &&
+                      typeof raw.addressProof === "string"
+                        ? { addressProof: raw.addressProof }
+                        : {}),
                     })
                   }
                 >
                   Use {label} · option {index + 1}
                 </button>
+                {data.family === "location-addresses" && mapPinHref(raw) && (
+                  <a href={mapPinHref(raw)!} target="_blank" rel="noreferrer">
+                    View this pin on map
+                  </a>
+                )}
                 {data.family === "external-athletes" && (
                   <Link href={`/coach/athletes/external/${raw.id}`}>
                     View record
@@ -280,6 +314,11 @@ function ResultCard({
       )}
       {result.operationId && (
         <div className="assistant-result-actions">
+          {pinHref && (
+            <a href={pinHref} target="_blank" rel="noreferrer">
+              View selected pin on map
+            </a>
+          )}
           {result.state === "needs-input" && data?.applyMode === "review" && (
             <button
               type="button"

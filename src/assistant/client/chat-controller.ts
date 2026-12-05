@@ -38,15 +38,61 @@ const initial = (): ChatState => ({
   pending: null,
 });
 const bytes = (text: string) => new TextEncoder().encode(text).length;
+// Display-only recovery for the app-generated immutable address summary. This
+// never verifies a candidate or supplies command authority.
+export function assistantAddressMapPoint(summary: unknown) {
+  if (
+    typeof summary !== "string" ||
+    !/^(?:Create|Update address for) location /.test(summary)
+  )
+    return null;
+  const match = summary.match(
+    /Selected map pin: (-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?)\. Apply confirms this address and pin\. Existing booked venue snapshots are retained\.$/,
+  );
+  if (!match) return null;
+  const latitude = Number(match[1]),
+    longitude = Number(match[2]);
+  return Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    Math.abs(latitude) <= 90 &&
+    Math.abs(longitude) <= 180
+    ? { latitude, longitude }
+    : null;
+}
 export function assistantHistory(
   items: readonly ChatItem[],
 ): AssistantMessage[] {
   const history = items
-    .filter((i) => i.text.trim())
-    .map(({ role, text, requestText }) => ({
-      role,
-      text: requestText ?? text,
-    }));
+    .map(({ role, text, requestText, results }) => {
+      if (role === "user") return { role, text: requestText ?? text };
+      const questions = results.flatMap((result) => {
+        if (
+          result.state !== "needs-input" ||
+          result.operationId ||
+          !assistantRecord(result.data) ||
+          typeof result.data.message !== "string"
+        )
+          return [];
+        const labels = Array.isArray(result.data.choices)
+          ? result.data.choices
+              .slice(0, 10)
+              .flatMap((choice) =>
+                assistantRecord(choice) && typeof choice.label === "string"
+                  ? [choice.label.slice(0, 120)]
+                  : [],
+              )
+          : [];
+        return [result.data.message.slice(0, 2048), ...labels];
+      });
+      return {
+        role,
+        text: [...questions, text]
+          .filter((value) => value.trim())
+          .join("\n")
+          .slice(0, 4000),
+      };
+    })
+    .filter((item) => item.text.trim());
   while (
     history.length > 1 &&
     (history.length > 20 || bytes(history.map((i) => i.text).join("")) > 12000)
@@ -436,12 +482,18 @@ export function createAssistantChat(
   }
   async function send(
     context: AssistantRequest["context"],
-    selection?: { id: string; label: string },
+    selection?: { id: string; label: string; addressProof?: string },
   ) {
     if (state.busy || (!selection && !state.draft.trim())) return;
     if (
       selection &&
-      (!sessionUuid(selection.id) || selection.label.length > 500)
+      (!sessionUuid(selection.id) ||
+        selection.label.length > 500 ||
+        (selection.addressProof !== undefined &&
+          (selection.addressProof.length > 3584 ||
+            !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(
+              selection.addressProof,
+            ))))
     )
       return;
     const text = selection
@@ -482,7 +534,7 @@ export function createAssistantChat(
         results: [],
         ...(selection
           ? {
-              requestText: `Use the exact record ${selection.id} for the previous requested change.`,
+              requestText: `Use the exact record ${selection.id} for the previous requested change.${selection.addressProof ? "\nVerified address choice: " + selection.addressProof : ""}`,
             }
           : {}),
       },

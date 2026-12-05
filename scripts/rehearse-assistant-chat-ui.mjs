@@ -233,6 +233,25 @@ try {
             ? "Late private reply"
             : "Your coach setup is ready for review.",
       },
+      ...(["clarification", "review"].includes(mode)
+        ? [
+            {
+              type: "tool",
+              result: {
+                state: "needs-input",
+                ...(mode === "review" ? { operationId: randomUUID() } : {}),
+                data: {
+                  message:
+                    mode === "review"
+                      ? "Replace Tuesday hours with14:00–18:00 at Fictional pilot location."
+                      : "Which training location should I use?",
+                  ...(mode === "review" ? { applyMode: "review" } : {}),
+                  href: "/coach",
+                },
+              },
+            },
+          ]
+        : []),
       ...(mode === "commit"
         ? [
             {
@@ -273,6 +292,56 @@ try {
     dialog = () => pageObject.getByRole("dialog", { name: "Coach assistant" }),
     composer = () =>
       pageObject.getByRole("textbox", { name: "Message your assistant" });
+  // MOV-335: a complete review is distinct from a missing-detail question.
+  for (const width of [1440, 375, 320]) {
+    await pageObject.setViewportSize({ width, height: 852 });
+    mode = "clarification";
+    await pageObject.goto(base + "/coach", {
+      waitUntil: "networkidle",
+      timeout: 90000,
+    });
+    await entry().focus();
+    await pageObject.keyboard.press("Enter");
+    await composer().fill("Change Tuesday hours.");
+    await pageObject.keyboard.press("Enter");
+    await expect(
+      dialog().getByText("More detail needed", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      dialog().getByText("Review this change", { exact: true }),
+    ).toHaveCount(0);
+    await pageObject.keyboard.press("Escape");
+    await expect(entry()).toBeFocused();
+    mode = "review";
+    await pageObject.goto(base + "/coach", {
+      waitUntil: "networkidle",
+      timeout: 90000,
+    });
+    await entry().focus();
+    await pageObject.keyboard.press("Enter");
+    await composer().fill("Use Fictional pilot location for that change.");
+    await pageObject.keyboard.press("Enter");
+    await expect(
+      dialog().getByText("Review this change", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      dialog().getByText("More detail needed", { exact: true }),
+    ).toHaveCount(0);
+    assert.equal(pendingRecord?.state, "needs-input");
+    await pageObject.screenshot({
+      path: path.join(output, `review-title-${width}.png`),
+    });
+    await dialog()
+      .getByRole("button", { name: "Discard pending change" })
+      .focus();
+    await pageObject.keyboard.press("Enter");
+    await expect.poll(() => pendingRecord).toBeNull();
+    await pageObject.keyboard.press("Escape");
+    await expect(entry()).toBeFocused();
+    pass(
+      `${width}px clarification versus review title, explicit discard and keyboard focus`,
+    );
+  }
   for (const width of [1440, 375, 320]) {
     mode = "unavailable";
     await pageObject.setViewportSize({ width, height: 852 });

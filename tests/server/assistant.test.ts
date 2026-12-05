@@ -20,6 +20,7 @@ import {
   type AssistantTool,
   type AssistantProviderEvent,
 } from "@/server/assistant/contracts";
+import { stageOneTools } from "@/server/assistant/stage-one";
 import { runAssistant, verifyAssistantTool } from "@/server/assistant/runtime";
 import { openAIProvider } from "@/server/assistant/providers/openai";
 import { assistantHttp } from "@/server/assistant/http";
@@ -286,6 +287,10 @@ test("OpenAI wire stays private, bounded and nonpersistent; CRLF/chunked unicode
     /start and end of every supplied range/,
   );
   assert.match(String(captured.instructions), /get_assistant_help/);
+  assert.match(
+    String(captured.instructions),
+    /carry forward the original weekday\/date, range and action/,
+  );
   assert.match(
     String(captured.instructions),
     /conversational English as normal/,
@@ -1057,4 +1062,147 @@ test("invalid timestamp receipts stay unknown with the exact operation in every 
       }
       assert.equal(writes, path === "execute" ? 1 : 0);
     }
+});
+
+test("the turn cancellation signal reaches unbound preparation before any write", async () => {
+  const controller = new AbortController();
+  let received: AbortSignal | undefined,
+    executed = false;
+  let started: () => void = () => {};
+  const ready = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const tool: AssistantTool = {
+    ...readTool,
+    mutation: true,
+    bind: async (_p, _a, _id, signal) => {
+      received = signal;
+      started();
+      await new Promise<void>((resolve) =>
+        signal!.addEventListener("abort", () => resolve(), { once: true }),
+      );
+      return {
+        state: "needs-input",
+        data: { message: "Address search stopped" },
+      };
+    },
+    recover: async () => ({ state: "unknown" }),
+    execute: async () => {
+      executed = true;
+      return { state: "unknown" };
+    },
+  };
+  const f = fixture(scripted([[call()]]), [tool]);
+  const pending = run(f.deps, request(), controller.signal);
+  await ready;
+  assert.equal(received, controller.signal);
+  controller.abort();
+  await pending;
+  assert.equal(received?.aborted, true);
+  assert.equal(executed, false);
+});
+
+test("the actual thirteen-tool Stage1 registry is admitted while extra or duplicate tools fail before paid admission", async () => {
+  const registry = stageOneTools();
+  assert.equal(registry.length, 13);
+  const allowed = fixture(scripted([]), registry);
+  const events = await run(allowed.deps);
+  assert.equal(events.at(-1)?.type, "done");
+  assert.equal(allowed.holds.size, 1);
+  for (const tools of [
+    [...registry, readTool],
+    [...registry, registry[0]],
+  ]) {
+    const denied = fixture(scripted([]), tools);
+    const results = await run(denied.deps);
+    assert.ok(
+      results.some((e) => e.type === "error" && e.code === "unavailable"),
+    );
+    assert.equal(denied.holds.size, 0);
+  }
+});
+
+test("explicit tool continuations skip inference but preserve parse, authorization, bind and review", async () => {
+  let bound = 0,
+    executed = 0;
+  const signal = new AbortController().signal;
+  const tool: AssistantTool = {
+    ...readTool,
+    mutation: true,
+    continuation: () => ({}),
+    bind: async (p, args, operation, receivedSignal) => {
+      assert.deepEqual(p, { scope, actor });
+      assert.ok(Object.isFrozen(args));
+      assert.equal(receivedSignal, signal);
+      assert.ok(operation);
+      bound++;
+      return null;
+    },
+    recover: async () => null,
+    execute: async (_p, _a, operationId) => {
+      executed++;
+      return {
+        state: "needs-input",
+        operationId,
+        data: { message: "Review selected address", applyMode: "review" },
+      };
+    },
+  };
+  const provider = {
+    ...scripted([]),
+    prepare: () => {
+      throw Error("No model needed for a selected choice");
+    },
+  };
+  const f = fixture(provider, [tool]);
+  const events = await run(f.deps, request(), signal);
+  assert.equal(events.at(-1)?.type, "done");
+  assert.equal(bound, 1);
+  assert.equal(executed, 1);
+  assert.ok(f.reads >= 3);
+  assert.equal(f.holds.size, 0);
+  assert.equal(f.charges.length, 0);
+  assert.ok(
+    events.some(
+      (e) =>
+        e.type === "tool" &&
+        e.result?.state === "needs-input" &&
+        e.result?.operationId,
+    ),
+  );
+  for (const tools of [
+    [
+      tool,
+      { ...tool, definition: { ...tool.definition, name: "other_choice" } },
+    ],
+    [{ ...tool, continuation: () => ({ unexpected: true }) }],
+    [{ ...tool, allowed: () => false }],
+  ]) {
+    const failed = fixture(provider, tools);
+    const events = await run(failed.deps);
+    assert.ok(
+      events.some(
+        (e) =>
+          e.type === "error" && ["invalid", "denied"].includes(e.code ?? ""),
+      ),
+    );
+    assert.equal(failed.holds.size, 0);
+    assert.equal(failed.charges.length, 0);
+  }
+  const revoked = fixture(provider, [tool]);
+  let reads = 0;
+  const eventsAfterRevocation = await run({
+    ...revoked.deps,
+    authorize: async () => {
+      if (++reads > 1) throw new AssistantError("denied");
+      return { scope, actor };
+    },
+  });
+  assert.ok(
+    eventsAfterRevocation.some(
+      (e) => e.type === "error" && e.code === "denied",
+    ),
+  );
+  assert.equal(bound, 1);
+  assert.equal(executed, 1);
 });

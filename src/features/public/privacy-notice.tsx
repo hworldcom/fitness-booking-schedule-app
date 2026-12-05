@@ -316,9 +316,15 @@ const sections = [
             <dt>Maps and place search</dt>
             <dd>
               Maps request resources from OpenFreeMap. Place search sends search
-              text and lookup parameters to Geoapify when used. These providers
-              receive technical request information such as an IP address.
-              Manual location entry remains available. See the{" "}
+              text and lookup parameters to Geoapify when used. If you ask the
+              coach assistant for a saved training location’s address, it sends
+              that saved map pin’s coordinates to Geoapify to look up an
+              approximate address. Adding or changing a training address through
+              the assistant sends the address text you provide to Geoapify to
+              find matching map points. Opening a pin’s external map link sends
+              that selected point to OpenStreetMap. These providers receive
+              technical request information such as an IP address. Manual
+              location entry remains available. See the{" "}
               <a href="https://openfreemap.org/privacy/">
                 OpenFreeMap privacy policy
               </a>{" "}
@@ -561,14 +567,15 @@ const sections = [
           in-product notice or email where appropriate.
         </p>
         <p>
-          This version takes effect on 30 November 2026 and explains Private,
-          Link-only and Marketplace coach profiles. It retains Explore’s
-          browser-local saved coaches, view preference and optional Home and
-          Work locations. It retains combined Calendar connection and booking
-          sync setup, explicit Google calendar deletion and test-environment
-          naming. It includes optional Google sign-in, purpose-based retention,
-          manual privacy requests and the intended audience of people aged 16
-          and older.
+          This version takes effect on 4 December 2026 and explains
+          coach-assistant address lookup from saved training pins and verified
+          training-address changes. It retains Private, Link-only and
+          Marketplace coach profiles. It retains Explore’s browser-local saved
+          coaches, view preference and optional Home and Work locations. It
+          retains combined Calendar connection and booking sync setup, explicit
+          Google calendar deletion and test-environment naming. It includes
+          optional Google sign-in, purpose-based retention, manual privacy
+          requests and the intended audience of people aged 16 and older.
         </p>
       </>
     ),
@@ -589,7 +596,7 @@ export function PrivacyNotice() {
         </p>
         <p className="privacy-date">
           Effective and last updated{" "}
-          <time dateTime="2026-11-30">30 November 2026</time>
+          <time dateTime="2026-12-04">4 December 2026</time>
         </p>
       </header>
 

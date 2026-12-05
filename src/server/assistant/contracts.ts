@@ -67,6 +67,12 @@ export type AssistantTool = Readonly<{
   definition: AssistantDefinition;
   mutation: boolean;
   parse(value: unknown): Record<string, AssistantJson> | null;
+  // Explicit application selections can resume without model interpretation.
+  // This supplies arguments only; all ordinary command authority still applies.
+  continuation?(
+    request: AssistantRequest,
+    principal: AssistantPrincipal,
+  ): Record<string, AssistantJson> | null;
   // Stage adapters validate explicit intent, owned targets and current revisions.
   allowed(
     request: AssistantRequest,
@@ -85,6 +91,7 @@ export type AssistantTool = Readonly<{
     principal: AssistantPrincipal,
     args: Record<string, AssistantJson>,
     operationId: string,
+    signal?: AbortSignal,
   ): Promise<unknown | null>;
   recover?(
     principal: AssistantPrincipal,

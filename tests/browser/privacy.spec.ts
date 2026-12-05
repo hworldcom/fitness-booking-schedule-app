@@ -13,11 +13,11 @@ test("privacy notice is readable without JavaScript or an account", async ({
       page.getByRole("heading", { level: 1, name: "Privacy notice" }),
     ).toBeVisible();
     await expect(page.locator(".privacy-date")).toContainText(
-      "26 November 2026",
+      "4 December 2026",
     );
     await expect(page.locator(".privacy-date time")).toHaveAttribute(
       "datetime",
-      "2026-11-26",
+      "2026-12-04",
     );
     await expect(page.locator("#privacy-storage")).toContainText(
       "optional Home and Work locations",
@@ -25,6 +25,9 @@ test("privacy notice is readable without JavaScript or an account", async ({
     await expect(page.locator("#privacy-storage")).toContainText(
       "They do not sync across devices",
     );
+    await expect(
+      page.getByText(/saved map pin’s coordinates to Geoapify/),
+    ).toBeVisible();
     await expect(
       page.getByText("DRAFT FOR REVIEW", { exact: true }),
     ).toHaveCount(0);

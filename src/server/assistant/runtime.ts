@@ -71,10 +71,17 @@ export async function runAssistant(
       );
     if (
       tools.size !== dependencies.tools.length ||
-      tools.size > 12 ||
+      tools.size > 13 ||
       dependencies.tools.some((t) => t.mutation && (!t.bind || !t.recover))
     )
       throw new AssistantError("unavailable");
+    const continuations = [...tools.values()].flatMap((tool) => {
+      const args = tool.continuation?.(request, principal);
+      return args === null || args === undefined
+        ? []
+        : [{ id: "selected-choice", name: tool.definition.name, args }];
+    });
+    if (continuations.length > 1) throw new AssistantError("invalid");
     const conversation: AssistantConversation[] = [...request.messages];
     let textBytes = 0,
       mutations = 0;
@@ -85,67 +92,76 @@ export async function runAssistant(
         dependencies.authorize(request.scope),
       );
       if (current.scope !== principal.scope) throw new AssistantError("denied");
-      const prepared = provider.prepare(
-        conversation,
-        [...tools.values()].map((t) => t.definition),
-        request.context,
-      );
-      const operation = dependencies.command(
-        principal,
-        request.turnId,
-        `provider:${attempt}`,
-      );
-      const admitted = await assistantUntil(
-        signal,
-        dependencies.reserve(principal, operation, prepared, provider),
-      );
-      if (admitted !== "admitted")
-        throw new AssistantError(
-          admitted === "limit"
-            ? "limit"
-            : admitted === "recovered"
-              ? "conflict"
-              : "unavailable",
+      let call:
+        | Extract<AssistantProviderEvent, { type: "complete" }>["calls"][number]
+        | undefined = attempt === 0 ? continuations[0] : undefined;
+      if (!call) {
+        const prepared = provider.prepare(
+          conversation,
+          [...tools.values()].map((t) => t.definition),
+          request.context,
         );
-      let terminal:
-        Extract<AssistantProviderEvent, { type: "complete" }> | undefined;
-      try {
-        const iterator = prepared.stream(signal)[Symbol.asyncIterator]();
+        const operation = dependencies.command(
+          principal,
+          request.turnId,
+          `provider:${attempt}`,
+        );
+        const admitted = await assistantUntil(
+          signal,
+          dependencies.reserve(principal, operation, prepared, provider),
+        );
+        if (admitted !== "admitted")
+          throw new AssistantError(
+            admitted === "limit"
+              ? "limit"
+              : admitted === "recovered"
+                ? "conflict"
+                : "unavailable",
+          );
+        let terminal:
+          Extract<AssistantProviderEvent, { type: "complete" }> | undefined;
         try {
-          for (;;) {
-            const next = await assistantUntil(signal, iterator.next());
-            if (next.done) break;
-            if (next.value.type === "text") {
-              textBytes += Buffer.byteLength(next.value.text);
-              if (textBytes > 8192) throw new AssistantError("limit");
-              send({ type: "text", text: next.value.text });
-            } else {
-              if (terminal) throw new AssistantError("invalid");
-              terminal = next.value;
+          const iterator = prepared.stream(signal)[Symbol.asyncIterator]();
+          try {
+            for (;;) {
+              const next = await assistantUntil(signal, iterator.next());
+              if (next.done) break;
+              if (next.value.type === "text") {
+                textBytes += Buffer.byteLength(next.value.text);
+                if (textBytes > 8192) throw new AssistantError("limit");
+                send({ type: "text", text: next.value.text });
+              } else {
+                if (terminal) throw new AssistantError("invalid");
+                terminal = next.value;
+              }
             }
+          } finally {
+            void iterator.return?.().catch(() => {});
           }
-        } finally {
-          void iterator.return?.().catch(() => {});
+        } catch (error) {
+          await dependencies
+            .settle(operation, null, provider)
+            .catch(() => false);
+          throw error;
         }
-      } catch (error) {
-        await dependencies.settle(operation, null, provider).catch(() => false);
-        throw error;
+        if (!terminal) {
+          await dependencies
+            .settle(operation, null, provider)
+            .catch(() => false);
+          throw new AssistantError("unknown");
+        }
+        // Charge evidence survives cancellation/revocation; it is not an actor read.
+        if (!(await dependencies.settle(operation, terminal.usage, provider)))
+          throw new AssistantError("unknown");
+        if (signal.aborted) throw new AssistantError("cancelled");
+        if (!terminal.calls.length) {
+          send({ type: "done" });
+          return;
+        }
+        if (terminal.calls.length !== 1) throw new AssistantError("limit");
+        call = terminal.calls[0];
       }
-      if (!terminal) {
-        await dependencies.settle(operation, null, provider).catch(() => false);
-        throw new AssistantError("unknown");
-      }
-      // Charge evidence survives cancellation/revocation; it is not an actor read.
-      if (!(await dependencies.settle(operation, terminal.usage, provider)))
-        throw new AssistantError("unknown");
-      if (signal.aborted) throw new AssistantError("cancelled");
-      if (!terminal.calls.length) {
-        send({ type: "done" });
-        return;
-      }
-      if (terminal.calls.length !== 1) throw new AssistantError("limit");
-      const call = terminal.calls[0],
-        tool = tools.get(call.name);
+      const tool = tools.get(call.name);
       if (
         !tool ||
         !/^[a-z][a-z0-9_]{1,47}$/.test(call.name) ||
@@ -200,7 +216,7 @@ export async function runAssistant(
         try {
           bound = await assistantUntil(
             signal,
-            tool.bind!(actor, args, command),
+            tool.bind!(actor, args, command, signal),
           );
         } catch {
           send({
