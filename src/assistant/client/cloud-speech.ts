@@ -103,39 +103,97 @@ export async function cloudSpeech(
     reader.releaseLock();
   }
 }
+export type SpeechAudio = Pick<
+  HTMLAudioElement,
+  "play" | "pause" | "load" | "removeAttribute" | "onended" | "onerror"
+>;
+export type SpeechPlaybackHandle = { stop(): void; retry(): void };
+export type SpeechPlaybackPorts = {
+  url(bytes: Uint8Array): string;
+  revoke(url: string): void;
+  audio(url: string): SpeechAudio;
+};
 export function playCloudSpeech(
   bytes: Uint8Array,
+  started: () => void,
   done: () => void,
-  failed: () => void,
-) {
-  const url = URL.createObjectURL(
-      new Blob([Uint8Array.from(bytes).buffer], { type: "audio/wav" }),
-    ),
-    audio = new Audio(url);
-  let stopped = false;
+  failed: (blocked: boolean) => void,
+  ports: SpeechPlaybackPorts = {
+    url: (bytes) =>
+      URL.createObjectURL(
+        new Blob([Uint8Array.from(bytes).buffer], { type: "audio/wav" }),
+      ),
+    revoke: (url) => URL.revokeObjectURL(url),
+    audio: (url) => new Audio(url),
+  },
+): SpeechPlaybackHandle {
+  const url = ports.url(bytes);
+  let audio: SpeechAudio;
+  try {
+    audio = ports.audio(url);
+  } catch {
+    ports.revoke(url);
+    failed(false);
+    return { stop() {}, retry() {} };
+  }
+  let stopped = false,
+    attempt = 0,
+    timer: ReturnType<typeof setTimeout> | undefined;
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    attempt++;
+    clearTimeout(timer);
     audio.onended = null;
     audio.onerror = null;
     audio.pause();
     audio.removeAttribute("src");
     audio.load();
-    URL.revokeObjectURL(url);
+    ports.revoke(url);
+  };
+  const fatal = () => {
+    if (stopped) return;
+    stop();
+    failed(false);
   };
   audio.onended = () => {
+    if (stopped) return;
     stop();
     done();
   };
-  audio.onerror = () => {
-    stop();
-    failed();
-  };
-  void audio.play().catch(() => {
-    if (!stopped) {
-      stop();
-      failed();
+  audio.onerror = fatal;
+  const retry = () => {
+    if (stopped) return;
+    const current = ++attempt;
+    clearTimeout(timer);
+    const active = () => !stopped && attempt === current;
+    const rejected = (error: unknown) => {
+      if (!active()) return;
+      clearTimeout(timer);
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "name" in error &&
+        error.name === "NotAllowedError"
+      )
+        failed(true);
+      else fatal();
+    };
+    timer = setTimeout(() => {
+      if (active()) fatal();
+    }, 15000);
+    // Invoke synchronously: a retry must retain the Play button's user gesture.
+    try {
+      void audio.play().then(() => {
+        if (active()) {
+          clearTimeout(timer);
+          started();
+        }
+      }, rejected);
+    } catch (error) {
+      rejected(error);
     }
-  });
-  return stop;
+  };
+  retry();
+  return { stop, retry };
 }

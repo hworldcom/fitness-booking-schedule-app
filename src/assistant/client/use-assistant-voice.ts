@@ -117,8 +117,8 @@ export function useAssistantVoice(
     speech.current = createReplySpeech({
       cloud: cloudSpeech,
       play: playCloudSpeech,
-      local: (text, done, failed) =>
-        localSpeech.current?.play(text, done, failed) ?? false,
+      local: (text, done, failed, started) =>
+        localSpeech.current?.play(text, done, failed, started) ?? false,
       stopLocal: () => localSpeech.current?.stop(),
       id: () => crypto.randomUUID(),
     });
@@ -227,6 +227,7 @@ export function useAssistantVoice(
     notice,
     reset,
     stopSpeech,
+    resumeSpeech: () => speech.current?.resume(),
     refresh,
     cancel: () => {
       const uploading = voice.snapshot().phase === "transcribing";

@@ -587,13 +587,17 @@ function Conversation({
                     disabled={audio.active}
                     onClick={() =>
                       audio.speaking === item.id
-                        ? audio.stopSpeech()
+                        ? audio.speechMode === "ready"
+                          ? audio.resumeSpeech()
+                          : audio.stopSpeech()
                         : audio.say(item.id, spokenAssistantReply(item))
                     }
                   >
                     <Volume2 size={16} aria-hidden="true" />
                     {audio.speaking === item.id
-                      ? "Stop playback"
+                      ? audio.speechMode === "ready"
+                        ? "Play audio"
+                        : "Stop playback"
                       : "Read aloud"}
                   </button>
                 )}
@@ -746,9 +750,15 @@ function Conversation({
             {audio.speaking
               ? audio.speechMode === "preparing"
                 ? "Preparing an OpenAI-generated voice. This uses the shared AI budget."
-                : audio.speechMode === "cloud"
-                  ? "Speaking with an AI-generated OpenAI voice."
-                  : "Speaking reply with a local device voice. Cloud speech may be unavailable."
+                : audio.speechMode === "ready"
+                  ? "Audio is ready. Click Play audio to start it. This reuses the prepared audio."
+                  : audio.speechMode === "starting"
+                    ? "Starting audio playback…"
+                    : audio.speechMode === "device-preparing"
+                      ? "Starting the device voice…"
+                      : audio.speechMode === "cloud"
+                        ? "Speaking with an AI-generated OpenAI voice."
+                        : "Speaking reply with a local device voice. Cloud speech may be unavailable."
               : audio.checkingReady
                 ? "Checking voice availability…"
                 : audio.recording.notice ||

@@ -9,6 +9,7 @@ export type DeviceSpeechPorts = {
     voice: LocalVoice,
     done: () => void,
     failed: () => void,
+    started?: () => void,
   ): void;
   cancel(): void;
 };
@@ -28,7 +29,12 @@ export function createDeviceSpeech(ports: DeviceSpeechPorts) {
       generation++;
       ports.cancel();
     },
-    play(text: string, done: () => void, failed: () => void) {
+    play(
+      text: string,
+      done: () => void,
+      failed: () => void,
+      started?: () => void,
+    ) {
       const selected = voice();
       if (!selected || !text.trim() || text.length > 2048) {
         failed();
@@ -46,6 +52,9 @@ export function createDeviceSpeech(ports: DeviceSpeechPorts) {
           },
           () => {
             if (epoch === generation) failed();
+          },
+          () => {
+            if (epoch === generation) started?.();
           },
         );
         return true;
@@ -68,10 +77,11 @@ export function browserDeviceSpeech() {
   return createDeviceSpeech({
     voices: () => synthesis.getVoices(),
     cancel: () => synthesis.cancel(),
-    speak: (text, voice, done, failed) => {
+    speak: (text, voice, done, failed, started) => {
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.voice = voice as SpeechSynthesisVoice;
       utterance.lang = voice.lang;
+      utterance.onstart = started ?? null;
       utterance.onend = done;
       utterance.onerror = failed;
       synthesis.speak(utterance);

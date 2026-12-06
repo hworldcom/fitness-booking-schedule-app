@@ -32,6 +32,29 @@ export async function createVoiceFixture(output) {
 }
 export async function instrumentVoicePage(page) {
   await page.addInitScript(() => {
+    window.__speechPlaybackBlocked = false;
+    window.__speechPlayCalls = 0;
+    window.__speechStarted = 0;
+    window.__speechElements = [];
+    const originalPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.tagName === "AUDIO" && this.src.startsWith("blob:")) {
+        window.__speechPlayCalls++;
+        if (!window.__speechElements.includes(this))
+          window.__speechElements.push(this);
+        if (window.__speechPlaybackBlocked)
+          return Promise.reject(
+            new DOMException(
+              "Fictional playback restriction",
+              "NotAllowedError",
+            ),
+          );
+        return originalPlay.call(this).then(() => {
+          window.__speechStarted++;
+        });
+      }
+      return originalPlay.call(this);
+    };
     window.__voiceStreams = [];
     window.__voiceRequests = 0;
     window.__voiceDeny = false;
@@ -83,6 +106,7 @@ export async function instrumentVoicePage(page) {
       if (!utterance.voice.localService) throw Error("Remote voice used");
       window.__spokenTexts.push(utterance.text);
       window.__spokenUtterance = utterance;
+      utterance.onstart?.(new Event("start"));
     };
     Object.defineProperty(window, "speechSynthesis", {
       configurable: true,
@@ -536,6 +560,13 @@ export async function rehearseAssistantVoiceUI({
     await expect(dialog()).toContainText(
       "Speaking with an AI-generated OpenAI voice",
     );
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          window.__speechElements.some((a) => !a.paused && a.currentTime > 0),
+        ),
+      )
+      .toBe(true);
     assert.equal(fixture.speechPosts(), before + 1);
     assert.equal(
       await page.evaluate(() => window.__spokenTexts.length),
@@ -566,6 +597,62 @@ export async function rehearseAssistantVoiceUI({
     assert.equal(
       await page.evaluate(() => window.__spokenTexts.length),
       localBefore,
+    );
+    await page.evaluate(() => {
+      window.__speechPlaybackBlocked = true;
+    });
+    const blockedPosts = fixture.speechPosts();
+    await aloud().click();
+    await expect(dialog()).toContainText("Audio is ready. Click Play audio");
+    await expect(dialog()).not.toContainText(
+      "Speaking with an AI-generated OpenAI voice",
+    );
+    assert.equal(fixture.speechPosts(), blockedPosts + 1);
+    const play = dialog().getByRole("button", {
+      name: "Play audio",
+      exact: true,
+    });
+    await play.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog()).toContainText("Audio is ready. Click Play audio");
+    assert.equal(fixture.speechPosts(), blockedPosts + 1);
+    await page.evaluate(() => {
+      window.__speechPlaybackBlocked = false;
+    });
+    await play.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog()).toContainText(
+      "Speaking with an AI-generated OpenAI voice",
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          window.__speechElements.some((a) => !a.paused && a.currentTime > 0),
+        ),
+      )
+      .toBe(true);
+    assert.equal(
+      fixture.speechPosts(),
+      blockedPosts + 1,
+      "Prepared playback must not regenerate/recharge",
+    );
+    await page.screenshot({
+      path: path.join(output, `cloud-playback-recovered-${width}.png`),
+    });
+    await dialog()
+      .getByRole("button", { name: "Stop playback", exact: true })
+      .first()
+      .click();
+    assert.equal(
+      await page.evaluate(() =>
+        window.__speechElements.every(
+          (a) => a.paused && !a.getAttribute("src"),
+        ),
+      ),
+      true,
+    );
+    pass(
+      `${width}px blocked playback stays ready; keyboard gesture retries same audio without another POST and actual media advances`,
     );
     fixture.speech("failure");
     const fallbackBefore = fixture.speechPosts();
