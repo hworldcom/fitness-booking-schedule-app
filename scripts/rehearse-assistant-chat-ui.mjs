@@ -188,6 +188,8 @@ try {
     pendingRecord = null;
   let voicePosts = 0,
     voiceAvailable = voiceMode,
+    voiceStatusDelay = 0,
+    voiceStatusReads = 0,
     voiceReplyMode = "ready";
   const voiceAudio = [],
     inputs = [];
@@ -251,10 +253,19 @@ try {
       return route.fulfill({ json: result });
     }
     if (url.pathname === "/api/assistant/voice") {
-      if (route.request().method() === "GET")
+      if (route.request().method() === "GET") {
+        voiceStatusReads++;
+        const available = voiceAvailable,
+          statusScope = scope;
+        if (voiceStatusDelay)
+          await new Promise((resolve) => setTimeout(resolve, voiceStatusDelay));
         return route.fulfill({
-          json: { state: voiceAvailable ? "ready" : "unavailable", scope },
+          json: {
+            state: available ? "ready" : "unavailable",
+            scope: statusScope,
+          },
         });
+      }
       voicePosts++;
       const bytes = route.request().postDataBuffer();
       assert.ok(bytes && bytes.length > 44 && bytes.length <= 960044);
@@ -421,6 +432,10 @@ try {
         available: (value) => {
           voiceAvailable = value;
         },
+        statusDelay: (value) => {
+          voiceStatusDelay = value;
+        },
+        statusReads: () => voiceStatusReads,
         voiceMode: (value) => {
           voiceReplyMode = value;
         },
@@ -479,24 +494,22 @@ try {
       assert.ok(
         bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1,
       );
-      await accessDialog()
-        .getByRole("button", { name: "Check access", exact: true })
-        .click();
       await expect(
         accessDialog().getByRole("button", {
           name: "Check access",
           exact: true,
         }),
-      ).toBeEnabled();
+      ).toHaveCount(0);
+      await expect(accessDialog()).not.toContainText("check again");
       assert.equal(posts, before);
       await pageObject.screenshot({
         path: path.join(output, `premium-access-${denied}-${width}.png`),
       });
       if (denied === "hidden") {
         mode = "ready";
-        await accessDialog()
-          .getByRole("button", { name: "Check access", exact: true })
-          .click();
+        await pageObject.evaluate(() =>
+          window.dispatchEvent(new Event("focus")),
+        );
         await expect(dialog()).toBeVisible();
         await expect(composer()).toHaveValue("");
         assert.equal(posts, before, "Access recovery never submits a message");
@@ -543,7 +556,7 @@ try {
     sessionStatus = "signed-in";
     mode = "ready";
     pass(
-      `${width}px public Premium gate, denied/unverified retry, guest sign-in and no private controls`,
+      `${width}px informational Premium gate without Check access, background recovery, guest sign-in and no private controls`,
     );
   }
   mode = "ready";

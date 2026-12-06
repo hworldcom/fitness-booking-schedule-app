@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { AssistantChat, ChatState } from "./chat-controller";
 import { createAssistantVoice, VoiceError } from "./voice-controller";
 import { captureBrowserVoice } from "./browser-voice-capture";
@@ -25,7 +31,7 @@ export function useAssistantVoice(
   const speech = useRef<ReturnType<typeof browserDeviceSpeech>>(null),
     checking = useRef<AbortController | null>(null);
   const [ready, setReady] = useState(false),
-    [checkingReady, setChecking] = useState(false),
+    [checkingReady, setChecking] = useState(true),
     [speechAvailable, setSpeechAvailable] = useState(false),
     [speaking, setSpeaking] = useState<string | null>(null),
     [notice, setNotice] = useState("");
@@ -38,7 +44,7 @@ export function useAssistantVoice(
     setPreviousIdentity(identity);
     setSpeaking(null);
     setReady(false);
-    setChecking(false);
+    setChecking(true);
   }
   if (blocked !== previousBlocked) {
     setPreviousBlocked(blocked);
@@ -50,38 +56,47 @@ export function useAssistantVoice(
   };
   const reset = () => {
     checking.current?.abort();
+    setChecking(false);
     voice.cancel();
     stopSpeech();
     setNotice("");
   };
-  const refresh = async () => {
+  const checkReadiness = useCallback(async () => {
     checking.current?.abort();
     const controller = new AbortController();
     checking.current = controller;
     const scope = chat.snapshot().scope;
-    if (!scope) {
-      setReady(false);
-      return false;
-    }
-    setChecking(true);
+    if (!scope) return false;
+    const current = () =>
+      checking.current === controller &&
+      !controller.signal.aborted &&
+      chat.snapshot().scope === scope;
     let available = false;
     try {
       available = await voiceReadiness(
         scope,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+        AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
       );
     } catch (error) {
-      if (error instanceof VoiceError && error.code === "denied") {
+      if (current() && error instanceof VoiceError && error.code === "denied") {
         voice.cancel();
         speech.current?.stop();
         void chat.readiness();
       }
     }
-    if (controller.signal.aborted || chat.snapshot().scope !== scope)
-      return false;
+    if (!current()) return false;
     setReady(available);
     setChecking(false);
     return available;
+  }, [chat, voice]);
+  const refresh = () => {
+    if (!chat.snapshot().scope) {
+      setReady(false);
+      setChecking(false);
+      return Promise.resolve(false);
+    }
+    setChecking(true);
+    return checkReadiness();
   };
   useEffect(() => {
     speech.current = browserDeviceSpeech();
@@ -108,21 +123,9 @@ export function useAssistantVoice(
     checking.current?.abort();
     voice.cancel();
     speech.current?.stop();
-    const controller = new AbortController();
-    checking.current = controller;
-    if (state.scope)
-      void voiceReadiness(
-        state.scope,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-      )
-        .then((value) => {
-          if (!controller.signal.aborted) setReady(value);
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) void chat.readiness();
-        });
-    return () => controller.abort();
-  }, [state.scope, path, voice, chat]);
+    void checkReadiness();
+    return () => checking.current?.abort();
+  }, [state.scope, path, voice, checkReadiness]);
   useEffect(() => {
     if (state.busy || state.pending) {
       voice.cancel();

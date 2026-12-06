@@ -154,11 +154,7 @@ function AssistantSession({
       {children}
       <AssistantEntry floating />
       {(accessOpen || state.open) && !(eligible && state.scope) && (
-        <AssistantAccess
-          eligible={eligible}
-          onRetry={() => chat.readiness()}
-          onClose={close}
-        />
+        <AssistantAccess eligible={eligible} onClose={close} />
       )}
       {eligible && state.open && state.scope && (
         <Conversation chat={chat} onClose={close} />
@@ -189,16 +185,13 @@ export function AssistantEntry({ floating = false }: { floating?: boolean }) {
 }
 function AssistantAccess({
   eligible,
-  onRetry,
   onClose,
 }: {
   eligible: boolean;
-  onRetry: () => Promise<boolean>;
   onClose: () => void;
 }) {
   const { actor } = useActor(),
     { session } = useAuthSession();
-  const [checking, setChecking] = useState(false);
   const signedIn = session.status === "signed-in";
   const hasCoachWorkspace =
     actor.status === "authorized" &&
@@ -225,34 +218,10 @@ function AssistantAccess({
           </>
         ) : hasCoachWorkspace && !eligible ? (
           <>
-            <p>Open your coach workspace to check assistant access.</p>
+            <p>The assistant is available from your coach workspace.</p>
             <Link href="/coach" onClick={onClose}>
               Open coach workspace
             </Link>
-          </>
-        ) : eligible ? (
-          <>
-            <p>
-              If you already have access, check again. A connection problem may
-              prevent us from verifying it.
-            </p>
-            <button
-              type="button"
-              disabled={checking}
-              onClick={async () => {
-                setChecking(true);
-                try {
-                  await onRetry();
-                } finally {
-                  setChecking(false);
-                }
-              }}
-            >
-              {checking ? "Checking access…" : "Check access"}
-            </button>
-            <span role="status">
-              {checking ? "Checking your assistant access." : ""}
-            </span>
           </>
         ) : null}
       </div>
@@ -674,7 +643,9 @@ function Conversation({
                     disabled={audio.checkingReady}
                     onClick={() => void audio.refresh()}
                   >
-                    Check voice availability
+                    {audio.checkingReady
+                      ? "Checking voice…"
+                      : "Check voice availability"}
                   </button>
                 )}
                 {state.draftChannel === "voice" && (
@@ -720,13 +691,15 @@ function Conversation({
           <p role="status" aria-live="polite">
             {audio.speaking
               ? "Speaking reply with a local device voice."
-              : audio.recording.notice ||
-                audio.notice ||
-                (state.draftChannel === "voice"
-                  ? "Review and edit your transcript, then Send. Nothing has been submitted yet."
-                  : audio.ready
-                    ? "English, up to 30 seconds. Audio is sent to OpenAI for transcription. Review before Send."
-                    : "Voice is unavailable right now. You can keep typing.")}
+              : audio.checkingReady
+                ? "Checking voice availability…"
+                : audio.recording.notice ||
+                  audio.notice ||
+                  (state.draftChannel === "voice"
+                    ? "Review and edit your transcript, then Send. Nothing has been submitted yet."
+                    : audio.ready
+                      ? "English, up to 30 seconds. Audio is sent to OpenAI for transcription. Review before Send."
+                      : "Voice is unavailable right now. You can keep typing.")}
           </p>
         </section>
         <form

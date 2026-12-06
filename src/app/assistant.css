@@ -81,8 +81,7 @@ body:has(.assistant-dialog[open]) {
 .assistant-access p {
   margin: 0;
 }
-.assistant-access a,
-.assistant-access button {
+.assistant-access a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -94,10 +93,6 @@ body:has(.assistant-dialog[open]) {
   font: inherit;
   text-decoration: none;
   cursor: pointer;
-}
-.assistant-access button:disabled {
-  opacity: 0.65;
-  cursor: wait;
 }
 .assistant-toolbar {
   display: flex;

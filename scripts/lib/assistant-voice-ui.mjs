@@ -126,6 +126,66 @@ export async function rehearseAssistantVoiceUI({
   fixture.available(true);
   fixture.voiceMode("ready");
   for (const width of [1440, 375, 320]) {
+    fixture.statusDelay(11000);
+    await page.setViewportSize({ width, height: 852 });
+    await page.goto(base + "/coach", {
+      waitUntil: "networkidle",
+      timeout: 60000,
+    });
+    await entry().click();
+    await expect(
+      dialog().getByText("Checking voice availability…", { exact: true }),
+    ).toBeVisible();
+    await expect(record()).toBeDisabled();
+    await expect(dialog()).not.toContainText("Voice is unavailable right now");
+    const before = fixture.posts(),
+      uploads = fixture.voicePosts();
+    await page.screenshot({
+      path: path.join(output, `voice-checking-${width}.png`),
+    });
+    await expect(record()).toBeEnabled({ timeout: 20000 });
+    assert.equal(await page.evaluate(() => window.__voiceRequests), 0);
+    assert.equal(fixture.posts(), before);
+    assert.equal(fixture.voicePosts(), uploads);
+    await page.keyboard.press("Escape");
+    fixture.statusDelay(0);
+    pass(
+      `${width}px slow voice status beyond ten seconds, accurate checking and no microphone/upload/send`,
+    );
+  }
+  fixture.available(false);
+  await page.goto(base + "/coach", { waitUntil: "networkidle" });
+  await entry().click();
+  await expect(
+    dialog().getByRole("button", {
+      name: "Check voice availability",
+      exact: true,
+    }),
+  ).toBeEnabled();
+  fixture.statusDelay(2000);
+  const checksBeforeClose = fixture.statusReads();
+  await dialog()
+    .getByRole("button", { name: "Check voice availability", exact: true })
+    .click();
+  await expect
+    .poll(() => fixture.statusReads())
+    .toBeGreaterThan(checksBeforeClose);
+  await expect(
+    dialog().getByText("Checking voice availability…", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  fixture.available(true);
+  fixture.statusDelay(0);
+  await entry().click();
+  await expect(record()).toBeEnabled();
+  await page.waitForTimeout(2200);
+  await expect(record()).toBeEnabled();
+  assert.equal(await page.evaluate(() => window.__voiceRequests), 0);
+  await page.keyboard.press("Escape");
+  pass(
+    "closing a pending voice check fences its late unavailable response after reopening",
+  );
+  for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: 852 });
     await page.goto(base + "/coach", {
       waitUntil: "networkidle",
