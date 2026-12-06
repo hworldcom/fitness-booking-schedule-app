@@ -8,6 +8,59 @@ import {
   type ChatItem,
 } from "@/assistant/client/chat-controller";
 const scope = "a".repeat(64);
+test("slow authenticated readiness and recovery establish scope without sending a message", async () => {
+  let posts = 0;
+  const transport: typeof fetch = async (url, init) => {
+    if (init?.method === "POST") posts++;
+    if (init?.method !== "POST") {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, 5500);
+        init?.signal?.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            reject(init.signal?.reason);
+          },
+          { once: true },
+        );
+      });
+    }
+    if (url === "/api/assistant")
+      return Response.json({ state: "ready", scope });
+    return Response.json({ state: "ready", scope, pending: null });
+  };
+  const chat = createAssistantChat(transport, () => {}, randomUUID);
+  assert.equal(await chat.readiness(), true);
+  assert.equal(chat.snapshot().scope, scope);
+  assert.equal(chat.snapshot().readiness, "ready");
+  assert.equal(posts, 0);
+  chat.clear();
+});
+
+test("an old readiness response cannot restore scope after clearing or a newer denial", async () => {
+  for (const revoke of ["clear", "deny"] as const) {
+    let resolveOld!: (response: Response) => void;
+    let first = true;
+    let oldSignal: AbortSignal | null | undefined;
+    const transport: typeof fetch = async (_url, init) => {
+      if (!first) return Response.json({ state: "denied" });
+      first = false;
+      oldSignal = init?.signal;
+      return new Promise<Response>((resolve) => {
+        resolveOld = resolve;
+      });
+    };
+    const chat = createAssistantChat(transport, () => {}, randomUUID);
+    const old = chat.readiness();
+    if (revoke === "clear") chat.clear();
+    else assert.equal(await chat.readiness(), false);
+    assert.equal(oldSignal?.aborted, true);
+    resolveOld(Response.json({ state: "ready", scope }));
+    assert.equal(await old, false);
+    assert.equal(chat.snapshot().scope, null);
+  }
+});
+
 function fixture(
   reply: (request: Record<string, unknown>) => Response | Promise<Response>,
 ) {

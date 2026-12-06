@@ -290,7 +290,9 @@ export function createAssistantChat(
         "/api/assistant/commands?scope=" + scope,
         {
           cache: "no-store",
-          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]),
+          // Let the server's bounded recovery read finish before declaring
+          // its outcome unknown; this never retries or executes a command.
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]),
         },
       );
       const value: unknown = await response.json();
@@ -447,7 +449,9 @@ export function createAssistantChat(
     try {
       const response = await transport("/api/assistant", {
         cache: "no-store",
-        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]),
+        // Hosted identity and budget reads can outlast a cold local route.
+        // Keep this read bounded without discarding a valid slow scope.
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(30000)]),
       });
       const value: unknown = await response.json();
       if (current !== statusGeneration || epoch !== generation) return false;

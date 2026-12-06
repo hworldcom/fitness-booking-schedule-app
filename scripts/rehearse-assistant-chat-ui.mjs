@@ -176,6 +176,7 @@ try {
     posts = 0,
     expiry = null,
     actorDelay = 0,
+    readinessDelay = 0,
     subject = "30400000-0000-4000-8000-000000000001",
     scope = "a".repeat(64),
     pendingRecord = null;
@@ -201,10 +202,13 @@ try {
         },
       });
     if (url.pathname === "/api/assistant/commands") {
-      if (route.request().method() === "GET")
+      if (route.request().method() === "GET") {
+        if (readinessDelay)
+          await new Promise((resolve) => setTimeout(resolve, readinessDelay));
         return route.fulfill({
           json: { state: "ready", scope, pending: pendingRecord },
         });
+      }
       const { action, operationId } = route.request().postDataJSON();
       let result = receipts.get(operationId) ?? {
         state: "unknown",
@@ -269,7 +273,9 @@ try {
       return route.fulfill({
         json: { status: "unavailable", count: 0, items: [] },
       });
-    if (route.request().method() === "GET")
+    if (route.request().method() === "GET") {
+      if (readinessDelay)
+        await new Promise((resolve) => setTimeout(resolve, readinessDelay));
       return route.fulfill({
         json:
           mode === "hidden"
@@ -287,6 +293,7 @@ try {
                   : {}),
               },
       });
+    }
     posts++;
     const input = route.request().postDataJSON();
     inputs.push(input);
@@ -408,6 +415,30 @@ try {
         audio: () => voiceAudio,
       },
     });
+  for (const width of [1440, 375, 320]) {
+    await pageObject.setViewportSize({ width, height: 852 });
+    readinessDelay = 5500;
+    const before = posts;
+    await pageObject.goto(base + "/coach", {
+      waitUntil: "domcontentloaded",
+      timeout: 90000,
+    });
+    await expect(entry()).toBeVisible({ timeout: 20000 });
+    await entry().focus();
+    await pageObject.keyboard.press("Enter");
+    await expect(dialog()).toBeVisible();
+    await composer().fill("Show my hours");
+    await expect(
+      dialog().getByRole("button", { name: "Send message", exact: true }),
+    ).toBeEnabled({ timeout: 20000 });
+    assert.equal(posts, before, "Startup and opening never submit a message");
+    await pageObject.keyboard.press("Escape");
+    await expect(entry()).toBeFocused();
+    readinessDelay = 0;
+    pass(
+      `${width}px slow authenticated readiness, keyboard entry and no auto-send`,
+    );
+  }
   // MOV-335: a complete review is distinct from a missing-detail question.
   for (const width of [1440, 375, 320]) {
     await pageObject.setViewportSize({ width, height: 852 });
