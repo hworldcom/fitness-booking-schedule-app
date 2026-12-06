@@ -20,6 +20,15 @@ export type ChatState = Readonly<{
   open: boolean;
   scope: string | null;
   readiness: "unavailable" | "ready" | "exhausted";
+  access:
+    | "checking"
+    | "verified"
+    | "premium-required"
+    | "coach-required"
+    | "pilot-required"
+    | "sign-in-required"
+    | "denied"
+    | "unavailable";
   resetsAt?: string;
   items: readonly ChatItem[];
   draft: string;
@@ -33,6 +42,7 @@ const initial = (): ChatState => ({
   open: false,
   scope: null,
   readiness: "unavailable",
+  access: "checking",
   items: [],
   draft: "",
   draftChannel: "chat",
@@ -440,12 +450,13 @@ export function createAssistantChat(
       }
     }
   }
-  async function readiness() {
+  async function readiness({ recover = true }: { recover?: boolean } = {}) {
     const current = ++statusGeneration,
       epoch = generation;
     statusRequest?.abort();
     const abort = new AbortController();
     statusRequest = abort;
+    if (!state.scope) publish({ access: "checking" });
     try {
       const response = await transport("/api/assistant", {
         cache: "no-store",
@@ -456,8 +467,17 @@ export function createAssistantChat(
       const value: unknown = await response.json();
       if (current !== statusGeneration || epoch !== generation) return false;
       if (!response.ok || !assistantRecord(value)) throw Error("Unavailable");
-      if (value.state === "denied" || value.state === "premium-required") {
+      if (
+        [
+          "denied",
+          "premium-required",
+          "coach-required",
+          "pilot-required",
+          "sign-in-required",
+        ].includes(String(value.state))
+      ) {
         clear();
+        publish({ access: value.state as ChatState["access"] });
         return false;
       }
       if (
@@ -471,6 +491,7 @@ export function createAssistantChat(
         return false;
       }
       publish({
+        access: "verified",
         scope: value.scope,
         readiness: value.state as ChatState["readiness"],
         resetsAt:
@@ -479,7 +500,7 @@ export function createAssistantChat(
             ? value.resetsAt
             : undefined,
       });
-      const recovered = await pending();
+      const recovered = recover ? await pending() : true;
       return (
         recovered &&
         current === statusGeneration &&
@@ -488,7 +509,10 @@ export function createAssistantChat(
       );
     } catch {
       if (current === statusGeneration && epoch === generation)
-        publish({ readiness: "unavailable" });
+        publish({
+          readiness: "unavailable",
+          access: state.scope ? "verified" : "unavailable",
+        });
       return false;
     }
   }

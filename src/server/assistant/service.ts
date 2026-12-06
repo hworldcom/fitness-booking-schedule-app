@@ -107,28 +107,46 @@ export async function assistantStatus() {
   const config = assistantConfig();
   if (!config) return { state: "unavailable" };
   try {
-    const principal = await authorize(config);
     const result = await withAuthorizedActor(async (tx, actor) => {
-      if (
-        actor.authUserId !== principal.actor.authUserId ||
-        actor.profileId !== principal.actor.profileId ||
-        actor.runId !== principal.actor.runId ||
-        actor.runRole !== principal.actor.runRole
-      )
-        return { state: "unavailable" };
-      return assistantBudgetStatus(tx);
+      const projection = await currentActorProjection(tx, actor);
+      return assistantStatusForActor(
+        config,
+        actor,
+        projection.coachAccess.status,
+        await assistantPremium(tx),
+        () => assistantBudgetStatus(tx),
+      );
     });
     return result.status === "authorized"
-      ? { ...result.value, scope: principal.scope }
-      : { state: "unavailable" };
-  } catch (error) {
-    return {
-      state:
-        error instanceof AssistantError && error.code === "denied"
-          ? "denied"
-          : "unavailable",
-    };
+      ? result.value
+      : {
+          state:
+            result.status === "signed-out"
+              ? "sign-in-required"
+              : result.status === "forbidden"
+                ? "denied"
+                : "unavailable",
+        };
+  } catch {
+    return { state: "unavailable" };
   }
+}
+
+// Own-account eligibility is separate from paid readiness. All reads share
+// the same authenticated transaction; no provider work runs inside it.
+export async function assistantStatusForActor(
+  config: AssistantConfig,
+  actor: AuthorizedActor,
+  coachStatus: string,
+  premium: boolean,
+  budget: () => Promise<{ state: string; resetsAt?: string }>,
+) {
+  if (!premium) return { state: "premium-required" };
+  if (!["approved", "demo"].includes(coachStatus))
+    return { state: "coach-required" };
+  const principal = assistantPrincipal(config, actor, coachStatus, premium);
+  if (!principal) return { state: "pilot-required" };
+  return { ...(await budget()), scope: principal.scope };
 }
 
 // Best-effort process pressure control, never the shared spending authority.

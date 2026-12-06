@@ -8,10 +8,12 @@ import {
   type AssistantRequest,
 } from "@/domain/assistant";
 import { assistantConfig } from "@/server/assistant/config";
+import { assistantPremium } from "@/server/db/assistant/repository";
 import {
   assistantCommand,
   assistantPressure,
   assistantPrincipal,
+  assistantStatusForActor,
 } from "@/server/assistant/service";
 import {
   AssistantError,
@@ -1205,4 +1207,72 @@ test("explicit tool continuations skip inference but preserve parse, authorizati
   );
   assert.equal(bound, 1);
   assert.equal(executed, 1);
+});
+
+test("own-account status distinguishes missing Premium, approval and pilot selection before reading the budget", async () => {
+  const c = assistantConfig(environment)!;
+  let reads = 0;
+  const budget = async () => {
+    reads++;
+    return { state: "ready" };
+  };
+  assert.deepEqual(
+    await assistantStatusForActor(c, actor, "approved", false, budget),
+    { state: "premium-required" },
+  );
+  assert.deepEqual(
+    await assistantStatusForActor(c, actor, "pending", true, budget),
+    { state: "coach-required" },
+  );
+  assert.deepEqual(
+    await assistantStatusForActor(
+      c,
+      { ...actor, profileId: randomUUID() },
+      "approved",
+      true,
+      budget,
+    ),
+    { state: "pilot-required" },
+  );
+  assert.equal(reads, 0);
+  for (const state of ["ready", "exhausted", "unavailable"]) {
+    const result = await assistantStatusForActor(
+      c,
+      actor,
+      "approved",
+      true,
+      async () => ({ state }),
+    );
+    assert.deepEqual(result, {
+      state,
+      scope: assistantPrincipal(c, actor, "approved", true)!.scope,
+    });
+  }
+  await assert.rejects(
+    assistantStatusForActor(c, actor, "approved", true, async () => {
+      throw Error("Read failed");
+    }),
+  );
+});
+
+test("only a verified boolean entitlement can establish Premium or non-Premium status", async () => {
+  const read = (rows: unknown[]) =>
+    assistantPremium({ execute: async () => rows } as unknown as Parameters<
+      typeof assistantPremium
+    >[0]);
+  for (const premium of [true, false])
+    assert.equal(await read([{ value: { premium } }]), premium);
+  for (const rows of [
+    [],
+    [{ value: null }],
+    [{ value: {} }],
+    [{ value: { premium: "false" } }],
+    [{ value: { premium: false } }, { value: { premium: false } }],
+  ]) {
+    await assert.rejects(
+      read(rows),
+      (error) =>
+        error instanceof AssistantError && error.code === "unavailable",
+    );
+  }
 });

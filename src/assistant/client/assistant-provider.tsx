@@ -29,6 +29,7 @@ import {
   assistantAddressMapPoint,
   createAssistantChat,
   type AssistantChat,
+  type ChatState,
 } from "./chat-controller";
 import { sessionUuid } from "@/domain/session-types";
 
@@ -42,17 +43,22 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     { session } = useAuthSession(),
     pathname = usePathname();
   const view = useWorkspaceView(actor, pathname);
+  const checkAccess =
+    actor.status === "authorized" && session.status === "signed-in";
+  const eligible =
+    checkAccess &&
+    actor.status === "authorized" &&
+    ["approved", "demo"].includes(actor.coachAccessStatus) &&
+    view === "coach";
   // Token renewal is not an actor change. Never key private memory by expiry.
   const verifiedIdentity =
-    actor.status === "authorized" &&
-    session.status === "signed-in" &&
-    ["approved", "demo"].includes(actor.coachAccessStatus) &&
-    view === "coach"
+    actor.status === "authorized" && session.status === "signed-in"
       ? [
           session.subject,
           actor.profile.slug,
           actor.demoRun.slug,
           actor.role,
+          view,
         ].join(":")
       : "inactive";
   const [previousIdentity, setPreviousIdentity] = useState(verifiedIdentity);
@@ -68,16 +74,22 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       : verifiedIdentity;
   if (previousIdentity !== identity) setPreviousIdentity(identity);
   return (
-    <AssistantSession key={identity} eligible={verifiedIdentity !== "inactive"}>
+    <AssistantSession
+      key={identity}
+      eligible={eligible}
+      checkAccess={checkAccess}
+    >
       {children}
     </AssistantSession>
   );
 }
 function AssistantSession({
   eligible,
+  checkAccess,
   children,
 }: {
   eligible: boolean;
+  checkAccess: boolean;
   children: ReactNode;
 }) {
   const router = useRouter(),
@@ -105,18 +117,19 @@ function AssistantSession({
     if (accessOpen && eligible && state.scope) chat.open();
   }, [accessOpen, eligible, state.scope, chat]);
   useEffect(() => {
-    if (!eligible) {
+    if (!checkAccess) {
       chat.suspend();
       return;
     }
+    if (!eligible) chat.suspend();
     const focus = () => {
-      void chat.readiness();
+      void chat.readiness({ recover: eligible });
     };
     const leave = () => chat.clear();
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) {
         chat.clear();
-        void chat.readiness();
+        void chat.readiness({ recover: eligible });
       }
     };
     window.addEventListener("focus", focus);
@@ -127,10 +140,10 @@ function AssistantSession({
       window.removeEventListener("pagehide", leave);
       window.removeEventListener("pageshow", restore);
     };
-  }, [chat, eligible]);
+  }, [chat, eligible, checkAccess]);
   useEffect(() => {
-    if (eligible) void chat.readiness();
-  }, [chat, eligible, path]);
+    if (checkAccess) void chat.readiness({ recover: eligible });
+  }, [chat, eligible, checkAccess, path]);
   const close = () => {
     setAccessOpen(false);
     chat.close();
@@ -154,7 +167,11 @@ function AssistantSession({
       {children}
       <AssistantEntry floating />
       {(accessOpen || state.open) && !(eligible && state.scope) && (
-        <AssistantAccess eligible={eligible} onClose={close} />
+        <AssistantAccess
+          eligible={eligible}
+          access={state.access}
+          onClose={close}
+        />
       )}
       {eligible && state.open && state.scope && (
         <Conversation chat={chat} onClose={close} />
@@ -185,9 +202,11 @@ export function AssistantEntry({ floating = false }: { floating?: boolean }) {
 }
 function AssistantAccess({
   eligible,
+  access,
   onClose,
 }: {
   eligible: boolean;
+  access: ChatState["access"];
   onClose: () => void;
 }) {
   const { actor } = useActor(),
@@ -196,22 +215,50 @@ function AssistantAccess({
   const hasCoachWorkspace =
     actor.status === "authorized" &&
     ["approved", "demo"].includes(actor.coachAccessStatus);
+  const guest =
+    session.status === "signed-out" || session.status === "disabled";
+  const unavailable =
+    (!guest && (!signedIn || actor.status !== "authorized")) ||
+    ["unavailable", "denied", "sign-in-required"].includes(access);
+  const premiumRequired =
+    guest || (!unavailable && access === "premium-required");
+  const checking = !guest && !unavailable && access === "checking";
+  const title = premiumRequired
+    ? "Available with Premium"
+    : unavailable
+      ? "Assistant temporarily unavailable"
+      : checking
+        ? "Checking assistant access…"
+        : access === "pilot-required"
+          ? "Coach pilot access required"
+          : access === "coach-required"
+            ? "Approved coach access required"
+            : "Open your coach workspace";
+  const message = premiumRequired
+    ? "The assistant requires Premium access. This first release is available to selected approved coaches."
+    : unavailable
+      ? "We couldn’t verify your assistant access right now. This does not mean your account needs Premium."
+      : checking
+        ? "We’re verifying your account access. You can keep using the app while this finishes."
+        : access === "pilot-required"
+          ? "You have Premium. This account is not included in the current coach pilot."
+          : access === "coach-required"
+            ? "You have Premium. This first release supports approved coaches."
+            : "Your assistant access is available from your coach workspace.";
   return (
     <Modal
       title="AI assistant"
-      eyebrow="PREMIUM FEATURE"
+      eyebrow={premiumRequired ? "PREMIUM FEATURE" : "AI ASSISTANT"}
       className="assistant-dialog"
       onClose={onClose}
     >
       <div className="assistant-access">
         <Bot size={32} aria-hidden="true" />
-        <h3>Available with Premium</h3>
-        <p>Use chat and voice to manage your coaching setup with AI.</p>
-        <p>
-          The assistant requires Premium access. This first release is available
-          to selected approved coaches.
-        </p>
-        {!signedIn ? (
+        <div role="status" aria-live="polite">
+          <h3>{title}</h3>
+          <p>{message}</p>
+        </div>
+        {guest ? (
           <>
             <p>Sign in to check your access.</p>
             <Link href="/sign-in">Sign in</Link>

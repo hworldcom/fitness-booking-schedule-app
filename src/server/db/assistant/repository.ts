@@ -14,10 +14,17 @@ import {
 import { assistantRecord } from "@/domain/assistant";
 
 export async function assistantPremium(tx: ActorDatabaseTransaction) {
-  const [row] = await tx.execute<{ value: unknown }>(
+  const rows = await tx.execute<{ value: unknown }>(
     sql`select app.current_premium_ai_access() value`,
   );
-  return assistantRecord(row?.value) && row.value.premium === true;
+  const value = rows[0]?.value;
+  if (
+    rows.length !== 1 ||
+    !assistantRecord(value) ||
+    typeof value.premium !== "boolean"
+  )
+    throw new AssistantError("unavailable");
+  return value.premium;
 }
 export async function assistantBudgetStatus(tx: ActorDatabaseTransaction) {
   const [row] = await tx.execute<{ value: unknown }>(

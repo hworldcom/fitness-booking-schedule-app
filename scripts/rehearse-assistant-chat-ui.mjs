@@ -183,6 +183,7 @@ try {
     actorDelay = 0,
     readinessDelay = 0,
     readinessReads = 0,
+    commandReads = 0,
     subject = "30400000-0000-4000-8000-000000000001",
     scope = "a".repeat(64),
     pendingRecord = null;
@@ -215,6 +216,7 @@ try {
       });
     if (url.pathname === "/api/assistant/commands") {
       if (route.request().method() === "GET") {
+        commandReads++;
         if (readinessDelay)
           await new Promise((resolve) => setTimeout(resolve, readinessDelay));
         return route.fulfill({
@@ -302,20 +304,26 @@ try {
         json:
           mode === "hidden"
             ? { state: "denied" }
-            : mode === "unverified"
-              ? { state: "unavailable" }
-              : {
-                  state:
-                    mode === "limit"
-                      ? "exhausted"
-                      : mode === "unavailable"
-                        ? "unavailable"
-                        : "ready",
-                  scope,
-                  ...(mode === "limit"
-                    ? { resetsAt: "2026-12-01T00:00:00+01:00" }
-                    : {}),
-                },
+            : mode === "nonpremium"
+              ? { state: "premium-required" }
+              : mode === "pilot"
+                ? { state: "pilot-required" }
+                : mode === "coachblocked"
+                  ? { state: "coach-required" }
+                  : mode === "unverified"
+                    ? { state: "unavailable" }
+                    : {
+                        state:
+                          mode === "limit"
+                            ? "exhausted"
+                            : mode === "unavailable"
+                              ? "unavailable"
+                              : "ready",
+                        scope,
+                        ...(mode === "limit"
+                          ? { resetsAt: "2026-12-01T00:00:00+01:00" }
+                          : {}),
+                      },
       });
     }
     posts++;
@@ -460,6 +468,12 @@ try {
     await expect.poll(() => readinessReads).toBeGreaterThan(readsBefore);
     await entry().focus();
     await pageObject.keyboard.press("Enter");
+    await expect(
+      accessDialog().getByText("Checking assistant access…", { exact: true }),
+    ).toBeVisible();
+    await expect(accessDialog()).not.toContainText(
+      "The assistant requires Premium access",
+    );
     await expect(dialog()).toBeVisible({ timeout: 20000 });
     await composer().fill("Show my hours");
     await expect(
@@ -475,7 +489,13 @@ try {
   }
   for (const width of [1440, 375, 320]) {
     await pageObject.setViewportSize({ width, height: 852 });
-    for (const denied of ["hidden", "unverified"]) {
+    for (const denied of [
+      "nonpremium",
+      "unverified",
+      "hidden",
+      "pilot",
+      "coachblocked",
+    ]) {
       mode = denied;
       const before = posts;
       await pageObject.goto(base + "/coach", { waitUntil: "networkidle" });
@@ -483,9 +503,21 @@ try {
       await entry().focus();
       await pageObject.keyboard.press("Enter");
       await expect(accessDialog()).toBeVisible();
+      const heading =
+        denied === "nonpremium"
+          ? "Available with Premium"
+          : denied === "pilot"
+            ? "Coach pilot access required"
+            : denied === "coachblocked"
+              ? "Approved coach access required"
+              : "Assistant temporarily unavailable";
       await expect(
-        accessDialog().getByText("Available with Premium", { exact: true }),
+        accessDialog().getByRole("heading", { name: heading, exact: true }),
       ).toBeVisible();
+      if (denied !== "nonpremium")
+        await expect(accessDialog()).not.toContainText(
+          "The assistant requires Premium access",
+        );
       await expect(composer()).toHaveCount(0);
       await expect(
         pageObject.getByRole("button", { name: "Record message", exact: true }),
@@ -505,7 +537,7 @@ try {
       await pageObject.screenshot({
         path: path.join(output, `premium-access-${denied}-${width}.png`),
       });
-      if (denied === "hidden") {
+      if (denied === "nonpremium") {
         mode = "ready";
         await pageObject.evaluate(() =>
           window.dispatchEvent(new Event("focus")),
@@ -814,6 +846,7 @@ try {
   await entry().click();
   await composer().fill("Private draft");
   await pageObject.keyboard.press("Escape");
+  const beforeAthleteReads = commandReads;
   await pageObject
     .getByRole("link", { name: "Athlete view fixture", exact: true })
     .click();
@@ -823,6 +856,17 @@ try {
   await expect(entry()).toHaveCount(1);
   await entry().click();
   await expect(accessDialog()).toBeVisible();
+  await expect(
+    accessDialog().getByRole("heading", {
+      name: "Open your coach workspace",
+      exact: true,
+    }),
+  ).toBeVisible();
+  assert.equal(
+    commandReads,
+    beforeAthleteReads,
+    "Athlete view never discovers coach command receipts",
+  );
   await expect(composer()).toHaveCount(0);
   await expect(
     accessDialog().getByRole("link", {

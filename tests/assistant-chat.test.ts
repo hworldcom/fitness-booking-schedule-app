@@ -728,3 +728,42 @@ test("recovered address proposals retain a display-only pin link from the exact 
   ])
     assert.equal(assistantAddressMapPoint(invalid), null);
 });
+
+test("access checking and failed reads never imply missing Premium, and metadata reads never recover commands", async () => {
+  let reply: unknown = { state: "ready", scope },
+    commands = 0;
+  const chat = createAssistantChat(
+    async (url) => {
+      if (String(url).includes("/commands")) commands++;
+      return Response.json(reply);
+    },
+    () => {},
+    randomUUID,
+  );
+  assert.equal(chat.snapshot().access, "checking");
+  assert.equal(await chat.readiness({ recover: false }), true);
+  assert.equal(chat.snapshot().access, "verified");
+  assert.equal(commands, 0);
+  chat.clear();
+  reply = { state: "unavailable" };
+  await chat.readiness({ recover: false });
+  assert.equal(chat.snapshot().access, "unavailable");
+  assert.equal(chat.snapshot().scope, null);
+  for (const reason of [
+    "premium-required",
+    "coach-required",
+    "pilot-required",
+    "sign-in-required",
+    "denied",
+  ]) {
+    reply = { state: "ready", scope };
+    await chat.readiness({ recover: false });
+    chat.draft("Private draft");
+    reply = { state: reason };
+    await chat.readiness({ recover: false });
+    assert.equal(chat.snapshot().access, reason);
+    assert.equal(chat.snapshot().scope, null);
+    assert.equal(chat.snapshot().draft, "");
+  }
+  assert.equal(commands, 0);
+});
