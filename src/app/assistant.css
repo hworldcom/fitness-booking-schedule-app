@@ -349,3 +349,122 @@ body:has(.assistant-dialog[open]) {
     scroll-behavior: auto;
   }
 }
+
+.assistant-voice {
+  flex-shrink: 1;
+  min-height: 53px;
+  max-height: 240px;
+  overflow: auto;
+  border-top: 1px solid #dbe6df;
+  padding-top: 8px;
+}
+.assistant-voice-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.assistant-voice-progress ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+  gap: 5px;
+}
+.assistant-voice-progress li {
+  border-top: 3px solid #dbe6df;
+  padding-top: 5px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: #536f60;
+}
+.assistant-voice-progress li span {
+  margin-right: 4px;
+}
+.assistant-voice-progress li[data-state="current"],
+.assistant-voice-progress li[data-state="complete"] {
+  border-color: #245b46;
+  color: #245b46;
+  font-weight: 700;
+}
+.assistant-voice-progress li[data-state="error"] {
+  border-color: #a04032;
+  color: #92372d;
+}
+.assistant-microphone {
+  padding: 9px;
+  background: #edf4ef;
+  border-radius: 9px;
+}
+.assistant-microphone-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+.assistant-microphone-label span {
+  white-space: nowrap;
+}
+.assistant-input-meter {
+  display: flex;
+  gap: 3px;
+  height: 22px;
+  margin: 8px 0;
+}
+.assistant-input-meter i {
+  flex: 1;
+  border-radius: 2px;
+  background: #d1dfd6;
+}
+.assistant-input-meter i[data-lit="true"] {
+  background: #247253;
+}
+.assistant-voice-failure {
+  display: block;
+  font-size: 12px;
+  color: #92372d;
+  margin-top: 6px;
+}
+.assistant-voice button,
+.assistant-speech-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 7px 10px;
+  border: 1px solid #b9ccc1;
+  border-radius: 9px;
+  background: #f4f8f5;
+  color: #245b46;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.assistant-voice button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.assistant-voice p,
+.assistant-voice small {
+  display: block;
+  margin: 5px 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #536f60;
+}
+.assistant-voice label,
+.assistant-voice label span {
+  display: block;
+  font-size: 12px;
+}
+.assistant-voice textarea {
+  width: 100%;
+  max-height: 100px;
+  font: inherit;
+}
+.assistant-speech-button {
+  margin-top: 8px;
+}

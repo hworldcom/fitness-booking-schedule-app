@@ -47,7 +47,7 @@ export async function assistantBudgetStatus(tx: ActorDatabaseTransaction) {
       : {}),
   };
 }
-async function budget<T>(
+export async function withAssistantBudget<T>(
   config: AssistantConfig,
   work: (db: postgres.Sql) => Promise<T>,
 ) {
@@ -85,7 +85,7 @@ export async function reserveAssistantBudget(
   prepared: AssistantPrepared,
   provider: AssistantProvider,
 ): Promise<"admitted" | "recovered" | "limit" | "unavailable"> {
-  return budget(config, async (db) => {
+  return withAssistantBudget(config, async (db) => {
     const [terms] =
       await db`select app.ai_budget_policy_terms(${config.authority}::uuid,${config.policy}::uuid,${config.environment}) value`;
     const p = terms?.value;
@@ -119,7 +119,7 @@ export async function settleAssistantBudget(
   usage: AssistantUsage | null,
   billing: AssistantProvider["billing"],
 ): Promise<boolean> {
-  return budget(config, async (db) => {
+  return withAssistantBudget(config, async (db) => {
     const payload = usage
       ? {
           final: true,

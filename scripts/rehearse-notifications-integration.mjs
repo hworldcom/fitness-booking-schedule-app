@@ -10,6 +10,7 @@ import { rehearseCoachApplicationEmail } from "./lib/coach-application-email-int
 import { rehearseRegistrationEmail } from "./lib/registration-email-integration.mjs";
 import { rehearseRegistrationAdmin } from "./lib/registration-admin-integration.mjs";
 import { rehearsePersonConversations } from "./lib/person-conversations-integration.mjs";
+import { createVoiceFixture } from "./lib/assistant-voice-ui.mjs";
 import { rehearseAssistantStageOne } from "./lib/assistant-stage-one-integration.mjs";
 import { rehearseBookingRescheduling } from "./lib/booking-rescheduling-integration.mjs";
 import {
@@ -45,12 +46,15 @@ assert.ok(
         "--password-recovery-only",
         "--assistant-only",
         "--assistant-stage-one",
+        "--assistant-voice",
         "--premium-ai-only",
       ].includes(arg),
     ),
 );
 const webpack = process.argv.includes("--webpack");
-const assistantStageOne = process.argv.includes("--assistant-stage-one");
+const assistantVoice = process.argv.includes("--assistant-voice");
+const assistantStageOne =
+  process.argv.includes("--assistant-stage-one") || assistantVoice;
 const assistantOnly =
   process.argv.includes("--assistant-only") || assistantStageOne;
 const premiumOnly = process.argv.includes("--premium-ai-only");
@@ -468,6 +472,7 @@ try {
       secrets,
       base,
       stageOne: assistantStageOne,
+      voice: assistantVoice,
     });
   // Inspect only current source, excluding retained ignored work/evidence copies.
   // Policy tests need the normal checked-in config; startup/runtime keep QA ports.
@@ -545,7 +550,18 @@ try {
   const auth = createClient(api, status.SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const voiceFile = assistantVoice ? await createVoiceFixture(output) : null;
+  browser = await chromium.launch({
+    channel: "chrome",
+    headless: true,
+    args: assistantVoice
+      ? [
+          "--use-fake-device-for-media-stream",
+          "--use-fake-ui-for-media-stream",
+          `--use-file-for-fake-audio-capture=${voiceFile}`,
+        ]
+      : [],
+  });
   const errors = browserErrors;
   async function person(name) {
     const email = `${name.toLowerCase().replaceAll(" ", "-")}-${tag}@users.movx.test`,
@@ -783,6 +799,32 @@ try {
     });
   }
   if (assistantOnly) {
+    if (assistantVoice) {
+      const privacyConfig = path.join(
+        checkout,
+        "playwright.voice-privacy.config.ts",
+      );
+      await writeFile(
+        privacyConfig,
+        `import base from "./playwright.config";export default {...base,webServer:undefined,outputDir:${JSON.stringify(path.join(output, "privacy-browser"))},use:{...base.use,baseURL:${JSON.stringify(base)}}};`,
+      );
+      await writeFile(
+        path.join(output, "privacy-browser.log"),
+        redact(
+          await command("npx", [
+            "--no-install",
+            "playwright",
+            "test",
+            "tests/browser/privacy.spec.ts",
+            "--config",
+            privacyConfig,
+          ]),
+        ),
+      );
+      pass(
+        "privacy disclosure mobile/desktop browser checks without JavaScript and keyboard access",
+      );
+    }
     phase = "real assistant API/SQL acceptance";
     await (
       assistantStageOne

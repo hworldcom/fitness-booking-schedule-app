@@ -126,6 +126,38 @@ test("current tab chat retains close/reopen state and sends bounded user/assista
   assert.equal(f.chat.snapshot().items.length, 0);
   assert.equal(f.chat.snapshot().draft, "");
 });
+test("reviewed voice drafts need explicit Send, preserve edits and cannot cross a scope or overwrite typing", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const f = fixture((input) => {
+    sent.push(input);
+    return stream(input, [{ type: "start" }, { type: "done" }]);
+  });
+  await f.chat.readiness();
+  assert.equal(f.chat.acceptVoiceDraft(scope, "Show hours"), false);
+  f.chat.open();
+  assert.equal(f.chat.acceptVoiceDraft("b".repeat(64), "Show hours"), false);
+  f.chat.draft("Keep my typing");
+  assert.equal(f.chat.acceptVoiceDraft(scope, "Show hours"), false);
+  assert.equal(f.chat.snapshot().draft, "Keep my typing");
+  f.chat.draft("");
+  assert.equal(f.chat.acceptVoiceDraft(scope, "Show hours"), true);
+  assert.equal(f.sends, 0);
+  assert.equal(f.applies, 0);
+  f.chat.draft("Show Friday hours");
+  await f.chat.send("availability");
+  assert.equal(sent[0].channel, "voice");
+  assert.deepEqual(sent[0].messages, [
+    { role: "user", text: "Show Friday hours" },
+  ]);
+  assert.equal(f.chat.snapshot().draftChannel, "chat");
+  assert.equal(f.chat.acceptVoiceDraft(scope, "Another voice draft"), true);
+  f.chat.newChat();
+  f.chat.draft("Typed follow-up");
+  await f.chat.send("general");
+  assert.equal(sent[1].channel, "chat");
+  assert.equal(f.applies, 0);
+});
+
 test("history limits discard only old context and never forward result objects as messages", () => {
   const items: ChatItem[] = Array.from({ length: 30 }, (_, i) => ({
     id: String(i),

@@ -1,5 +1,6 @@
 // MOV-304: real isolated Auth/API/canonical SQL, with only provider selection mocked.
 import assert from "node:assert/strict";
+import { rehearseVoiceIntegration } from "./assistant-voice-integration.mjs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { writeFile } from "node:fs/promises";
@@ -31,6 +32,19 @@ export async function rehearseAssistantStageOne({
   ).json();
   assert.equal(readiness.state, "ready");
   const scope = readiness.scope;
+  const voice = fixture.voice
+    ? await rehearseVoiceIntegration({
+        base,
+        coach,
+        athlete,
+        database,
+        scope,
+        control,
+        pass,
+        output,
+      })
+    : null;
+  const voiceTools = new Set();
   const authCount = (await database`select count(*)::int n from auth.users`)[0]
     .n;
   const act = async (action, operationId, person = coach, origin = base) => {
@@ -54,11 +68,15 @@ export async function rehearseAssistantStageOne({
     {
       apply = true,
       expected = "committed",
-      channel = "chat",
+      channel = fixture.voice ? "voice" : "chat",
       history = [],
     } = {},
   ) {
     await control({ tool: { name, args } });
+    if (voice && channel === "voice") {
+      text = await voice.transcribe(text);
+      voiceTools.add(name);
+    }
     const response = await coach.context.request.post(base + "/api/assistant", {
       headers: { origin: base },
       data: {
@@ -2619,6 +2637,32 @@ export async function rehearseAssistantStageOne({
     );
   } finally {
     await visibility(profile.visibility);
+  }
+  if (voice) {
+    assert.deepEqual(
+      [...voiceTools].sort(),
+      [
+        "get_assistant_help",
+        "get_availability",
+        "list_session_types",
+        "list_locations",
+        "get_location_addresses",
+        "list_external_athletes",
+        "get_external_athlete",
+        "change_location_address",
+        "change_availability",
+        "change_session_type",
+        "change_location",
+        "change_external_athlete",
+        "change_external_invitation",
+      ].sort(),
+    );
+    const totals = await voice.counters();
+    assert.ok(totals.settlements >= voiceTools.size);
+    assert.equal(totals.unknowns, 2);
+    pass(
+      "all13 Stage1 tools accept authenticated transcribed text with channel=voice; shared Apply/verify/retry, invitation and address-choice regressions retain canonical outcomes",
+    );
   }
   const before = await database`select count(*)::int n from auth.users`;
   assert.equal(

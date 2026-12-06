@@ -313,6 +313,29 @@ const sections = [
             </dd>
           </div>
           <div>
+            <dt>Coach assistant and voice</dt>
+            <dd>
+              Eligible coaches can send chat messages and the minimum authorized
+              app information needed for their request to OpenAI. Voice
+              recording starts only after you choose Record and permit
+              microphone access. When you stop recording, or reach the 30-second
+              limit, the recording is sent to OpenAI for transcription. Review
+              and edit the transcript before Send; recording or transcription
+              alone does not change app records. Cancelling cannot recall audio
+              that has already been sent. Our app keeps raw recordings and the
+              conversation in temporary memory, without saving them as audio
+              files or chat history. Minimal billing and command-outcome records
+              remain for spending controls and recovery. Optional playback uses
+              a local device voice; we do not select remote browser voice
+              services. OpenAI’s separate processing and retention rules are
+              described in its{" "}
+              <a href="https://developers.openai.com/api/docs/guides/your-data">
+                API data controls
+              </a>
+              .
+            </dd>
+          </div>
+          <div>
             <dt>Maps and place search</dt>
             <dd>
               Maps request resources from OpenFreeMap. Place search sends search
@@ -567,9 +590,10 @@ const sections = [
           in-product notice or email where appropriate.
         </p>
         <p>
-          This version takes effect on 4 December 2026 and explains
-          coach-assistant address lookup from saved training pins and verified
-          training-address changes. It retains Private, Link-only and
+          This version takes effect on 5 December 2026 and explains
+          coach-assistant voice recording, transcript review and local playback,
+          alongside coach-assistant address lookup from saved training pins and
+          verified training-address changes. It retains Private, Link-only and
           Marketplace coach profiles. It retains Explore’s browser-local saved
           coaches, view preference and optional Home and Work locations. It
           retains combined Calendar connection and booking sync setup, explicit
@@ -596,7 +620,7 @@ export function PrivacyNotice() {
         </p>
         <p className="privacy-date">
           Effective and last updated{" "}
-          <time dateTime="2026-12-04">4 December 2026</time>
+          <time dateTime="2026-12-05">5 December 2026</time>
         </p>
       </header>
 

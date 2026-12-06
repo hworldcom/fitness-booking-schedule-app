@@ -11,12 +11,15 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { ArrowUp, Bot, Square } from "lucide-react";
+import { ArrowUp, Bot, Square, Mic, Volume2 } from "lucide-react";
 import { useActor } from "@/auth/client/actor-provider";
 import { useAuthSession } from "@/auth/client/session-provider";
 import { useWorkspaceView } from "@/auth/client/use-workspace-view";
 import { workspaceViewForPath } from "@/auth/workspace-view";
 import { Modal } from "@/components/ui";
+import { useAssistantVoice } from "./use-assistant-voice";
+import { VoiceProgress } from "./voice-progress";
+import { assistantResultTitle, spokenAssistantReply } from "../spoken-reply";
 import {
   assistantRecord,
   type AssistantRequest,
@@ -183,16 +186,6 @@ export function assistantContext(path: string): AssistantRequest["context"] {
   if (path.includes("location")) return "locations";
   return "general";
 }
-const titles: Record<AssistantToolResult["state"], string> = {
-  committed: "Saved",
-  ready: "Current information",
-  "needs-input": "More detail needed",
-  rejected: "Not applied",
-  conflict: "Review needed",
-  unknown: "Outcome not yet verified",
-  unavailable: "Could not verify",
-  denied: "Not permitted",
-};
 function mapPinHref(value: unknown) {
   if (
     !assistantRecord(value) ||
@@ -235,11 +228,7 @@ function ResultCard({
       : "/coach";
   return (
     <div className={`assistant-result assistant-result-${result.state}`}>
-      <strong>
-        {result.state === "needs-input" && result.operationId
-          ? "Review this change"
-          : titles[result.state]}
-      </strong>
+      <strong>{assistantResultTitle(result)}</strong>
       {data && typeof data.summary === "string" && (
         <p>{data.summary.slice(0, 2048)}</p>
       )}
@@ -374,8 +363,21 @@ function Conversation({
   );
   const path = usePathname(),
     composer = useRef<HTMLTextAreaElement>(null),
+    voiceControls = useRef<HTMLDivElement>(null),
     dialogBody = useRef<HTMLDivElement>(null),
     end = useRef<HTMLDivElement>(null);
+  const audio = useAssistantVoice(chat, state, path);
+  useEffect(() => {
+    if (audio.active)
+      voiceControls.current
+        ?.querySelector("button")
+        ?.focus({ preventScroll: true });
+    else if (
+      ["idle", "error"].includes(audio.recording.phase) ||
+      state.draftChannel === "voice"
+    )
+      composer.current?.focus({ preventScroll: true });
+  }, [state.draftChannel, audio.active, audio.recording.phase]);
   useEffect(() => {
     composer.current?.focus({ preventScroll: true });
     const viewport = window.visualViewport;
@@ -402,15 +404,26 @@ function Conversation({
       title="Coach assistant"
       eyebrow="YOUR COACH WORKSPACE"
       className="assistant-dialog"
-      onClose={onClose}
+      onClose={() => {
+        audio.reset();
+        onClose();
+      }}
     >
       <div className="assistant-conversation" ref={dialogBody}>
         <div className="assistant-toolbar">
           <span>Chat stays in this tab</span>
           <button
             type="button"
-            onClick={() => chat.newChat()}
-            disabled={state.busy || state.items.length === 0}
+            onClick={() => {
+              audio.reset();
+              chat.newChat();
+            }}
+            disabled={
+              state.busy ||
+              (state.items.length === 0 &&
+                !audio.active &&
+                state.draftChannel !== "voice")
+            }
           >
             New chat
           </button>
@@ -464,10 +477,30 @@ function Conversation({
                   key={index}
                   result={result}
                   chat={chat}
-                  busy={state.busy}
+                  busy={state.busy || audio.active}
                   recovery={state.pending?.operationId === result.operationId}
                 />
               ))}
+              {item.role === "assistant" &&
+                !state.busy &&
+                audio.speechAvailable &&
+                spokenAssistantReply(item) && (
+                  <button
+                    className="assistant-speech-button"
+                    type="button"
+                    disabled={audio.active}
+                    onClick={() =>
+                      audio.speaking === item.id
+                        ? audio.stopSpeech()
+                        : audio.say(item.id, spokenAssistantReply(item))
+                    }
+                  >
+                    <Volume2 size={16} aria-hidden="true" />
+                    {audio.speaking === item.id
+                      ? "Stop playback"
+                      : "Read aloud"}
+                  </button>
+                )}
             </article>
           ))}
           <div ref={end} />
@@ -488,7 +521,15 @@ function Conversation({
             </div>
           )}
         <div className="assistant-status" role="status" aria-live="polite">
-          {state.busy ? "Assistant is working…" : state.notice}
+          {state.busy
+            ? state.activity === "apply"
+              ? "Saving the requested change…"
+              : state.activity === "verify"
+                ? "Checking the change outcome…"
+                : state.activity === "discard"
+                  ? "Discarding the proposal…"
+                  : "Assistant is working…"
+            : state.notice}
         </div>
         {state.readiness !== "ready" && (
           <div className="assistant-limit" role="status">
@@ -513,10 +554,108 @@ function Conversation({
             </button>
           </div>
         )}
+        <section
+          className="assistant-voice"
+          aria-label="Voice message controls"
+        >
+          <div className="assistant-voice-controls" ref={voiceControls}>
+            {audio.active ? (
+              <>
+                {audio.recording.phase === "listening" && (
+                  <button type="button" onClick={() => void audio.finish()}>
+                    Stop recording
+                  </button>
+                )}
+                <button type="button" onClick={audio.cancel}>
+                  {audio.recording.phase === "transcribing"
+                    ? "Stop transcription"
+                    : "Cancel recording"}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void audio.begin()}
+                  disabled={
+                    !audio.ready ||
+                    audio.checkingReady ||
+                    state.readiness !== "ready" ||
+                    state.busy ||
+                    !!state.pending ||
+                    !!state.draft.trim() ||
+                    audio.recording.phase === "review"
+                  }
+                >
+                  <Mic size={17} aria-hidden="true" /> Record message
+                </button>
+                {!audio.ready && (
+                  <button
+                    type="button"
+                    disabled={audio.checkingReady}
+                    onClick={() => void audio.refresh()}
+                  >
+                    Check voice availability
+                  </button>
+                )}
+                {state.draftChannel === "voice" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      chat.draft("");
+                      audio.cancel();
+                      composer.current?.focus();
+                    }}
+                  >
+                    Discard transcript
+                  </button>
+                )}
+                {audio.speaking && (
+                  <button type="button" onClick={audio.stopSpeech}>
+                    Stop playback
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          <VoiceProgress
+            recording={audio.recording}
+            review={state.draftChannel === "voice" && !!state.draft.trim()}
+          />
+          {audio.recording.phase === "review" && (
+            <label>
+              Waiting voice transcript
+              <textarea
+                maxLength={4000}
+                value={audio.recording.transcript}
+                onChange={(event) => audio.edit(event.target.value)}
+              />
+              <span>
+                Clear or send your current draft before using this transcript.
+              </span>
+              <button type="button" onClick={audio.cancel}>
+                Discard recording
+              </button>
+            </label>
+          )}
+          <p role="status" aria-live="polite">
+            {audio.speaking
+              ? "Speaking reply with a local device voice."
+              : audio.recording.notice ||
+                audio.notice ||
+                (state.draftChannel === "voice"
+                  ? "Review and edit your transcript, then Send. Nothing has been submitted yet."
+                  : audio.ready
+                    ? "English, up to 30 seconds. Audio is sent to OpenAI for transcription. Review before Send."
+                    : "Voice is unavailable right now. You can keep typing.")}
+          </p>
+        </section>
         <form
           className="assistant-composer"
           onSubmit={(event) => {
             event.preventDefault();
+            if (audio.active) return;
+            audio.stopSpeech();
             void chat.send(assistantContext(path));
           }}
         >
@@ -530,6 +669,7 @@ function Conversation({
               rows={2}
               maxLength={4000}
               value={state.draft}
+              disabled={audio.active}
               onChange={(event) => chat.draft(event.target.value)}
               placeholder="Ask about your coach setup…"
               onKeyDown={(event) => {
@@ -539,8 +679,14 @@ function Conversation({
                   !event.nativeEvent.isComposing
                 ) {
                   event.preventDefault();
-                  if (!state.busy && state.readiness === "ready")
+                  if (
+                    !state.busy &&
+                    !audio.active &&
+                    state.readiness === "ready"
+                  ) {
+                    audio.stopSpeech();
                     void chat.send(assistantContext(path));
+                  }
                 }
               }}
             />
@@ -555,7 +701,11 @@ function Conversation({
             ) : (
               <button
                 type="submit"
-                disabled={!state.draft.trim() || state.readiness !== "ready"}
+                disabled={
+                  audio.active ||
+                  !state.draft.trim() ||
+                  state.readiness !== "ready"
+                }
                 aria-label="Send message"
               >
                 <ArrowUp size={21} aria-hidden="true" />

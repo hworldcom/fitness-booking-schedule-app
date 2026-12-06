@@ -15,11 +15,27 @@ import path from "node:path";
 import net from "node:net";
 import { randomUUID } from "node:crypto";
 import { chromium, expect } from "@playwright/test";
+import {
+  createVoiceFixture,
+  instrumentVoicePage,
+  rehearseAssistantVoiceUI,
+} from "./lib/assistant-voice-ui.mjs";
+const voiceMode = process.argv.includes("--voice");
+assert.ok(
+  process.argv.slice(2).every((arg) => arg === "--voice"),
+  "Only --voice is accepted",
+);
 const root = process.cwd(),
   base = "http://127.0.0.1:3214",
   marker = randomUUID();
 const scratch = await mkdtemp(path.join(tmpdir(), "mov304-chat-ui-"));
-const output = path.join(root, "test-results/assistant-chat-ui", marker);
+const output = path.join(
+  root,
+  voiceMode
+    ? "test-results/assistant-voice-ui"
+    : "test-results/assistant-chat-ui",
+  marker,
+);
 let server,
   browser,
   log = "";
@@ -124,8 +140,25 @@ try {
     (await (await fetch(base + "/assistant-ui-identity")).json()).marker,
     marker,
   );
-  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const fakeAudio = voiceMode ? await createVoiceFixture(output) : null;
+  browser = await chromium.launch({
+    channel: "chrome",
+    headless: true,
+    args: voiceMode
+      ? [
+          "--use-fake-device-for-media-stream",
+          "--use-fake-ui-for-media-stream",
+          `--use-file-for-fake-audio-capture=${fakeAudio}`,
+        ]
+      : [],
+  });
   const pageObject = await browser.newPage();
+  if (voiceMode) {
+    await pageObject
+      .context()
+      .grantPermissions(["microphone"], { origin: base });
+    await instrumentVoicePage(pageObject);
+  }
   pageObject.on("pageerror", (e) => errors.push(e.message));
   const actor = {
     status: "authorized",
@@ -146,6 +179,11 @@ try {
     subject = "30400000-0000-4000-8000-000000000001",
     scope = "a".repeat(64),
     pendingRecord = null;
+  let voicePosts = 0,
+    voiceAvailable = voiceMode,
+    voiceReplyMode = "ready";
+  const voiceAudio = [],
+    inputs = [];
   const receipts = new Map();
   await pageObject.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
@@ -198,6 +236,35 @@ try {
       }
       return route.fulfill({ json: result });
     }
+    if (url.pathname === "/api/assistant/voice") {
+      if (route.request().method() === "GET")
+        return route.fulfill({
+          json: { state: voiceAvailable ? "ready" : "unavailable", scope },
+        });
+      voicePosts++;
+      const bytes = route.request().postDataBuffer();
+      assert.ok(bytes && bytes.length > 44 && bytes.length <= 960044);
+      assert.equal(bytes.toString("ascii", 0, 4), "RIFF");
+      voiceAudio.push({
+        rate: bytes.readUInt32LE(24),
+        channels: bytes.readUInt16LE(22),
+        bits: bytes.readUInt16LE(34),
+        duration: (bytes.length - 44) / 32000,
+      });
+      const kind = voiceReplyMode;
+      if (kind === "unknown")
+        return route.fulfill({ status: 409, json: { state: "unknown" } });
+      if (kind === "delayed")
+        await new Promise((resolve) => setTimeout(resolve, 900));
+      return route.fulfill({
+        json: {
+          state: "ready",
+          scope,
+          requestId: route.request().headers()["x-assistant-request"],
+          text: "Show my working hours",
+        },
+      });
+    }
     if (url.pathname !== "/api/assistant")
       return route.fulfill({
         json: { status: "unavailable", count: 0, items: [] },
@@ -222,6 +289,7 @@ try {
       });
     posts++;
     const input = route.request().postDataJSON();
+    inputs.push(input);
     if (mode === "failure") return route.abort("failed");
     if (mode === "delayed") await new Promise((r) => setTimeout(r, 800));
     const events = [
@@ -292,6 +360,31 @@ try {
     dialog = () => pageObject.getByRole("dialog", { name: "Coach assistant" }),
     composer = () =>
       pageObject.getByRole("textbox", { name: "Message your assistant" });
+  if (voiceMode)
+    await rehearseAssistantVoiceUI({
+      page: pageObject,
+      base,
+      entry,
+      dialog,
+      composer,
+      output,
+      pass,
+      fixture: {
+        mode: (value) => {
+          mode = value;
+        },
+        available: (value) => {
+          voiceAvailable = value;
+        },
+        voiceMode: (value) => {
+          voiceReplyMode = value;
+        },
+        posts: () => posts,
+        voicePosts: () => voicePosts,
+        inputs: () => inputs,
+        audio: () => voiceAudio,
+      },
+    });
   // MOV-335: a complete review is distinct from a missing-detail question.
   for (const width of [1440, 375, 320]) {
     await pageObject.setViewportSize({ width, height: 852 });
@@ -513,10 +606,22 @@ try {
   mode = "ready";
   await pageObject.setViewportSize({ width: 320, height: 420 });
   await expect(composer()).toBeVisible();
-  const keyboardButton = await pageObject
-    .getByRole("button", { name: "Send message" })
-    .boundingBox();
-  assert.ok(keyboardButton.y + keyboardButton.height <= 420);
+  await expect
+    .poll(async () => {
+      const keyboardButton = await pageObject
+        .getByRole("button", { name: "Send message" })
+        .boundingBox();
+      return (
+        !!keyboardButton && keyboardButton.y + keyboardButton.height <= 420
+      );
+    })
+    .toBe(true);
+  await expect(
+    dialog().getByRole("button", { name: "Record message", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await pageObject.screenshot({
+    path: path.join(output, "short-viewport-composer.png"),
+  });
   await pageObject.setViewportSize({ width: 320, height: 852 });
   pass("reduced visual viewport keeps composer usable");
   mode = "hidden";
@@ -569,7 +674,19 @@ try {
   assert.deepEqual(errors, []);
   await writeFile(
     path.join(output, "results.json"),
-    JSON.stringify({ checks, errors, posts, storage: stored }, null, 2),
+    JSON.stringify(
+      {
+        checks,
+        errors,
+        posts,
+        voicePosts,
+        audioMetadata: voiceAudio,
+        syntheticMicrophone: voiceMode,
+        storage: stored,
+      },
+      null,
+      2,
+    ),
   );
 } finally {
   await browser?.close();

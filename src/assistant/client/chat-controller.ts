@@ -23,7 +23,9 @@ export type ChatState = Readonly<{
   resetsAt?: string;
   items: readonly ChatItem[];
   draft: string;
+  draftChannel: AssistantRequest["channel"];
   busy: boolean;
+  activity: "idle" | "reply" | "apply" | "verify" | "discard";
   notice: string;
   pending: AssistantToolResult | null;
 }>;
@@ -33,7 +35,9 @@ const initial = (): ChatState => ({
   readiness: "unavailable",
   items: [],
   draft: "",
+  draftChannel: "chat",
   busy: false,
+  activity: "idle",
   notice: "",
   pending: null,
 });
@@ -180,7 +184,11 @@ export function createAssistantChat(
     commandActive = false;
   const listeners = new Set<() => void>();
   const publish = (patch: Partial<ChatState>) => {
-    state = { ...state, ...patch };
+    state = {
+      ...state,
+      ...patch,
+      ...(patch.busy === false ? { activity: "idle" as const } : {}),
+    };
     listeners.forEach((fn) => fn());
   };
   const clear = () => {
@@ -345,10 +353,8 @@ export function createAssistantChat(
     const scope = state.scope,
       epoch = generation,
       abort = parent ?? new AbortController();
-    if (!parent) {
-      turn = abort;
-      publish({ busy: true, notice: "" });
-    }
+    if (!parent) turn = abort;
+    publish({ busy: true, activity: action, notice: "" });
     const active = () =>
       epoch === generation && !abort.signal.aborted && state.scope === scope;
     const previous = state.pending;
@@ -424,9 +430,11 @@ export function createAssistantChat(
       }
     } finally {
       commandActive = false;
-      if (!parent && active()) {
-        turn = undefined;
-        publish({ busy: false });
+      if (active()) {
+        if (!parent) {
+          turn = undefined;
+          publish({ busy: false });
+        } else publish({ activity: "reply" });
       }
     }
   }
@@ -504,7 +512,7 @@ export function createAssistantChat(
       return;
     }
     // Fence a second submit while the independent current-eligibility read runs.
-    publish({ busy: true, notice: "" });
+    publish({ busy: true, activity: "reply", notice: "" });
     const epoch = generation;
     if (!(await readiness()) || epoch !== generation || !state.scope) {
       if (epoch === generation)
@@ -542,7 +550,7 @@ export function createAssistantChat(
     const request: AssistantRequest = {
       turnId,
       scope,
-      channel: "chat",
+      channel: selection ? "chat" : state.draftChannel,
       view: "coach",
       context,
       messages: assistantHistory(items),
@@ -552,7 +560,8 @@ export function createAssistantChat(
         ...items,
         { id: answerId, role: "assistant", text: "", results: [] },
       ],
-      draft: "",
+      draft: selection ? state.draft : "",
+      draftChannel: selection ? state.draftChannel : "chat",
     });
     const abort = new AbortController();
     turn = abort;
@@ -733,7 +742,24 @@ export function createAssistantChat(
     },
     open: () => publish({ open: true }),
     close: () => publish({ open: false }),
-    draft: (draft: string) => publish({ draft }),
+    draft: (draft: string) =>
+      publish({ draft, draftChannel: draft ? state.draftChannel : "chat" }),
+    acceptVoiceDraft: (scope: string, text: string) => {
+      if (
+        state.scope !== scope ||
+        state.readiness !== "ready" ||
+        !state.open ||
+        state.busy ||
+        state.pending ||
+        state.draft.trim() ||
+        !text.trim() ||
+        text.length > 4000 ||
+        bytes(text) > 12000
+      )
+        return false;
+      publish({ draft: text, draftChannel: "voice" });
+      return true;
+    },
     stop: () => {
       interruptOutcome();
       generation++;
@@ -748,7 +774,8 @@ export function createAssistantChat(
       });
     },
     newChat: () => {
-      if (!state.busy) publish({ items: [], draft: "", notice: "" });
+      if (!state.busy)
+        publish({ items: [], draft: "", draftChannel: "chat", notice: "" });
     },
   };
 }

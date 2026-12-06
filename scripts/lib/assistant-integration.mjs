@@ -13,6 +13,7 @@ export async function prepareAssistantIntegration({
   secrets,
   base,
   stageOne = false,
+  voice = false,
 }) {
   assert.equal(new URL(dbUrl).port, "55422");
   assert.equal(base, "http://localhost:3169");
@@ -56,6 +57,28 @@ export async function prepareAssistantIntegration({
     topologyReference: "fixture-one-owned-stack",
   };
   await database`select app.set_ai_budget_policy(${policy}::uuid,0,${database.json(basis)}::jsonb)`;
+  let audioPolicy;
+  if (voice) {
+    audioPolicy = randomUUID();
+    const terms = {
+      enabled: true,
+      textPolicyId: policy,
+      provider: "openai",
+      model: "gpt-transcribe",
+      tier: "standard",
+      currency: "USD",
+      features: "transcription-duration",
+      pricePerMinute: 0.0045,
+      fixedNanoeur: 0,
+      validUntil: basis.validUntil,
+      reviewReference: "MOV-305 fictional audio pricing only",
+    };
+    await database`select app.set_ai_audio_policy(${audioPolicy}::uuid,0,${database.json(terms)}::jsonb)`;
+    Object.assign(appEnv, {
+      MOVX_ASSISTANT_VOICE_ENABLED: "true",
+      MOVX_ASSISTANT_AUDIO_POLICY_ID: audioPolicy,
+    });
+  }
   Object.assign(appEnv, {
     MOVX_ASSISTANT_ENABLED: "true",
     MOVX_ASSISTANT_PROVIDER: "openai",
@@ -99,6 +122,44 @@ ${stageOne ? "if(Array.isArray(b.tools)&&b.tools.length>0&&b.tools.length<=3){qa
 if(b.action){try{const config=assistantConfig()!;const deps=assistantDependencies(config);const principal=await deps.authorize(b.scope);const value=b.action==="verify"?await verifyAssistantTool({scope:b.scope,tool:"qa_session_type",operationId:b.operationId,args:{}},deps,r.signal):await qaTools[0].bind!(principal,{},b.operationId);return Response.json(value);}catch{return new Response(null,{status:403});}}
 return Response.json({ready:true});}`,
   };
+  if (voice) {
+    files["src/server/assistant/providers/qa-audio-wire.ts"] =
+      `import "server-only";
+const root=globalThis as typeof globalThis&{__qaAudio?:{calls:number;mode:string;text:string}};
+export const qaAudio=root.__qaAudio??={calls:0,mode:"ready",text:"Show my working hours"};
+export const qaAudioFetch:typeof fetch=async(url,init)=>{
+ if(String(url)!=="https://api.openai.com/v1/audio/transcriptions"||!(init?.body instanceof FormData)||init.body.get("model")!=="gpt-transcribe")throw Error("Unexpected audio wire");
+ const file=init.body.get("file");if(!(file instanceof Blob)||file.type!=="audio/wav"||file.size>960044)throw Error("Unexpected recording");
+ qaAudio.calls++;if(qaAudio.mode==="unavailable")return new Response(null,{status:503});
+ return Response.json({text:qaAudio.text,...(qaAudio.mode==="unknown"?{}:{usage:{type:"duration",seconds:1}})},{headers:{"x-request-id":"qa_audio_"+qaAudio.calls}});
+};`;
+    files["src/app/api/qa-assistant/route.ts"] =
+      'import {qaAudio} from "@/server/assistant/providers/qa-audio-wire";\n' +
+      files["src/app/api/qa-assistant/route.ts"]
+        .replace(
+          "calls:qa.calls,mode:qa.mode",
+          "calls:qa.calls,audioCalls:qaAudio.calls,mode:qa.mode",
+        )
+        .replace(
+          "const b=await r.json();",
+          'const b=await r.json();if(["ready","unknown","unavailable"].includes(b.audioMode))qaAudio.mode=b.audioMode;if(typeof b.audioText==="string")qaAudio.text=b.audioText;',
+        );
+    const voicePath = path.join(
+      checkout,
+      "src/server/assistant/voice-service.ts",
+    );
+    let source = await readFile(voicePath, "utf8");
+    assert.ok(
+      source.includes("transcribe: openAITranscription(config.assistant.key)"),
+    );
+    source =
+      'import {qaAudioFetch} from "./providers/qa-audio-wire";\n' +
+      source.replace(
+        "transcribe: openAITranscription(config.assistant.key)",
+        "transcribe: openAITranscription(config.assistant.key,qaAudioFetch)",
+      );
+    await writeFile(voicePath, source);
+  }
   for (const [name, content] of Object.entries(files)) {
     const file = path.join(checkout, name);
     await mkdir(path.dirname(file), { recursive: true });
@@ -136,11 +197,14 @@ return Response.json({ready:true});}`,
     [
       "--write",
       servicePath,
+      ...(voice
+        ? [path.join(checkout, "src/server/assistant/voice-service.ts")]
+        : []),
       ...Object.keys(files).map((name) => path.join(checkout, name)),
     ],
     { encoding: "utf8" },
   );
-  return { controlSecret, typeId, basis };
+  return { controlSecret, typeId, basis, voice, audioPolicy };
 }
 
 export async function rehearseAssistantIntegration({
