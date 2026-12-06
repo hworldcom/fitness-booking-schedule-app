@@ -128,6 +128,79 @@ test("cloud failure uses local voice once, denial never speaks private fallback"
     assert.equal(f.denied, denied);
   }
 });
+test("generated speech transport allows delivery beyond its former client deadline", async (t) => {
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", (ms: number) => timeout(ms / 100));
+  const wav = speechWav(new Uint8Array(100));
+  const bytes = await cloudSpeech(
+    "scope",
+    "Verified reply.",
+    "id",
+    new AbortController().signal,
+    async (_url, init) => {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, 450);
+        init?.signal?.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(timer);
+            reject(init.signal?.reason);
+          },
+          { once: true },
+        );
+      });
+      return new Response(Uint8Array.from(wav).buffer, {
+        headers: {
+          "content-type": "audio/wav",
+          "x-assistant-scope": "scope",
+          "x-assistant-request": "id",
+        },
+      });
+    },
+  );
+  assert.deepEqual(bytes, wav);
+});
+test("narration rejection survives a failed local fallback without exposing provider content", async () => {
+  for (const rejection of ["transcript", "incomplete"] as const) {
+    let reported = "",
+      requests = 0;
+    const f = fixture({
+      cloud: async () =>
+        cloudSpeech(
+          "scope",
+          "Verified reply.",
+          "id",
+          new AbortController().signal,
+          async () => {
+            requests++;
+            return Response.json(
+              {
+                state: "unavailable",
+                stage: "settlement",
+                rejection,
+                private: "never display",
+              },
+              { status: 503 },
+            );
+          },
+        ),
+      local: () => false,
+    });
+    await f.speech.play(
+      "scope",
+      "Verified reply.",
+      true,
+      () => {},
+      () => {},
+      (_denied, reason) => {
+        reported = reason ?? "";
+      },
+    );
+    assert.equal(reported, rejection);
+    assert.equal(requests, 1);
+    assert.equal(f.speech.active(), false);
+  }
+});
 test("private cloud transport requires matching scope/request and canonical bounded WAV", async () => {
   const wav = speechWav(new Uint8Array(100));
   const transport = (
@@ -335,4 +408,25 @@ test("unsupported media releases the prepared clip and reports a distinct playba
   p.retry();
   p.stop();
   assert.equal(revoked, 1);
+});
+
+test("successful device fallback still reports the cloud rejection once", async () => {
+  const notices: string[] = [];
+  const f = fixture({
+    cloud: async () => {
+      throw new SpeechPlaybackError(false, "transcript");
+    },
+  });
+  await f.speech.play(
+    "scope",
+    "Verified reply.",
+    true,
+    () => {},
+    () => {},
+    () => {},
+    (reason) => notices.push(reason),
+  );
+  assert.deepEqual(notices, ["transcript"]);
+  assert.equal(f.events.filter((e) => e === "local").length, 1);
+  assert.ok(!f.events.includes("play"));
 });

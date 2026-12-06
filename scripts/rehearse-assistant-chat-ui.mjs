@@ -275,8 +275,19 @@ try {
       speechPosts++;
       speechTexts.push(route.request().postDataJSON().text);
       const selected = speechMode;
+      if (selected === "slow")
+        await new Promise((resolve) => setTimeout(resolve, 41000));
       if (selected === "delayed")
         await new Promise((resolve) => setTimeout(resolve, 900));
+      if (selected === "transcript-failure")
+        return route.fulfill({
+          status: 503,
+          json: {
+            state: "unavailable",
+            stage: "settlement",
+            rejection: "transcript",
+          },
+        });
       if (selected === "failure")
         return route.fulfill({ status: 503, json: { state: "unavailable" } });
       const wav = Buffer.alloc(44 + 24000 * 2 * 5);

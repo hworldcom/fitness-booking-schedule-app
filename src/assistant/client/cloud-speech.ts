@@ -27,7 +27,7 @@ export async function cloudSpeech(
   parent: AbortSignal,
   transport: typeof fetch = fetch,
 ) {
-  const signal = AbortSignal.any([parent, AbortSignal.timeout(40000)]);
+  const signal = AbortSignal.any([parent, AbortSignal.timeout(65000)]);
   const r = await transport("/api/assistant/speech", {
     method: "POST",
     credentials: "same-origin",
@@ -51,8 +51,20 @@ export async function cloudSpeech(
     r.headers.get("x-assistant-scope") !== scope ||
     r.headers.get("x-assistant-request") !== id
   ) {
+    let reason: "transcript" | "incomplete" | "unavailable" = "unavailable";
+    if (
+      !r.ok &&
+      r.headers.get("content-type")?.startsWith("application/json")
+    ) {
+      const value: unknown = await r.json().catch(() => null);
+      if (
+        assistantRecord(value) &&
+        ["transcript", "incomplete"].includes(String(value.rejection))
+      )
+        reason = value.rejection as "transcript" | "incomplete";
+    }
     void r.body?.cancel().catch(() => {});
-    throw new SpeechPlaybackError();
+    throw new SpeechPlaybackError(false, reason);
   }
   const reader = r.body.getReader(),
     chunks: Uint8Array[] = [];

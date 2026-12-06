@@ -754,15 +754,19 @@ function Conversation({
                   ? "Audio is ready. Click Play audio to start it. This reuses the prepared audio."
                   : audio.speechMode === "starting"
                     ? "Starting audio playback…"
-                    : audio.speechMode === "device-preparing"
-                      ? "Starting the device voice…"
-                      : audio.speechMode === "cloud"
-                        ? "Speaking with an AI-generated OpenAI voice."
-                        : "Speaking reply with a local device voice. Cloud speech may be unavailable."
+                    : audio.speechMode === "fallback-preparing"
+                      ? `${audio.notice || "OpenAI speech could not play."} Starting the device voice instead…`
+                      : audio.speechMode === "fallback"
+                        ? `${audio.notice || "OpenAI speech could not play."} Speaking with this device's voice instead.`
+                        : audio.speechMode === "device-preparing"
+                          ? "Starting the device voice…"
+                          : audio.speechMode === "cloud"
+                            ? "Speaking with an AI-generated OpenAI voice."
+                            : "Speaking reply with a local device voice. Cloud speech may be unavailable."
               : audio.checkingReady
                 ? "Checking voice availability…"
-                : audio.recording.notice ||
-                  audio.notice ||
+                : audio.notice ||
+                  audio.recording.notice ||
                   (state.draftChannel === "voice"
                     ? "Review and edit your transcript, then Send. Nothing has been submitted yet."
                     : audio.ready

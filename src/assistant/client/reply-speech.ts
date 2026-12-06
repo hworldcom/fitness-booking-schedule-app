@@ -1,7 +1,15 @@
 import { validSpeechText } from "../speech-output";
 import type { SpeechPlaybackHandle } from "./cloud-speech";
 export type ReplySpeechMode =
-  "preparing" | "starting" | "ready" | "device-preparing" | "cloud" | "local";
+  | "preparing"
+  | "starting"
+  | "ready"
+  | "device-preparing"
+  | "cloud"
+  | "local"
+  | "fallback-preparing"
+  | "fallback";
+export type SpeechFailure = "transcript" | "incomplete" | "unavailable";
 export type ReplySpeechPorts = {
   cloud(
     scope: string,
@@ -41,6 +49,7 @@ export function createReplySpeech(ports: ReplySpeechPorts) {
   };
   return {
     stop,
+    active: () => controller !== null,
     resume() {
       resume?.();
     },
@@ -50,7 +59,8 @@ export function createReplySpeech(ports: ReplySpeechPorts) {
       cloud: boolean,
       mode: (value: ReplySpeechMode) => void,
       done: () => void,
-      failed: (denied: boolean) => void,
+      failed: (denied: boolean, reason?: SpeechFailure) => void,
+      fallbackNotice?: (reason: SpeechFailure) => void,
     ) {
       stop();
       if (!scope || !validSpeechText(text)) return false;
@@ -64,10 +74,11 @@ export function createReplySpeech(ports: ReplySpeechPorts) {
           done();
         }
       };
-      const fallback = () => {
+      const fallback = (reason: SpeechFailure = "unavailable") => {
         if (!active()) return;
         resume = null;
-        mode("device-preparing");
+        if (cloud) fallbackNotice?.(reason);
+        mode(cloud ? "fallback-preparing" : "device-preparing");
         if (
           !ports.local(
             text,
@@ -75,17 +86,17 @@ export function createReplySpeech(ports: ReplySpeechPorts) {
             () => {
               if (active()) {
                 stop();
-                failed(false);
+                failed(false, reason);
               }
             },
             () => {
-              if (active()) mode("local");
+              if (active()) mode(cloud ? "fallback" : "local");
             },
           )
         ) {
           if (active()) {
             stop();
-            failed(false);
+            failed(false, reason);
           }
         }
       };
@@ -130,7 +141,12 @@ export function createReplySpeech(ports: ReplySpeechPorts) {
           if (error instanceof SpeechPlaybackError && error.denied) {
             stop();
             failed(true);
-          } else fallback();
+          } else
+            fallback(
+              error instanceof SpeechPlaybackError
+                ? error.reason
+                : "unavailable",
+            );
         }
       }
       return true;
@@ -138,7 +154,10 @@ export function createReplySpeech(ports: ReplySpeechPorts) {
   };
 }
 export class SpeechPlaybackError extends Error {
-  constructor(readonly denied = false) {
+  constructor(
+    readonly denied = false,
+    readonly reason: SpeechFailure = "unavailable",
+  ) {
     super("speech unavailable");
   }
 }

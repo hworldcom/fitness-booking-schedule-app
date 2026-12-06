@@ -8,7 +8,10 @@ import {
   speechUsage,
 } from "@/server/assistant/providers/openai-speech";
 import { speechHttp, speechStatus } from "@/server/assistant/speech-http";
-import type { SpeechDependencies } from "@/server/assistant/speech-contracts";
+import {
+  SpeechSynthesisError,
+  type SpeechDependencies,
+} from "@/server/assistant/speech-contracts";
 import { AssistantError } from "@/server/assistant/contracts";
 import { speechWav } from "@/assistant/speech-output";
 import { supportedSpeechTerms } from "@/server/db/assistant/speech-repository";
@@ -194,6 +197,69 @@ test("speech reserves before I/O, settles and rechecks access before returning p
   assert.equal((await http(request(), g.deps)).status, 403);
   assert.equal(g.charges.length, 1);
 });
+test("speech leaves time for a bounded provider response after setup, and post-checks still gate audio", async (t) => {
+  // Scale deadlines, not the operation sequence: setup + generation exceeds
+  // the former whole-request 30s while generation remains inside its own 30s.
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  t.mock.method(AbortSignal, "timeout", (ms: number) => timeout(ms / 100));
+  const f = fixture({
+    ready: async () => {
+      await new Promise((r) => setTimeout(r, 120));
+      return "ready";
+    },
+    synthesize: async () => {
+      await new Promise((r) => setTimeout(r, 230));
+      return {
+        audio: speechWav(new Uint8Array(100)),
+        usage: {
+          reference: "slow",
+          inputTokens: 1,
+          textTokens: 1,
+          audioTokens: 1,
+        },
+      };
+    },
+  });
+  const response = await http(request(), f.deps);
+  assert.equal(response.status, 200);
+  assert.equal(f.charges.length, 1);
+  assert.equal(f.events.at(-1), "authorize");
+});
+test("speech failures expose only fixed stages and rejection categories while retaining accounting", async (t) => {
+  const diagnostics: unknown[][] = [];
+  t.mock.method(console, "warn", (...values: unknown[]) =>
+    diagnostics.push(values),
+  );
+  for (const rejection of [
+    "transcript",
+    "incomplete",
+    "private provider text",
+  ] as const) {
+    const f = fixture({
+      synthesize: async () => ({
+        audio: null,
+        usage: {
+          reference: "fixture",
+          inputTokens: 1,
+          textTokens: 1,
+          audioTokens: 1,
+        },
+        rejection: rejection as "transcript",
+      }),
+    });
+    const response = await http(request(), f.deps),
+      body = await response.json();
+    assert.equal(response.status, 503);
+    assert.deepEqual(body, {
+      state: "unavailable",
+      stage: "settlement",
+      ...(rejection === "private provider text" ? {} : { rejection }),
+    });
+    assert.equal(f.charges.length, 1);
+    assert.ok(!JSON.stringify(body).includes(text));
+    assert.ok(!JSON.stringify(body).includes(scope));
+  }
+});
 test("cancelled or rejected narration keeps accounting and never returns partial speech", async () => {
   const c = new AbortController(),
     f = fixture({
@@ -221,9 +287,45 @@ test("cancelled or rejected narration keeps accounting and never returns partial
   assert.equal((await http(request(), g.deps)).status, 503);
   assert.equal(g.charges.length, 1);
 });
+test("provider failure diagnostics preserve unknown accounting and never expose raw errors", async (t) => {
+  const diagnostics: unknown[][] = [];
+  t.mock.method(console, "warn", (...values: unknown[]) =>
+    diagnostics.push(values),
+  );
+  for (const error of [
+    new SpeechSynthesisError("unsupported_parameter"),
+    new Error("private provider content"),
+  ]) {
+    const f = fixture({
+      synthesize: async () => {
+        throw error;
+      },
+    });
+    const response = await http(request(), f.deps),
+      body = await response.json();
+    assert.equal(response.status, 503);
+    assert.deepEqual(body, {
+      state: "unavailable",
+      stage: "generation",
+      ...(error instanceof SpeechSynthesisError
+        ? { rejection: "unsupported_parameter" }
+        : {}),
+    });
+    assert.deepEqual(f.charges, [null]);
+  }
+  assert.equal(diagnostics.length, 2);
+  assert.ok(!JSON.stringify(diagnostics).includes("private provider content"));
+  assert.ok(!JSON.stringify(diagnostics).includes(text));
+  assert.ok(!JSON.stringify(diagnostics).includes(scope));
+});
 async function providerFixture(
   response: Record<string, unknown>,
-  options: { wait?: boolean; oversize?: boolean; wrongModel?: boolean } = {},
+  options: {
+    wait?: boolean;
+    oversize?: boolean;
+    wrongModel?: boolean;
+    providerError?: { code: unknown; message: string };
+  } = {},
 ) {
   const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -257,6 +359,12 @@ async function providerFixture(
             response: { id: "resp_fixture_1" },
           }),
         );
+        if (options.providerError) {
+          ws.send(
+            JSON.stringify({ type: "error", error: options.providerError }),
+          );
+          return;
+        }
         if (options.wait) return;
         ws.send(
           JSON.stringify({
@@ -308,6 +416,14 @@ test("Realtime speech performs one bounded tool-free response and accepts only m
     try {
       const result = await f.provider(text, new AbortController().signal);
       assert.equal(!!result.audio, Object.keys(patch).length === 0);
+      assert.equal(
+        result.rejection,
+        Object.keys(patch).length === 0
+          ? undefined
+          : patch.status
+            ? "incomplete"
+            : "transcript",
+      );
       assert.equal(result.usage?.audioTokens, 100);
       assert.equal(f.sends, 1);
     } finally {
@@ -346,6 +462,31 @@ test("Realtime cancel/oversize/model mismatch closes the single connection witho
       if (options.wait) setTimeout(() => c.abort(), 30);
       await assert.rejects(f.provider(text, c.signal));
       assert.ok(f.sends <= 1);
+    } finally {
+      await f.close();
+    }
+  }
+});
+
+test("provider refuses with a fixed code without leaking raw packets or retrying", async () => {
+  for (const code of ["unsupported_parameter", "private packet code"]) {
+    const f = await providerFixture(final(), {
+      providerError: { code, message: "private packet message" },
+    });
+    try {
+      await assert.rejects(
+        f.provider(text, new AbortController().signal),
+        (error) => {
+          assert.ok(error instanceof SpeechSynthesisError);
+          assert.equal(
+            error.reason,
+            code === "unsupported_parameter" ? code : "provider",
+          );
+          assert.ok(!JSON.stringify(error).includes("private packet"));
+          return true;
+        },
+      );
+      assert.equal(f.sends, 1);
     } finally {
       await f.close();
     }

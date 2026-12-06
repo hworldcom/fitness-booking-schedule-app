@@ -5,7 +5,7 @@ import { assistantResponse } from "@/server/assistant/http";
 import { assistantPressure } from "@/server/assistant/service";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 90;
 export async function GET() {
   const config = assistantSpeechConfig();
   return config

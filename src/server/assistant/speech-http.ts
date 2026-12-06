@@ -8,7 +8,10 @@ import {
 import { assistantRecord } from "@/domain/assistant";
 import { AssistantError, assistantUntil } from "./contracts";
 import { assistantResponse } from "./http";
-import type { SpeechDependencies } from "./speech-contracts";
+import {
+  SpeechSynthesisError,
+  type SpeechDependencies,
+} from "./speech-contracts";
 
 export async function speechStatus(deps: SpeechDependencies) {
   try {
@@ -31,7 +34,7 @@ export async function speechHttp(
   origin: string,
   deps: SpeechDependencies,
   pressure: (scope: string) => () => void,
-  timeout = 30000,
+  timeout = 60000,
 ) {
   const scope = request.headers.get("x-assistant-scope") ?? "",
     id = request.headers.get("x-assistant-request") ?? "";
@@ -49,14 +52,18 @@ export async function speechHttp(
   let release: (() => void) | undefined,
     operation: string | undefined,
     admitted = false,
-    accounted = false;
+    accounted = false,
+    stage = "authorize",
+    rejection: string | undefined;
   try {
     const principal = await assistantUntil(signal, deps.authorize(scope));
     if (principal.scope !== scope) throw new AssistantError("denied");
     release = pressure(scope);
+    stage = "readiness";
     const state = await assistantUntil(signal, deps.ready(principal));
     if (state !== "ready")
       throw new AssistantError(state === "exhausted" ? "limit" : "unavailable");
+    stage = "body";
     const declared = request.headers.get("content-length");
     if (
       !request.body ||
@@ -100,10 +107,12 @@ export async function speechHttp(
     )
       throw new AssistantError("invalid");
     const text = value.text;
+    stage = "authorize-before-admission";
     const current = await assistantUntil(signal, deps.authorize(scope));
     if (current.scope !== scope) throw new AssistantError("denied");
     operation = deps.operation(current, id);
     // Await admission itself to an unambiguous outcome before provider I/O.
+    stage = "admission";
     const reservation = await deps.reserve(
       current,
       operation,
@@ -119,8 +128,13 @@ export async function speechHttp(
       );
     admitted = true;
     if (signal.aborted) throw new AssistantError("cancelled");
+    stage = "generation";
     const result = await assistantUntil(signal, deps.synthesize(text, signal));
+    rejection = ["incomplete", "usage", "audio", "transcript"].find(
+      (value) => value === result.rejection,
+    );
     // Charge accounting is independent of browser cancellation and access loss.
+    stage = "settlement";
     const settled = await deps.settle(operation, result.usage);
     accounted = true;
     if (
@@ -130,6 +144,7 @@ export async function speechHttp(
     )
       throw new AssistantError("unavailable");
     if (signal.aborted) throw new AssistantError("cancelled");
+    stage = "authorize-before-playback";
     const verified = await assistantUntil(signal, deps.authorize(scope));
     if (verified.scope !== scope) throw new AssistantError("denied");
     return new Response(Uint8Array.from(result.audio).buffer, {
@@ -143,6 +158,7 @@ export async function speechHttp(
       },
     });
   } catch (error) {
+    if (error instanceof SpeechSynthesisError) rejection = error.reason;
     if (admitted && operation && !accounted)
       await deps.settle(operation, null).catch(() => {});
     const code = error instanceof AssistantError ? error.code : "unavailable";
@@ -152,8 +168,19 @@ export async function speechHttp(
         : code === "cancelled"
           ? "unavailable"
           : code;
+    // Fixed categories only: never log narration, audio, identifiers or errors.
+    console.warn("assistant-speech-failure", {
+      state,
+      stage,
+      ...(rejection ? { rejection } : {}),
+    });
     return assistantResponse(
-      { state },
+      {
+        state,
+        ...(state === "unavailable" || state === "unknown"
+          ? { stage, ...(rejection ? { rejection } : {}) }
+          : {}),
+      },
       state === "invalid"
         ? 400
         : state === "denied"

@@ -123,22 +123,20 @@ export function useAssistantVoice(
       id: () => crypto.randomUUID(),
     });
     const update = () => setSpeechAvailable(!!localSpeech.current?.available());
-    const stop = () => {
-      if (document.hidden) {
-        voice.cancel();
-        speech.current?.stop();
-        setSpeaking(null);
-      }
+    const stopRecordingWhenHidden = () => {
+      // Explicit Read aloud may continue in the background. Microphone input
+      // must still be discarded; output has no recording or tool authority.
+      if (document.hidden) voice.cancel();
     };
     update();
     window.speechSynthesis?.addEventListener("voiceschanged", update);
-    document.addEventListener("visibilitychange", stop);
+    document.addEventListener("visibilitychange", stopRecordingWhenHidden);
     return () => {
       checking.current?.abort();
       voice.cancel();
       speech.current?.stop();
       window.speechSynthesis?.removeEventListener("voiceschanged", update);
-      document.removeEventListener("visibilitychange", stop);
+      document.removeEventListener("visibilitychange", stopRecordingWhenHidden);
     };
   }, [voice]);
   useEffect(() => {
@@ -270,14 +268,28 @@ export function useAssistantVoice(
         cloudAvailable && cloudReady.current,
         setSpeechMode,
         () => setSpeaking(null),
-        (denied) => {
+        (denied, reason) => {
           setSpeaking(null);
           if (denied) {
             void chat.readiness();
             return;
           }
-          setNotice("Playback is unavailable. The reply is still in chat.");
+          setNotice(
+            reason === "transcript"
+              ? "OpenAI's narration did not match the reply, so it was not played. The device voice could not play either. The reply is still in chat."
+              : reason === "incomplete"
+                ? "OpenAI did not finish the narration. The device voice could not play either. The reply is still in chat."
+                : "Audio could not be played through OpenAI or the device voice. The reply is still in chat.",
+          );
         },
+        (reason) =>
+          setNotice(
+            reason === "transcript"
+              ? "OpenAI's narration did not match the reply, so it was not played."
+              : reason === "incomplete"
+                ? "OpenAI did not finish the narration."
+                : "OpenAI speech could not play.",
+          ),
       );
     },
   };

@@ -36,6 +36,7 @@ export async function instrumentVoicePage(page) {
     window.__speechPlayCalls = 0;
     window.__speechStarted = 0;
     window.__speechElements = [];
+    window.__localSpeechUnavailable = false;
     const originalPlay = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
       if (this.tagName === "AUDIO" && this.src.startsWith("blob:")) {
@@ -91,16 +92,19 @@ export async function instrumentVoicePage(page) {
         return stream;
       };
     const synthesis = new EventTarget();
-    synthesis.getVoices = () => [
-      {
-        lang: "en-GB",
-        name: "Local fixture",
-        voiceURI: "fixture-local",
-        localService: true,
-        default: true,
-      },
-      { lang: "en-US", localService: false, default: false },
-    ];
+    synthesis.getVoices = () =>
+      window.__localSpeechUnavailable
+        ? []
+        : [
+            {
+              lang: "en-GB",
+              name: "Local fixture",
+              voiceURI: "fixture-local",
+              localService: true,
+              default: true,
+            },
+            { lang: "en-US", localService: false, default: false },
+          ];
     synthesis.cancel = () => {};
     synthesis.speak = (utterance) => {
       if (!utterance.voice.localService) throw Error("Remote voice used");
@@ -343,6 +347,34 @@ export async function rehearseAssistantVoiceUI({
     "typed draft protection, Cancel and panel-close release microphone and send no audio",
   );
 
+  await start();
+  const hiddenUploads = fixture.voicePosts(),
+    hiddenMessages = fixture.posts();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(
+    dialog().getByRole("button", { name: "Stop recording", exact: true }),
+  ).toHaveCount(0);
+  assert.equal(await allStopped(), true);
+  assert.equal(fixture.voicePosts(), hiddenUploads);
+  assert.equal(fixture.posts(), hiddenMessages);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: false,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(composer()).toHaveValue("");
+  pass(
+    "hidden tabs still discard microphone input without transcription or assistant submission",
+  );
+
   await page.evaluate(() => {
     window.__voiceDeny = true;
   });
@@ -534,7 +566,7 @@ export async function rehearseAssistantVoiceUI({
   );
   for (const width of [1440, 375, 320]) {
     fixture.mode("spoken-hours");
-    fixture.speech("delayed");
+    fixture.speech(width === 1440 ? "slow" : "delayed");
     await page.setViewportSize({ width, height: 852 });
     const reads = fixture.speechReads();
     await page.goto(base + "/coach", {
@@ -559,6 +591,7 @@ export async function rehearseAssistantVoiceUI({
     await expect(dialog()).toContainText("Preparing an OpenAI-generated voice");
     await expect(dialog()).toContainText(
       "Speaking with an AI-generated OpenAI voice",
+      { timeout: 55000 },
     );
     await expect
       .poll(() =>
@@ -573,6 +606,7 @@ export async function rehearseAssistantVoiceUI({
       localBefore,
     );
     assert.match(fixture.speechTexts().at(-1), /five p\.m\. to seven p\.m\./);
+    fixture.speech("delayed");
     await page.screenshot({
       path: path.join(output, `cloud-speech-${width}.png`),
     });
@@ -607,6 +641,22 @@ export async function rehearseAssistantVoiceUI({
     await expect(dialog()).not.toContainText(
       "Speaking with an AI-generated OpenAI voice",
     );
+    assert.equal(fixture.speechPosts(), blockedPosts + 1);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(dialog()).toContainText("Audio is ready. Click Play audio");
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: false,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
     assert.equal(fixture.speechPosts(), blockedPosts + 1);
     const play = dialog().getByRole("button", {
       name: "Play audio",
@@ -658,12 +708,110 @@ export async function rehearseAssistantVoiceUI({
     const fallbackBefore = fixture.speechPosts();
     await aloud().click();
     await expect(dialog()).toContainText(
-      "Speaking reply with a local device voice",
+      "OpenAI speech could not play. Speaking with this device's voice instead.",
     );
     assert.equal(fixture.speechPosts(), fallbackBefore + 1);
     assert.equal(
       await page.evaluate(() => window.__spokenTexts.length),
       localBefore + 1,
+    );
+    await dialog()
+      .getByRole("button", { name: "Stop playback", exact: true })
+      .first()
+      .click();
+    fixture.speech("transcript-failure");
+    const visibleFailureBefore = fixture.speechPosts();
+    await aloud().click();
+    await expect(dialog()).toContainText(
+      "OpenAI's narration did not match the reply",
+    );
+    await expect(dialog()).toContainText(
+      "Speaking with this device's voice instead",
+    );
+    assert.equal(fixture.speechPosts(), visibleFailureBefore + 1);
+    await dialog()
+      .getByRole("button", { name: "Stop playback", exact: true })
+      .first()
+      .click();
+    await page.evaluate(() => {
+      window.__localSpeechUnavailable = true;
+    });
+    fixture.speech("transcript-failure");
+    const rejectedBefore = fixture.speechPosts();
+    await aloud().click();
+    await expect(dialog()).toContainText(
+      "OpenAI's narration did not match the reply",
+    );
+    await expect(
+      dialog().getByRole("button", { name: "Stop playback", exact: true }),
+    ).toHaveCount(0);
+    assert.equal(fixture.speechPosts(), rejectedBefore + 1);
+    await page.evaluate(() => {
+      window.__localSpeechUnavailable = false;
+    });
+    fixture.speech("delayed");
+    const hiddenBefore = fixture.speechPosts(),
+      backgroundLocalBefore = await page.evaluate(
+        () => window.__spokenTexts.length,
+      );
+    await aloud().click();
+    await expect(dialog()).toContainText("Preparing an OpenAI-generated voice");
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(dialog()).toContainText(
+      "Speaking with an AI-generated OpenAI voice",
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          window.__speechElements.some((a) => !a.paused && a.currentTime > 0),
+        ),
+      )
+      .toBe(true);
+    assert.equal(fixture.speechPosts(), hiddenBefore + 1);
+    assert.equal(
+      await page.evaluate(() => window.__spokenTexts.length),
+      backgroundLocalBefore,
+    );
+    // Repeated hidden events and focus recovery must not cancel or resynthesize.
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: false,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await expect(dialog()).toContainText(
+      "Speaking with an AI-generated OpenAI voice",
+    );
+    assert.equal(fixture.speechPosts(), hiddenBefore + 1);
+    await page.screenshot({
+      path: path.join(output, `background-speech-${width}.png`),
+    });
+    await dialog()
+      .getByRole("button", { name: "Stop playback", exact: true })
+      .first()
+      .click();
+    await expect(
+      dialog().getByRole("button", { name: "Stop playback", exact: true }),
+    ).toHaveCount(0);
+    assert.equal(
+      await page.evaluate(() =>
+        window.__speechElements.every(
+          (a) => a.paused && !a.getAttribute("src"),
+        ),
+      ),
+      true,
+    );
+    pass(
+      `${width}px narration rejection stays visible; explicit speech survives background preparation, playback and focus without regeneration; Stop releases it`,
     );
     await page.keyboard.press("Escape");
     await expect(entry()).toBeFocused();
