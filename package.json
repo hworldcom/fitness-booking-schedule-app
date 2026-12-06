@@ -117,7 +117,8 @@
     "test:google-calendar-export-db": "node scripts/rehearse-google-calendar-export-database.mjs",
     "calendar:dispatch": "node --env-file-if-exists=.env.local --import tsx --conditions=react-server scripts/dispatch-google-calendar.ts",
     "test:google-calendar-export-ui": "node scripts/rehearse-google-calendar-ui.mjs --export",
-    "assistant:local-schema": "node scripts/install-local-assistant-runtime.mjs"
+    "assistant:local-schema": "node scripts/install-local-assistant-runtime.mjs",
+    "test:ai-audio-budget-db": "node scripts/rehearse-ai-audio-budget-database.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "5.3.0",
