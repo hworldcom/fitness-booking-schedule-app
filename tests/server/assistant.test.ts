@@ -1276,3 +1276,65 @@ test("only a verified boolean entitlement can establish Premium or non-Premium s
     );
   }
 });
+
+test("pending recovery reuses the current actor and rejects revoked/foreign scopes before reading", async () => {
+  const { assistantPendingForActor, assistantPrincipal } =
+    await import("@/server/assistant/service");
+  const config: import("@/server/assistant/config").AssistantConfig = {
+    provider: "openai",
+    model: "gpt-6-luna",
+    key: "fixture-key-not-used",
+    profiles: ["11111111-1111-4111-8111-111111111111"],
+    scopeKey: Buffer.alloc(32, 1).toString("base64"),
+    environment: "fixture",
+    authority: randomUUID(),
+    policy: randomUUID(),
+    workerUrl: "postgresql://unused:unused@127.0.0.1:55322/unused",
+  };
+  const actor = {
+    authUserId: "22222222-2222-4222-8222-222222222222",
+    profileId: config.profiles[0],
+    runId: "33333333-3333-4333-8333-333333333333",
+    runRole: "member" as const,
+  };
+  const principal = assistantPrincipal(config, actor, "approved", true);
+  assert.ok(principal);
+  let reads = 0;
+  const read = async (
+    p: import("@/server/assistant/contracts").AssistantPrincipal,
+  ) => {
+    reads++;
+    assert.deepEqual(p, principal);
+    return null;
+  };
+  assert.deepEqual(
+    await assistantPendingForActor(
+      config,
+      actor,
+      "approved",
+      true,
+      principal.scope,
+      read,
+    ),
+    { scope: principal.scope, pending: null },
+  );
+  assert.equal(reads, 1);
+  for (const [status, premium, scopeValue, selected] of [
+    ["suspended", true, principal.scope, true],
+    ["approved", false, principal.scope, true],
+    ["approved", true, "a".repeat(64), true],
+    ["approved", true, principal.scope, false],
+  ] as const) {
+    await assert.rejects(
+      assistantPendingForActor(
+        { ...config, profiles: selected ? config.profiles : [] },
+        actor,
+        status,
+        premium,
+        scopeValue,
+        read,
+      ),
+    );
+  }
+  assert.equal(reads, 1);
+});

@@ -767,3 +767,20 @@ test("access checking and failed reads never imply missing Premium, and metadata
   }
   assert.equal(commands, 0);
 });
+
+test("failed pending verification keeps draft and specific recovery error without inference", async () => {
+  let posts = 0;
+  const chat = createAssistantChat(async (url, init) => {
+    if (init?.method === "POST") posts++;
+    return url === "/api/assistant"
+      ? Response.json({ state: "ready", scope })
+      : Response.json({ state: "unavailable" }, { status: 503 });
+  });
+  chat.draft("Show my working hours");
+  await chat.send("general");
+  assert.equal(posts, 0);
+  assert.equal(chat.snapshot().draft, "Show my working hours");
+  assert.match(chat.snapshot().notice, /Pending changes could not be checked/);
+  assert.doesNotMatch(chat.snapshot().notice, /The assistant is unavailable/);
+  chat.clear();
+});

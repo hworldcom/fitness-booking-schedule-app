@@ -210,6 +210,21 @@ export async function stageOneCommand(
   const value = await owned(principal, (tx) =>
     assistantCoachCommandRecord(tx, mode, operation, family, args),
   );
+  return commandResult(value, mode, operation);
+}
+export async function stageOnePending(
+  tx: ActorDatabaseTransaction,
+  principal: AssistantPrincipal,
+) {
+  if (!(await currentOwnedCoachProfileRecord(tx, principal.actor)))
+    throw new AssistantError("denied");
+  return commandResult(
+    await assistantCoachCommandRecord(tx, "pending", null, null, null),
+    "pending",
+    null,
+  );
+}
+function commandResult(value: unknown, mode: string, operation: string | null) {
   if (value === null) return null;
   const result = parseAssistantToolResult(
     value,

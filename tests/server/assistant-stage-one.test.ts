@@ -26,7 +26,10 @@ import {
   stageOneTools,
 } from "@/server/assistant/stage-one";
 import { createAddressChoiceProof } from "@/server/assistant/location-address-choice";
-import { assistantCommandHttp } from "@/server/assistant/command-http";
+import {
+  assistantCommandHttp,
+  assistantPendingHttp,
+} from "@/server/assistant/command-http";
 import {
   AssistantError,
   type AssistantPrincipal,
@@ -1279,4 +1282,85 @@ test("only the exact address-choice reply claims stable neutral continuation, wi
     if (key === undefined) delete process.env.MOVX_ASSISTANT_SCOPE_KEY;
     else process.env.MOVX_ASSISTANT_SCOPE_KEY = key;
   }
+});
+
+test("pending GET has a single scoped read port and never invokes a mutation path", async () => {
+  const read = new Request(
+    "http://localhost:3217/api/assistant/commands?scope=" + scope,
+  );
+  let calls = 0;
+  const value = {
+    state: "needs-input" as const,
+    operationId,
+    data: { message: "Review existing change." },
+  };
+  const response = await assistantPendingHttp(read, async (expected) => {
+    calls++;
+    assert.equal(expected, scope);
+    return { scope, pending: value };
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    state: "ready",
+    scope,
+    pending: value,
+  });
+  assert.equal(calls, 1);
+  assert.match(response.headers.get("cache-control")!, /no-store/);
+  for (const query of [
+    "scope=bad",
+    "scope=" + scope + "&extra=1",
+    "scope=" + scope + "&scope=" + scope,
+  ]) {
+    const result = await assistantPendingHttp(
+      new Request("http://localhost:3217/api/assistant/commands?" + query),
+      async () => {
+        assert.fail("invalid request reached recovery");
+      },
+    );
+    assert.equal(result.status, 400);
+  }
+  for (const code of ["denied", "unavailable", "unknown"] as const) {
+    const r = await assistantPendingHttp(read, async () => {
+      throw new AssistantError(code);
+    });
+    assert.equal(r.status, code === "denied" ? 403 : 503);
+    assert.equal("pending" in (await r.json()), false);
+  }
+  const foreign = await assistantPendingHttp(read, async () => ({
+    scope: "b".repeat(64),
+    pending: null,
+  }));
+  assert.equal(foreign.status, 403);
+  const missing = await assistantPendingHttp(read, async () => ({
+    scope,
+    pending: undefined as never,
+  }));
+  assert.equal(missing.status, 503);
+});
+test("pending GET tolerates a slow read beyond the previous15s boundary but remains cancellable", async () => {
+  let resolve!: (v: { scope: string; pending: null }) => void;
+  const c = new AbortController(),
+    request = new Request(
+      "http://localhost:3217/api/assistant/commands?scope=" + scope,
+      { signal: c.signal },
+    );
+  const pending = assistantPendingHttp(
+    request,
+    () =>
+      new Promise((r) => {
+        resolve = r;
+      }),
+  );
+  c.abort();
+  resolve({ scope, pending: null });
+  assert.equal((await pending).status, 503);
+  const result = await assistantPendingHttp(
+    new Request("http://localhost:3217/api/assistant/commands?scope=" + scope),
+    async () => {
+      await new Promise((r) => setTimeout(r, 15500));
+      return { scope, pending: null };
+    },
+  );
+  assert.equal(result.status, 200);
 });

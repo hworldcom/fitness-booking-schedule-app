@@ -1,7 +1,13 @@
 import { assistantConfig } from "@/server/assistant/config";
-import { assistantDependencies } from "@/server/assistant/service";
+import {
+  assistantDependencies,
+  assistantPending,
+} from "@/server/assistant/service";
 import { assistantResponse } from "@/server/assistant/http";
-import { assistantCommandHttp } from "@/server/assistant/command-http";
+import {
+  assistantCommandHttp,
+  assistantPendingHttp,
+} from "@/server/assistant/command-http";
 import { stageOneCommand } from "@/server/assistant/stage-one";
 import { revalidatePath } from "next/cache";
 import { assistantRecord, assistantUuid } from "@/domain/assistant";
@@ -9,6 +15,13 @@ import { deliverOwnedInvitation } from "@/server/notifications/invitations";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export async function GET(request: Request) {
+  const config = assistantConfig(),
+    origin = process.env.NEXT_PUBLIC_SITE_URL;
+  return config && origin
+    ? assistantPendingHttp(request, (scope) => assistantPending(config, scope))
+    : assistantResponse({ state: "unavailable" }, 503);
+}
+export async function POST(request: Request) {
   const config = assistantConfig(),
     origin = process.env.NEXT_PUBLIC_SITE_URL;
   if (!config || !origin)
@@ -39,4 +52,3 @@ export async function GET(request: Request) {
     },
   );
 }
-export const POST = GET;

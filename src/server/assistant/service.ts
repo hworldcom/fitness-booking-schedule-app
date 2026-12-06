@@ -16,7 +16,7 @@ import {
 import { assistantConfig, type AssistantConfig } from "./config";
 import { openAIProvider } from "./providers/openai";
 import type { AuthorizedActor } from "@/server/authorization/contracts";
-import { stageOneTools } from "./stage-one";
+import { stageOneTools, stageOnePending } from "./stage-one";
 
 export function assistantPrincipal(
   config: AssistantConfig,
@@ -102,6 +102,46 @@ export function assistantDependencies(
       settleAssistantBudget(config, operation, usage, provider.billing),
     tools: stageOneTools(),
   };
+}
+// Recovery reads use one fresh authenticated context, including current
+// eligibility and the existing actor-locked journal operation.
+export async function assistantPending(config: AssistantConfig, scope: string) {
+  const result = await withAuthorizedActor(
+    async (tx, actor) => {
+      const projection = await currentActorProjection(tx, actor);
+      return assistantPendingForActor(
+        config,
+        actor,
+        projection.coachAccess.status,
+        await assistantPremium(tx),
+        scope,
+        (principal) => stageOnePending(tx, principal),
+      );
+    },
+    { rethrow: (error) => error instanceof AssistantError },
+  );
+  if (result.status !== "authorized")
+    throw new AssistantError(
+      result.status === "unavailable" || result.status === "preview"
+        ? "unavailable"
+        : "denied",
+    );
+  return result.value;
+}
+export async function assistantPendingForActor(
+  config: AssistantConfig,
+  actor: AuthorizedActor,
+  coachStatus: string,
+  premium: boolean,
+  expectedScope: string,
+  read: (
+    principal: AssistantPrincipal,
+  ) => Promise<import("@/domain/assistant").AssistantToolResult | null>,
+) {
+  const principal = assistantPrincipal(config, actor, coachStatus, premium);
+  if (!principal || principal.scope !== expectedScope)
+    throw new AssistantError("denied");
+  return { scope: principal.scope, pending: await read(principal) };
 }
 export async function assistantStatus() {
   const config = assistantConfig();

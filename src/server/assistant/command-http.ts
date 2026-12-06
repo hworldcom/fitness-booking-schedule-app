@@ -128,3 +128,45 @@ export async function assistantCommandHttp(
     );
   }
 }
+
+// Unlike mutation handling, this read's port combines current authorization
+// and recovery in the same transaction. Failed/expired reads are never empty.
+export async function assistantPendingHttp(
+  request: Request,
+  read: (
+    scope: string,
+  ) => Promise<{ scope: string; pending: AssistantToolResult | null }>,
+  timeout = 30000,
+) {
+  try {
+    if (request.method !== "GET")
+      return assistantResponse({ state: "invalid" }, 405);
+    const url = new URL(request.url),
+      scope = url.searchParams.get("scope") ?? "";
+    if (
+      !/^[a-f0-9]{64}$/.test(scope) ||
+      url.searchParams.getAll("scope").length !== 1 ||
+      [...url.searchParams.keys()].some((key) => key !== "scope")
+    )
+      throw new AssistantError("invalid");
+    const signal = AbortSignal.any([
+      request.signal,
+      AbortSignal.timeout(timeout),
+    ]);
+    const result = await assistantUntil(signal, read(scope));
+    if (result.scope !== scope) throw new AssistantError("denied");
+    if (
+      result.pending !== null &&
+      (!assistantRecord(result.pending) ||
+        !assistantUuid(result.pending.operationId))
+    )
+      throw new AssistantError("unknown");
+    return assistantResponse({ state: "ready", ...result });
+  } catch (error) {
+    const state = error instanceof AssistantError ? error.code : "unavailable";
+    return assistantResponse(
+      { state },
+      state === "invalid" ? 400 : state === "denied" ? 403 : 503,
+    );
+  }
+}

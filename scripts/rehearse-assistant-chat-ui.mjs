@@ -183,6 +183,8 @@ try {
     readinessDelay = 0,
     readinessReads = 0,
     commandReads = 0,
+    commandReadDelay = 0,
+    commandReadFailure = false,
     subject = "30400000-0000-4000-8000-000000000001",
     scope = "a".repeat(64),
     pendingRecord = null;
@@ -219,6 +221,10 @@ try {
     if (url.pathname === "/api/assistant/commands") {
       if (route.request().method() === "GET") {
         commandReads++;
+        if (commandReadDelay)
+          await new Promise((resolve) => setTimeout(resolve, commandReadDelay));
+        if (commandReadFailure)
+          return route.fulfill({ status: 503, json: { state: "unavailable" } });
         if (readinessDelay)
           await new Promise((resolve) => setTimeout(resolve, readinessDelay));
         return route.fulfill({
@@ -534,6 +540,54 @@ try {
     readinessDelay = 0;
     pass(
       `${width}px slow authenticated readiness, keyboard entry and no auto-send`,
+    );
+  }
+  for (const width of [1440, 375, 320]) {
+    await pageObject.setViewportSize({ width, height: 852 });
+    mode = "ready";
+    await pageObject.goto(base + "/coach", {
+      waitUntil: "networkidle",
+      timeout: 90000,
+    });
+    await expect(entry()).toHaveCount(1);
+    await entry().click();
+    await expect(dialog()).toBeVisible();
+    await composer().fill("Show my working hours after recovery");
+    const before = posts,
+      reads = commandReads;
+    commandReadDelay = 15500;
+    await dialog()
+      .getByRole("button", { name: "Send message", exact: true })
+      .click();
+    await expect.poll(() => commandReads).toBeGreaterThan(reads);
+    assert.equal(posts, before, "Do not infer until recovery is verified");
+    await expect(composer()).toHaveValue(
+      "Show my working hours after recovery",
+    );
+    await expect.poll(() => posts, { timeout: 25000 }).toBe(before + 1);
+    await expect(dialog()).toContainText("Reply ready");
+    await expect(composer()).toHaveValue("");
+    commandReadDelay = 0;
+    commandReadFailure = true;
+    await composer().fill("Keep this draft on recovery failure");
+    await dialog()
+      .getByRole("button", { name: "Send message", exact: true })
+      .click();
+    await expect(dialog()).toContainText(
+      "Pending changes could not be checked",
+    );
+    assert.equal(posts, before + 1);
+    await expect(composer()).toHaveValue("Keep this draft on recovery failure");
+    await expect(dialog()).not.toContainText(
+      "The assistant is unavailable. Your message is still here.",
+    );
+    commandReadFailure = false;
+    await pageObject.screenshot({
+      path: path.join(output, `pending-recovery-failure-${width}.png`),
+    });
+    await pageObject.keyboard.press("Escape");
+    pass(
+      `${width}px slow pending recovery beyond15s sends once after verification; failed read keeps specific error/draft and sends no inference`,
     );
   }
   for (const width of [1440, 375, 320]) {

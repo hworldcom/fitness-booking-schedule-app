@@ -302,7 +302,7 @@ export function createAssistantChat(
           cache: "no-store",
           // Let the server's bounded recovery read finish before declaring
           // its outcome unknown; this never retries or executes a command.
-          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]),
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(35000)]),
         },
       );
       const value: unknown = await response.json();
@@ -546,7 +546,9 @@ export function createAssistantChat(
       if (epoch === generation)
         publish({
           busy: false,
-          notice: "The assistant is unavailable. Your message is still here.",
+          notice:
+            state.notice ||
+            "The assistant is unavailable. Your message is still here.",
         });
       return;
     }
