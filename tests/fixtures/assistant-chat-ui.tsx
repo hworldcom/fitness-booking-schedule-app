@@ -1,5 +1,5 @@
 "use client";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { AuthSessionProvider } from "@/auth/client/session-provider";
 import { ActorProvider } from "@/auth/client/actor-provider";
 import { AssistantProvider } from "@/assistant/client/assistant-provider";
@@ -17,6 +17,12 @@ export const assistantFixtureActor = {
   coachAccessStatus: "approved",
 } as const;
 export default function Fixture({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    document.documentElement.dataset.assistantFixtureHydrated = "true";
+    return () => {
+      delete document.documentElement.dataset.assistantFixtureHydrated;
+    };
+  }, []);
   return (
     <AuthSessionProvider
       initialSession={{

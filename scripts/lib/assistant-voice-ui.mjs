@@ -132,6 +132,7 @@ export async function rehearseAssistantVoiceUI({
       waitUntil: "networkidle",
       timeout: 60000,
     });
+    await expect(entry()).toHaveCount(1);
     await entry().click();
     await expect(
       dialog().getByText("Checking voice availability…", { exact: true }),
@@ -155,6 +156,7 @@ export async function rehearseAssistantVoiceUI({
   }
   fixture.available(false);
   await page.goto(base + "/coach", { waitUntil: "networkidle" });
+  await expect(entry()).toHaveCount(1);
   await entry().click();
   await expect(
     dialog().getByRole("button", {
@@ -176,6 +178,7 @@ export async function rehearseAssistantVoiceUI({
   await page.keyboard.press("Escape");
   fixture.available(true);
   fixture.statusDelay(0);
+  await expect(entry()).toHaveCount(1);
   await entry().click();
   await expect(record()).toBeEnabled();
   await page.waitForTimeout(2200);
@@ -191,6 +194,7 @@ export async function rehearseAssistantVoiceUI({
       waitUntil: "networkidle",
       timeout: 60000,
     });
+    await expect(entry()).toHaveCount(1);
     await entry().click();
     const before = fixture.posts(),
       uploads = fixture.voicePosts();
@@ -291,6 +295,7 @@ export async function rehearseAssistantVoiceUI({
     waitUntil: "networkidle",
     timeout: 60000,
   });
+  await expect(entry()).toHaveCount(1);
   await entry().click();
   await composer().fill("Preserve typed draft");
   await expect(record()).toBeDisabled();
@@ -307,6 +312,7 @@ export async function rehearseAssistantVoiceUI({
   await page.keyboard.press("Escape");
   assert.equal(await allStopped(), true);
   assert.equal(fixture.voicePosts(), uploads);
+  await expect(entry()).toHaveCount(1);
   await entry().click();
   await expect(composer()).toHaveValue("");
   pass(
@@ -463,6 +469,7 @@ export async function rehearseAssistantVoiceUI({
   fixture.voiceMode("ready");
   fixture.available(false);
   await page.keyboard.press("Escape");
+  await expect(entry()).toHaveCount(1);
   await entry().click();
   await expect(record()).toBeDisabled();
   const micCalls = await page.evaluate(() => window.__voiceRequests);
@@ -486,6 +493,7 @@ export async function rehearseAssistantVoiceUI({
   assert.equal(await allStopped(), true);
   fixture.mode("ready");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(entry()).toHaveCount(1);
   await entry().click();
   await expect(composer()).toHaveValue("");
   const stored = await page.evaluate(() =>
@@ -500,4 +508,82 @@ export async function rehearseAssistantVoiceUI({
   pass(
     "eligibility loss releases private audio and re-entry contains no retained transcript/storage",
   );
+  for (const width of [1440, 375, 320]) {
+    fixture.mode("spoken-hours");
+    fixture.speech("delayed");
+    await page.setViewportSize({ width, height: 852 });
+    const reads = fixture.speechReads();
+    await page.goto(base + "/coach", {
+      waitUntil: "networkidle",
+      timeout: 90000,
+    });
+    await expect(entry()).toHaveCount(1);
+    await entry().click();
+    await expect(dialog()).toBeVisible();
+    await expect.poll(() => fixture.speechReads()).toBeGreaterThan(reads);
+    await composer().fill("Show my working hours");
+    await page.keyboard.press("Enter");
+    await expect(dialog()).toContainText("Reply ready");
+    const aloud = () =>
+        dialog()
+          .getByRole("button", { name: "Read aloud", exact: true })
+          .last(),
+      before = fixture.speechPosts(),
+      localBefore = await page.evaluate(() => window.__spokenTexts.length);
+    await aloud().focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog()).toContainText("Preparing an OpenAI-generated voice");
+    await expect(dialog()).toContainText(
+      "Speaking with an AI-generated OpenAI voice",
+    );
+    assert.equal(fixture.speechPosts(), before + 1);
+    assert.equal(
+      await page.evaluate(() => window.__spokenTexts.length),
+      localBefore,
+    );
+    assert.match(fixture.speechTexts().at(-1), /five p\.m\. to seven p\.m\./);
+    await page.screenshot({
+      path: path.join(output, `cloud-speech-${width}.png`),
+    });
+    await dialog()
+      .getByRole("button", { name: "Stop playback", exact: true })
+      .first()
+      .click();
+    await expect(
+      dialog().getByRole("button", { name: "Stop playback", exact: true }),
+    ).toHaveCount(0);
+    // Cancellation during generation must not start audio or local fallback later.
+    await aloud().click();
+    await expect(dialog()).toContainText("Preparing an OpenAI-generated voice");
+    await dialog()
+      .getByRole("button", { name: "Stop playback", exact: true })
+      .first()
+      .click();
+    await page.waitForTimeout(1100);
+    await expect(
+      dialog().getByRole("button", { name: "Stop playback", exact: true }),
+    ).toHaveCount(0);
+    assert.equal(
+      await page.evaluate(() => window.__spokenTexts.length),
+      localBefore,
+    );
+    fixture.speech("failure");
+    const fallbackBefore = fixture.speechPosts();
+    await aloud().click();
+    await expect(dialog()).toContainText(
+      "Speaking reply with a local device voice",
+    );
+    assert.equal(fixture.speechPosts(), fallbackBefore + 1);
+    assert.equal(
+      await page.evaluate(() => window.__spokenTexts.length),
+      localBefore + 1,
+    );
+    await page.keyboard.press("Escape");
+    await expect(entry()).toBeFocused();
+    pass(
+      `${width}px generated speech preparation/disclosure/keyboard/Stop, cancelled late output and one-attempt local fallback`,
+    );
+  }
+  fixture.speech("unavailable");
+  fixture.mode("ready");
 }

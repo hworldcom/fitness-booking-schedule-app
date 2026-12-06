@@ -177,7 +177,6 @@ try {
   };
   let mode = "ready",
     sessionStatus = "signed-in",
-    actorReads = 0,
     posts = 0,
     expiry = null,
     actorDelay = 0,
@@ -191,14 +190,17 @@ try {
     voiceAvailable = voiceMode,
     voiceStatusDelay = 0,
     voiceStatusReads = 0,
-    voiceReplyMode = "ready";
+    voiceReplyMode = "ready",
+    speechMode = "unavailable",
+    speechPosts = 0,
+    speechReads = 0;
+  const speechTexts = [];
   const voiceAudio = [],
     inputs = [];
   const receipts = new Map();
   await pageObject.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/auth/actor") {
-      actorReads++;
       if (actorDelay) await new Promise((r) => setTimeout(r, actorDelay));
       return route.fulfill({ json: actor });
     }
@@ -253,6 +255,47 @@ try {
         pendingRecord = null;
       }
       return route.fulfill({ json: result });
+    }
+    if (url.pathname === "/api/assistant/speech") {
+      if (route.request().method() === "GET") {
+        speechReads++;
+        return route.fulfill({
+          json: {
+            state: speechMode === "unavailable" ? "unavailable" : "ready",
+            scope,
+          },
+        });
+      }
+      speechPosts++;
+      speechTexts.push(route.request().postDataJSON().text);
+      const selected = speechMode;
+      if (selected === "delayed")
+        await new Promise((resolve) => setTimeout(resolve, 900));
+      if (selected === "failure")
+        return route.fulfill({ status: 503, json: { state: "unavailable" } });
+      const wav = Buffer.alloc(44 + 24000 * 2 * 5);
+      wav.write("RIFF");
+      wav.writeUInt32LE(wav.length - 8, 4);
+      wav.write("WAVEfmt ", 8);
+      wav.writeUInt32LE(16, 16);
+      wav.writeUInt16LE(1, 20);
+      wav.writeUInt16LE(1, 22);
+      wav.writeUInt32LE(24000, 24);
+      wav.writeUInt32LE(48000, 28);
+      wav.writeUInt16LE(2, 32);
+      wav.writeUInt16LE(16, 34);
+      wav.write("data", 36);
+      wav.writeUInt32LE(wav.length - 44, 40);
+      return route.fulfill({
+        body: wav,
+        headers: {
+          "content-type": "audio/wav",
+          "x-assistant-scope": scope,
+          "x-assistant-request": route.request().headers()[
+            "x-assistant-request"
+          ],
+        },
+      });
     }
     if (url.pathname === "/api/assistant/voice") {
       if (route.request().method() === "GET") {
@@ -434,6 +477,12 @@ try {
       output,
       pass,
       fixture: {
+        speech: (value) => {
+          speechMode = value;
+        },
+        speechPosts: () => speechPosts,
+        speechTexts: () => speechTexts,
+        speechReads: () => speechReads,
         mode: (value) => {
           mode = value;
         },
@@ -462,7 +511,7 @@ try {
       waitUntil: "domcontentloaded",
       timeout: 90000,
     });
-    await expect(entry()).toBeVisible({ timeout: 20000 });
+    await expect(entry()).toHaveCount(1, { timeout: 20000 });
     // The public launcher is server-rendered now; wait for hydration before
     // exercising its keyboard handler, while the access response is delayed.
     await expect.poll(() => readinessReads).toBeGreaterThan(readsBefore);
@@ -565,9 +614,13 @@ try {
     await expect(composer()).toHaveCount(0);
     await pageObject.keyboard.press("Escape");
     for (const route of ["/", "/account", "/messages", "/sign-in"]) {
-      const beforeActor = actorReads;
       await pageObject.goto(base + route, { waitUntil: "networkidle" });
-      await expect.poll(() => actorReads).toBeGreaterThan(beforeActor);
+      // The initial server fixture intentionally starts signed in. Wait for
+      // all parent subscriptions before simulating external sign-out.
+      await expect(pageObject.locator("html")).toHaveAttribute(
+        "data-assistant-fixture-hydrated",
+        "true",
+      );
       await pageObject.evaluate(() =>
         window.dispatchEvent(new Event("movx-auth-session")),
       );

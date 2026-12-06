@@ -11,6 +11,12 @@ import { createAssistantVoice, VoiceError } from "./voice-controller";
 import { captureBrowserVoice } from "./browser-voice-capture";
 import { transcribeBrowserVoice, voiceReadiness } from "./voice-transport";
 import { browserDeviceSpeech } from "./device-speech";
+import {
+  createReplySpeech,
+  SpeechPlaybackError,
+  type ReplySpeechMode,
+} from "./reply-speech";
+import { cloudSpeech, playCloudSpeech, speechReadiness } from "./cloud-speech";
 
 export function useAssistantVoice(
   chat: AssistantChat,
@@ -28,14 +34,22 @@ export function useAssistantVoice(
     voice.snapshot,
     voice.snapshot,
   );
-  const speech = useRef<ReturnType<typeof browserDeviceSpeech>>(null),
+  const speech = useRef<ReturnType<typeof createReplySpeech>>(null),
+    localSpeech = useRef<ReturnType<typeof browserDeviceSpeech>>(null),
+    cloudReady = useRef(false),
     checking = useRef<AbortController | null>(null);
   const [ready, setReady] = useState(false),
     [checkingReady, setChecking] = useState(true),
     [speechAvailable, setSpeechAvailable] = useState(false),
     [speaking, setSpeaking] = useState<string | null>(null),
     [notice, setNotice] = useState("");
+  const [speechMode, setSpeechMode] = useState<ReplySpeechMode>("local");
   const identity = `${state.scope}:${path}`;
+  const [cloudStatus, setCloudStatus] = useState<{
+    identity: string;
+    ready: boolean;
+  }>({ identity: "", ready: false });
+  const cloudAvailable = cloudStatus.identity === identity && cloudStatus.ready;
   const blocked =
     state.busy || !!state.pending || recording.errorCode === "denied";
   const [previousIdentity, setPreviousIdentity] = useState(identity);
@@ -99,8 +113,16 @@ export function useAssistantVoice(
     return checkReadiness();
   };
   useEffect(() => {
-    speech.current = browserDeviceSpeech();
-    const update = () => setSpeechAvailable(!!speech.current?.available());
+    localSpeech.current = browserDeviceSpeech();
+    speech.current = createReplySpeech({
+      cloud: cloudSpeech,
+      play: playCloudSpeech,
+      local: (text, done, failed) =>
+        localSpeech.current?.play(text, done, failed) ?? false,
+      stopLocal: () => localSpeech.current?.stop(),
+      id: () => crypto.randomUUID(),
+    });
+    const update = () => setSpeechAvailable(!!localSpeech.current?.available());
     const stop = () => {
       if (document.hidden) {
         voice.cancel();
@@ -119,6 +141,38 @@ export function useAssistantVoice(
       document.removeEventListener("visibilitychange", stop);
     };
   }, [voice]);
+  useEffect(() => {
+    const c = new AbortController(),
+      scope = state.scope;
+    cloudReady.current = false;
+    if (scope)
+      void speechReadiness(
+        scope,
+        AbortSignal.any([c.signal, AbortSignal.timeout(30000)]),
+      )
+        .then((ready) => {
+          if (!c.signal.aborted && chat.snapshot().scope === scope) {
+            cloudReady.current = ready;
+            setCloudStatus({ identity, ready });
+          }
+        })
+        .catch((error) => {
+          if (
+            !c.signal.aborted &&
+            chat.snapshot().scope === scope &&
+            error instanceof SpeechPlaybackError &&
+            error.denied
+          ) {
+            speech.current?.stop();
+            void chat.readiness();
+          }
+        });
+    return () => {
+      c.abort();
+      cloudReady.current = false;
+      speech.current?.stop();
+    };
+  }, [state.scope, path, chat, identity]);
   useEffect(() => {
     checking.current?.abort();
     voice.cancel();
@@ -166,8 +220,10 @@ export function useAssistantVoice(
     active,
     ready,
     checkingReady,
-    speechAvailable,
+    speechAvailable: speechAvailable || cloudAvailable,
     speaking,
+    speechMode,
+    cloudAvailable,
     notice,
     reset,
     stopSpeech,
@@ -203,22 +259,25 @@ export function useAssistantVoice(
       await voice.start(current.scope);
     },
     say(id: string, text: string) {
-      if (active) return;
+      const current = chat.snapshot();
+      if (active || current.busy || current.pending || !current.scope) return;
       setNotice("");
       setSpeaking(id);
-      if (
-        !speech.current?.play(
-          text,
-          () => setSpeaking(null),
-          () => {
-            setSpeaking(null);
-            setNotice(
-              "Local playback is unavailable. The reply is still in chat.",
-            );
-          },
-        )
-      )
-        setSpeaking(null);
+      void speech.current?.play(
+        current.scope,
+        text,
+        cloudAvailable && cloudReady.current,
+        setSpeechMode,
+        () => setSpeaking(null),
+        (denied) => {
+          setSpeaking(null);
+          if (denied) {
+            void chat.readiness();
+            return;
+          }
+          setNotice("Playback is unavailable. The reply is still in chat.");
+        },
+      );
     },
   };
 }

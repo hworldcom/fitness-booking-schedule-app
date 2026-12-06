@@ -120,7 +120,12 @@ export async function assistantUntil<T>(
   signal: AbortSignal,
   work: Promise<T>,
 ): Promise<T> {
-  if (signal.aborted) throw new AssistantError("cancelled");
+  if (signal.aborted) {
+    // Work may already have rejected while the caller evaluated its arguments.
+    // Observe it even when cancellation wins before Promise.race is attached.
+    void work.catch(() => {});
+    throw new AssistantError("cancelled");
+  }
   let cancel: () => void = () => {};
   try {
     return await Promise.race([

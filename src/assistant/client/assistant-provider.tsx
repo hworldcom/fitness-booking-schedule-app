@@ -58,7 +58,6 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
           actor.profile.slug,
           actor.demoRun.slug,
           actor.role,
-          view,
         ].join(":")
       : "inactive";
   const [previousIdentity, setPreviousIdentity] = useState(verifiedIdentity);
@@ -121,7 +120,9 @@ function AssistantSession({
       chat.suspend();
       return;
     }
-    if (!eligible) chat.suspend();
+    // Clear private conversation on workspace departure without remounting
+    // the page/router. Unverified same-subject renewal above only suspends.
+    if (!eligible) chat.clear();
     const focus = () => {
       void chat.readiness({ recover: eligible });
     };
@@ -735,9 +736,19 @@ function Conversation({
               </button>
             </label>
           )}
+          {audio.cloudAvailable && (
+            <p className="assistant-voice-hint">
+              Read aloud uses an AI-generated OpenAI voice and the shared AI
+              budget. A device voice is the fallback.
+            </p>
+          )}
           <p role="status" aria-live="polite">
             {audio.speaking
-              ? "Speaking reply with a local device voice."
+              ? audio.speechMode === "preparing"
+                ? "Preparing an OpenAI-generated voice. This uses the shared AI budget."
+                : audio.speechMode === "cloud"
+                  ? "Speaking with an AI-generated OpenAI voice."
+                  : "Speaking reply with a local device voice. Cloud speech may be unavailable."
               : audio.checkingReady
                 ? "Checking voice availability…"
                 : audio.recording.notice ||
