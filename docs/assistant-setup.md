@@ -95,6 +95,22 @@ Chat and recorded voice are available to the existing eligible fictional pilot a
 
 Source validation: `npm run test:assistant-voice-ui` extends the existing chat UI fixture on free3214 with synthetic Chrome microphone input, actual MediaRecorder/codec conversion and mocked transcription/local speech. It checks 1440/375/320 px, editable transcript/explicit Send, permission/revocation/cancellation, no automatic retry, local-only playback and actor fencing, followed by existing chat regressions. It requires Node24, locked dependencies and Chrome. Pure controller/codec tests are in `tests/assistant-voice.test.ts`; bounded server/API/provider fixtures are in `tests/server/assistant-voice.test.ts`. `npm run test:assistant-voice-integration` extends the Stage1 disposable Auth/API/SQL rehearsal on free55421/55422/55424/3169 with a fixture audio policy and mocked provider wire, synthetic browser capture, charge/no-domain-write assertions, unknown holds and all 13 tools using authenticated transcription/channel=voice. Run serially with retained traffic idle. These tests do not establish real microphone, physical iOS Safari, live provider or retained policy activation. Those remain MOV-305 acceptance work until separately observed and recorded. No raw user recording belongs in test evidence.
 
+## Shared UAT and local assistant (MOV-342)
+
+On 6 December 2026, the owner selected **shared UAT accounts/data and one AI budget** for the hosted UAT app and local hosted-dev app. Both use the hosted dev database, the same `uat-shared` financial authority, text/audio policies and selected verified coach account. The first eligible premium coach is `hoangworldcom@gmail.com`. Sign in normally with that UAT account at either [UAT](https://uat.movx.club) or [local hosted dev](http://localhost:3217). Changing coaching records locally changes the same UAT records.
+
+The separate Docker dataset is preserved with paid AI disabled. Its December spending and unknown holds remain immutable; EUR 0.4930414 is carried into the hosted December allowance as pinned overhead, leaving EUR 4.5069586 before subsequent shared usage. This is one EUR 5 all-inclusive monthly pool, not an allowance per server. Conservative EUR 2/USD ×2 extras and the original 31 December policy deadline remain. The existing provider key expires on 30 December; changing or renewing it remains an explicit owner operation.
+
+The private ignored `.env.assistant-uat.local` contains the existing restricted hosted runtime, narrow budget-worker connection and server-only assistant settings. It is not copied into Git or a deployment source archive. To restart shared local development from this checkout after stopping the existing owned port3217 app:
+
+```sh
+node --env-file=.env.assistant-uat.local scripts/start-hosted-development.mjs
+```
+
+This explicit hosted launcher performs no migration or provisioning. Ordinary `npm run dev` still selects Docker. Do not copy the fictional local pilot into UAT, rotate credentials to repair access, restore an old backup over new activity or re-enable a second Docker spending pool.
+
+[MOV-342](https://linear.app/movx/issue/MOV-342) owns exact release/deployment identifiers, private backups, schema69→78 installation, role/policy/premium receipts and shared-runtime verification. Source rollback uses the same-version AI-disabled candidate with the marketplace-listing filter; the older pre-assistant UAT consumer can expose newly unlisted profiles and is not a general rollback target. Preserve all additive schemas, consent choices and budget/command history. Physical iOS and authenticated microphone acceptance remain under MOV-305; guest/configuration/SQL proof does not replace them. Production was not changed.
+
 ## Paid admission and provider contract
 
 Read active immutable cost terms through worker-only app.ai_budget_policy_terms(authority,policy,environment). It excludes owner review references, ledger balances and account data. Adapter identity/capabilities/cost basis must match before reservation. A policy rotation between terms and reservation is rejected by the original reserve gate. Ordinary browser/runtime/other workers cannot call this terms read or inspect private tables.
