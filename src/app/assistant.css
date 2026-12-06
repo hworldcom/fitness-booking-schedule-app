@@ -66,6 +66,39 @@ body:has(.assistant-dialog[open]) {
   height: calc(var(--assistant-height, 100dvh) - 108px);
   min-height: 0;
 }
+.assistant-access {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  max-height: calc(100dvh - 120px);
+  padding: 24px 0;
+  overflow-y: auto;
+  color: #29483b;
+  line-height: 1.6;
+}
+.assistant-access h3,
+.assistant-access p {
+  margin: 0;
+}
+.assistant-access a,
+.assistant-access button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid #416957;
+  border-radius: 12px;
+  background: #214d3b;
+  color: white;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.assistant-access button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
 .assistant-toolbar {
   display: flex;
   align-items: center;

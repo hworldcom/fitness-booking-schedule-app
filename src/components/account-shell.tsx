@@ -32,9 +32,9 @@ export function AccountShell({
           <Brand />
         </Link>
         <div className="account-shell-actions">
+          <AssistantEntry />
           {actor.status === "authorized" ? (
             <>
-              <AssistantEntry />
               <Link
                 href="/messages"
                 className="account-messages-link"

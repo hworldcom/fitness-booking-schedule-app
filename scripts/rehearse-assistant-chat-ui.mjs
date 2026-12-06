@@ -85,6 +85,9 @@ try {
   );
   const page = `import Link from "next/link";export default function Page(){return <div style={{minHeight:1200,padding:24}}><h1>Owned assistant fixture</h1><p>Fictional coach setup. No real data is loaded.</p><Link href="/coach/session-types">Session types fixture</Link><br/><Link href="/profile/coach">Coach profile fixture</Link><br/><Link href="/account">Account fixture</Link><br/><Link href="/sessions/calendar">Athlete view fixture</Link></div>}`;
   for (const route of [
+    "",
+    "messages",
+    "sign-in",
     "coach",
     "coach/session-types",
     "profile/coach",
@@ -173,10 +176,13 @@ try {
     coachAccessStatus: "approved",
   };
   let mode = "ready",
+    sessionStatus = "signed-in",
+    actorReads = 0,
     posts = 0,
     expiry = null,
     actorDelay = 0,
     readinessDelay = 0,
+    readinessReads = 0,
     subject = "30400000-0000-4000-8000-000000000001",
     scope = "a".repeat(64),
     pendingRecord = null;
@@ -189,17 +195,21 @@ try {
   await pageObject.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/auth/actor") {
+      actorReads++;
       if (actorDelay) await new Promise((r) => setTimeout(r, actorDelay));
       return route.fulfill({ json: actor });
     }
     if (url.pathname === "/api/auth/session")
       return route.fulfill({
-        json: {
-          status: "signed-in",
-          subject,
-          email: "fixture@example.invalid",
-          expiresAt: expiry,
-        },
+        json:
+          sessionStatus === "signed-in"
+            ? {
+                status: "signed-in",
+                subject,
+                email: "fixture@example.invalid",
+                expiresAt: expiry,
+              }
+            : { status: "signed-out" },
       });
     if (url.pathname === "/api/assistant/commands") {
       if (route.request().method() === "GET") {
@@ -274,24 +284,27 @@ try {
         json: { status: "unavailable", count: 0, items: [] },
       });
     if (route.request().method() === "GET") {
+      readinessReads++;
       if (readinessDelay)
         await new Promise((resolve) => setTimeout(resolve, readinessDelay));
       return route.fulfill({
         json:
           mode === "hidden"
             ? { state: "denied" }
-            : {
-                state:
-                  mode === "limit"
-                    ? "exhausted"
-                    : mode === "unavailable"
-                      ? "unavailable"
-                      : "ready",
-                scope,
-                ...(mode === "limit"
-                  ? { resetsAt: "2026-12-01T00:00:00+01:00" }
-                  : {}),
-              },
+            : mode === "unverified"
+              ? { state: "unavailable" }
+              : {
+                  state:
+                    mode === "limit"
+                      ? "exhausted"
+                      : mode === "unavailable"
+                        ? "unavailable"
+                        : "ready",
+                  scope,
+                  ...(mode === "limit"
+                    ? { resetsAt: "2026-12-01T00:00:00+01:00" }
+                    : {}),
+                },
       });
     }
     posts++;
@@ -387,6 +400,8 @@ try {
     });
   });
   const entry = () => pageObject.locator(".assistant-entry:visible"),
+    accessDialog = () =>
+      pageObject.getByRole("dialog", { name: "AI assistant", exact: true }),
     dialog = () => pageObject.getByRole("dialog", { name: "Coach assistant" }),
     composer = () =>
       pageObject.getByRole("textbox", { name: "Message your assistant" });
@@ -419,14 +434,18 @@ try {
     await pageObject.setViewportSize({ width, height: 852 });
     readinessDelay = 5500;
     const before = posts;
+    const readsBefore = readinessReads;
     await pageObject.goto(base + "/coach", {
       waitUntil: "domcontentloaded",
       timeout: 90000,
     });
     await expect(entry()).toBeVisible({ timeout: 20000 });
+    // The public launcher is server-rendered now; wait for hydration before
+    // exercising its keyboard handler, while the access response is delayed.
+    await expect.poll(() => readinessReads).toBeGreaterThan(readsBefore);
     await entry().focus();
     await pageObject.keyboard.press("Enter");
-    await expect(dialog()).toBeVisible();
+    await expect(dialog()).toBeVisible({ timeout: 20000 });
     await composer().fill("Show my hours");
     await expect(
       dialog().getByRole("button", { name: "Send message", exact: true }),
@@ -439,6 +458,95 @@ try {
       `${width}px slow authenticated readiness, keyboard entry and no auto-send`,
     );
   }
+  for (const width of [1440, 375, 320]) {
+    await pageObject.setViewportSize({ width, height: 852 });
+    for (const denied of ["hidden", "unverified"]) {
+      mode = denied;
+      const before = posts;
+      await pageObject.goto(base + "/coach", { waitUntil: "networkidle" });
+      await expect(entry()).toHaveCount(1);
+      await entry().focus();
+      await pageObject.keyboard.press("Enter");
+      await expect(accessDialog()).toBeVisible();
+      await expect(
+        accessDialog().getByText("Available with Premium", { exact: true }),
+      ).toBeVisible();
+      await expect(composer()).toHaveCount(0);
+      await expect(
+        pageObject.getByRole("button", { name: "Record message", exact: true }),
+      ).toHaveCount(0);
+      const bounds = await accessDialog().boundingBox();
+      assert.ok(
+        bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1,
+      );
+      await accessDialog()
+        .getByRole("button", { name: "Check access", exact: true })
+        .click();
+      await expect(
+        accessDialog().getByRole("button", {
+          name: "Check access",
+          exact: true,
+        }),
+      ).toBeEnabled();
+      assert.equal(posts, before);
+      await pageObject.screenshot({
+        path: path.join(output, `premium-access-${denied}-${width}.png`),
+      });
+      if (denied === "hidden") {
+        mode = "ready";
+        await accessDialog()
+          .getByRole("button", { name: "Check access", exact: true })
+          .click();
+        await expect(dialog()).toBeVisible();
+        await expect(composer()).toHaveValue("");
+        assert.equal(posts, before, "Access recovery never submits a message");
+      }
+      await pageObject.keyboard.press("Escape");
+      await expect(entry()).toBeFocused();
+    }
+    sessionStatus = "signed-out";
+    await pageObject.evaluate(() =>
+      window.dispatchEvent(new Event("movx-auth-session")),
+    );
+    await expect(
+      pageObject.getByRole("button", {
+        name: "Account menu for Fixture Coach",
+      }),
+    ).toHaveCount(0);
+    await entry().click();
+    await expect(
+      accessDialog().getByRole("link", { name: "Sign in", exact: true }),
+    ).toBeVisible();
+    await expect(composer()).toHaveCount(0);
+    await pageObject.keyboard.press("Escape");
+    for (const route of ["/", "/account", "/messages", "/sign-in"]) {
+      const beforeActor = actorReads;
+      await pageObject.goto(base + route, { waitUntil: "networkidle" });
+      await expect.poll(() => actorReads).toBeGreaterThan(beforeActor);
+      await pageObject.evaluate(() =>
+        window.dispatchEvent(new Event("movx-auth-session")),
+      );
+      await expect(
+        pageObject.getByRole("button", {
+          name: "Account menu for Fixture Coach",
+        }),
+      ).toHaveCount(0);
+      await expect(entry()).toHaveCount(1);
+      await entry().click();
+      await expect(
+        accessDialog().getByRole("link", { name: "Sign in", exact: true }),
+      ).toBeVisible();
+      await expect(composer()).toHaveCount(0);
+      await pageObject.keyboard.press("Escape");
+      await expect(entry()).toBeFocused();
+    }
+    sessionStatus = "signed-in";
+    mode = "ready";
+    pass(
+      `${width}px public Premium gate, denied/unverified retry, guest sign-in and no private controls`,
+    );
+  }
+  mode = "ready";
   // MOV-335: a complete review is distinct from a missing-detail question.
   for (const width of [1440, 375, 320]) {
     await pageObject.setViewportSize({ width, height: 852 });
@@ -610,11 +718,12 @@ try {
   expiry = Date.now() / 1000 + 3600;
   actorDelay = 500;
   await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(pageObject.locator(".assistant-entry")).toHaveCount(0);
   await expect(entry()).toHaveCount(1);
   actorDelay = 0;
   await entry().click();
-  await expect(composer()).toHaveValue("Keep across renewal");
+  await expect(composer()).toHaveValue("Keep across renewal", {
+    timeout: 10000,
+  });
   await pageObject.keyboard.press("Escape");
   pass(
     "same-subject session renewal hides unverified projection and retains tab memory",
@@ -679,10 +788,14 @@ try {
   await pageObject.setViewportSize({ width: 320, height: 852 });
   pass("reduced visual viewport keeps composer usable");
   mode = "hidden";
-  await pageObject.keyboard.press("Escape");
   await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(pageObject.locator(".assistant-entry")).toHaveCount(0);
-  pass("server revocation hides entry and clears conversation");
+  await expect(dialog()).toHaveCount(0);
+  await expect(entry()).toHaveCount(1);
+  await entry().click();
+  await expect(accessDialog()).toBeVisible();
+  await expect(composer()).toHaveCount(0);
+  await pageObject.keyboard.press("Escape");
+  pass("server revocation keeps public entry and clears private conversation");
   mode = "ready";
   await pageObject.goto(base + "/coach");
   await entry().click();
@@ -691,7 +804,20 @@ try {
   await pageObject
     .getByRole("link", { name: "Athlete view fixture", exact: true })
     .click();
-  await expect(pageObject.locator(".assistant-entry")).toHaveCount(0);
+  await expect(pageObject).toHaveURL(base + "/sessions/calendar", {
+    timeout: 20000,
+  });
+  await expect(entry()).toHaveCount(1);
+  await entry().click();
+  await expect(accessDialog()).toBeVisible();
+  await expect(composer()).toHaveCount(0);
+  await expect(
+    accessDialog().getByRole("link", {
+      name: "Open coach workspace",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await pageObject.keyboard.press("Escape");
   await pageObject.goto(base + "/coach");
   await entry().click();
   await expect(composer()).toHaveValue("");

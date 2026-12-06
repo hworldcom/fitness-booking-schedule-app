@@ -34,6 +34,7 @@ import { sessionUuid } from "@/domain/session-types";
 
 const Context = createContext<{
   chat: AssistantChat;
+  expanded: boolean;
   open: (trigger: HTMLButtonElement) => void;
 } | null>(null);
 export function AssistantProvider({ children }: { children: ReactNode }) {
@@ -82,6 +83,7 @@ function AssistantSession({
   const router = useRouter(),
     path = usePathname();
   const opener = useRef<HTMLButtonElement | null>(null);
+  const [accessOpen, setAccessOpen] = useState(false);
   const [chat] = useState(() =>
     createAssistantChat(fetch, () => {
       window.dispatchEvent(new Event("movx-assistant-committed"));
@@ -94,6 +96,14 @@ function AssistantSession({
     chat.snapshot,
   );
   useEffect(() => () => chat.clear(), [chat]);
+  useEffect(() => {
+    const leave = () => setAccessOpen(false);
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, []);
+  useEffect(() => {
+    if (accessOpen && eligible && state.scope) chat.open();
+  }, [accessOpen, eligible, state.scope, chat]);
   useEffect(() => {
     if (!eligible) {
       chat.suspend();
@@ -121,54 +131,53 @@ function AssistantSession({
   useEffect(() => {
     if (eligible) void chat.readiness();
   }, [chat, eligible, path]);
+  const close = () => {
+    setAccessOpen(false);
+    chat.close();
+    requestAnimationFrame(() => {
+      if (opener.current?.isConnected)
+        opener.current.focus({ preventScroll: true });
+    });
+  };
   return (
     <Context.Provider
-      value={
-        eligible
-          ? {
-              chat,
-              open: (trigger) => {
-                opener.current = trigger;
-                chat.open();
-              },
-            }
-          : null
-      }
+      value={{
+        chat,
+        expanded: accessOpen || (eligible && state.open),
+        open: (trigger) => {
+          opener.current = trigger;
+          if (eligible && state.scope) chat.open();
+          else setAccessOpen(true);
+        },
+      }}
     >
       {children}
-      {eligible && state.scope && <AssistantEntry floating />}
-      {eligible && state.open && state.scope && (
-        <Conversation
-          chat={chat}
-          onClose={() => {
-            chat.close();
-            requestAnimationFrame(() => {
-              if (opener.current?.isConnected)
-                opener.current.focus({ preventScroll: true });
-            });
-          }}
+      <AssistantEntry floating />
+      {(accessOpen || state.open) && !(eligible && state.scope) && (
+        <AssistantAccess
+          eligible={eligible}
+          onRetry={() => chat.readiness()}
+          onClose={close}
         />
+      )}
+      {eligible && state.open && state.scope && (
+        <Conversation chat={chat} onClose={close} />
       )}
     </Context.Provider>
   );
 }
 export function AssistantEntry({ floating = false }: { floating?: boolean }) {
-  const context = useContext(Context),
-    chat = context?.chat;
-  // A static empty store keeps this hook unconditional outside the app provider.
-  const state = useSyncExternalStore(
-    chat?.subscribe ?? emptySubscribe,
-    chat?.snapshot ?? emptySnapshot,
-    chat?.snapshot ?? emptySnapshot,
-  );
-  if (!chat || !state?.scope) return null;
+  const context = useContext(Context);
+  if (!context) return null;
   return (
     <button
       type="button"
       className={`assistant-entry${floating ? " assistant-entry-floating" : " assistant-entry-header"}`}
-      style={floating && state.open ? { visibility: "hidden" } : undefined}
+      style={
+        floating && context.expanded ? { visibility: "hidden" } : undefined
+      }
       aria-haspopup="dialog"
-      aria-expanded={state.open}
+      aria-expanded={context.expanded}
       onClick={(event) => {
         context?.open(event.currentTarget);
       }}
@@ -178,8 +187,78 @@ export function AssistantEntry({ floating = false }: { floating?: boolean }) {
     </button>
   );
 }
-const emptySubscribe = () => () => {};
-const emptySnapshot = () => null;
+function AssistantAccess({
+  eligible,
+  onRetry,
+  onClose,
+}: {
+  eligible: boolean;
+  onRetry: () => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const { actor } = useActor(),
+    { session } = useAuthSession();
+  const [checking, setChecking] = useState(false);
+  const signedIn = session.status === "signed-in";
+  const hasCoachWorkspace =
+    actor.status === "authorized" &&
+    ["approved", "demo"].includes(actor.coachAccessStatus);
+  return (
+    <Modal
+      title="AI assistant"
+      eyebrow="PREMIUM FEATURE"
+      className="assistant-dialog"
+      onClose={onClose}
+    >
+      <div className="assistant-access">
+        <Bot size={32} aria-hidden="true" />
+        <h3>Available with Premium</h3>
+        <p>Use chat and voice to manage your coaching setup with AI.</p>
+        <p>
+          The assistant requires Premium access. This first release is available
+          to selected approved coaches.
+        </p>
+        {!signedIn ? (
+          <>
+            <p>Sign in to check your access.</p>
+            <Link href="/sign-in">Sign in</Link>
+          </>
+        ) : hasCoachWorkspace && !eligible ? (
+          <>
+            <p>Open your coach workspace to check assistant access.</p>
+            <Link href="/coach" onClick={onClose}>
+              Open coach workspace
+            </Link>
+          </>
+        ) : eligible ? (
+          <>
+            <p>
+              If you already have access, check again. A connection problem may
+              prevent us from verifying it.
+            </p>
+            <button
+              type="button"
+              disabled={checking}
+              onClick={async () => {
+                setChecking(true);
+                try {
+                  await onRetry();
+                } finally {
+                  setChecking(false);
+                }
+              }}
+            >
+              {checking ? "Checking access…" : "Check access"}
+            </button>
+            <span role="status">
+              {checking ? "Checking your assistant access." : ""}
+            </span>
+          </>
+        ) : null}
+      </div>
+    </Modal>
+  );
+}
 export function assistantContext(path: string): AssistantRequest["context"] {
   if (path.includes("external")) return "external-athletes";
   if (path.includes("session-types")) return "session-types";
