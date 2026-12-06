@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createDeviceSpeech } from "@/assistant/client/device-speech";
 import { spokenAssistantReply } from "@/assistant/spoken-reply";
+import { spokenEnglish, spokenDate } from "@/assistant/spoken-english";
 import {
   transcribeBrowserVoice,
   voiceReadiness,
@@ -299,9 +300,12 @@ test("spoken results use verified status and complete hours, omitting opaque IDs
       },
     ],
   });
-  assert.match(read, /Current information/);
-  assert.match(read, /09:00–12:00/);
-  assert.match(read, /14:00–18:00/);
+  assert.match(read, /Here are your working hours/);
+  assert.match(
+    read,
+    /On Tuesday, you're available from nine a\.m\. to noon and from two p\.m\. to six p\.m\. at Studio/,
+  );
+  assert.doesNotMatch(read, /09:00|14:00|hundred/);
   assert.doesNotMatch(read, /saved everything/);
   const unknown = spokenAssistantReply({
     role: "assistant",
@@ -340,7 +344,7 @@ test("spoken results use verified status and complete hours, omitting opaque IDs
       },
     ],
   });
-  assert.match(review, /Review this change/);
+  assert.match(review, /review this change/i);
   assert.match(review, /Pilot Annex/);
   assert.doesNotMatch(review, /opaque-id|private-signed/);
 });
@@ -430,14 +434,150 @@ test("spoken reads distinguish weekly inheritance from a day off and include vis
       },
     ],
   });
-  assert.match(value, /Follows recurring weekly hours/);
-  assert.match(value, /Day off/);
-  assert.doesNotMatch(value, /No working hours/);
+  assert.match(value, /follow your recurring weekly hours/);
+  assert.match(value, /day off/);
+  assert.doesNotMatch(value, /no working hours/);
   assert.match(value, /Default location: Annex/);
   assert.match(value, /Bookings disabled/);
   assert.match(value, /fictional@example.test/);
   assert.match(value, /Invitation status: pending/);
   assert.doesNotMatch(value, /123e4567|private-invitation-token/);
+});
+
+test("English readout uses everyday exact clocks, noon/midnight and complete ranges without changing identifiers", () => {
+  for (const [input, expected] of [
+    ["17:00", "five p.m."],
+    ["00:00–24:00", "midnight to midnight at the end of the day"],
+    ["09:05–12:00", "nine oh five a.m. to noon"],
+    ["00:00–00:15", "midnight to twelve fifteen a.m."],
+    ["23:30 - 24:00", "eleven thirty p.m. to midnight"],
+    ["5:30 PM until 7:45 PM", "five thirty p.m. to seven forty five p.m."],
+    ["12:00 AM to 12:00 PM", "midnight to noon"],
+    ["at 17:00.", "at five p.m."],
+  ])
+    assert.equal(spokenEnglish(input), expected);
+  for (const text of [
+    "24:30",
+    "25:00",
+    "17:75",
+    "record17:00",
+    "2026-12-11T17:00:00Z",
+    "fictional17:00@example.test",
+    "UTC+02:00",
+    "UTC-02:00",
+    "test+2026-12-11@example.test",
+    "test+17:00@example.test",
+  ])
+    assert.equal(spokenEnglish(text), text);
+  assert.equal(spokenDate("2026-12-11"), "Friday, December eleventh, 2026");
+  assert.equal(spokenDate("2026-02-30"), "2026-02-30");
+});
+
+test("natural narration preserves weekdays, venues, gaps and uncertainty and never mutates written results", () => {
+  const item: Parameters<typeof spokenAssistantReply>[0] = {
+    role: "assistant" as const,
+    text: "Saved everything",
+    results: [
+      {
+        state: "ready" as const,
+        data: {
+          message: "Current recurring weekly hours.",
+          timezone: "Europe/Berlin",
+          items: [
+            {
+              weekday: "Tuesday",
+              hours: [
+                { location: "Studio", hours: ["09:00–12:00", "17:00–19:00"] },
+                { location: "Annex", hours: ["20:00–21:15"] },
+              ],
+            },
+            { weekday: "Wednesday", hours: [] },
+            { date: "2026-12-11", mode: "weekly", hours: [] },
+            { date: "2026-12-12", mode: "unavailable", hours: [] },
+          ],
+        },
+      },
+    ],
+  };
+  const before = structuredClone(item),
+    text = spokenAssistantReply(item);
+  assert.match(
+    text,
+    /from nine a\.m\. to noon and from five p\.m\. to seven p\.m\. at Studio and from eight p\.m\. to nine fifteen p\.m\. at Annex/,
+  );
+  assert.match(text, /Wednesday, you have no working hours set/);
+  assert.match(
+    text,
+    /Friday, December eleventh, 2026, you follow your recurring weekly hours/,
+  );
+  assert.match(text, /Saturday, December twelfth, 2026, you have a day off/);
+  assert.match(text, /All times use Berlin time/);
+  assert.doesNotMatch(
+    text,
+    /Saved everything|Current recurring weekly hours|Europe\/Berlin|\d{2}:\d{2}/,
+  );
+  assert.deepEqual(item, before);
+  const unknown = spokenAssistantReply({
+    role: "assistant",
+    text: "Saved",
+    results: [
+      { state: "unknown", data: { summary: "Long detail ".repeat(190) } },
+    ],
+  });
+  assert.match(unknown, /Verify its outcome before requesting it again/);
+  assert.match(unknown, /More details are shown in chat/);
+  assert.ok(unknown.length <= 2048);
+  const laterUnknown = spokenAssistantReply({
+    role: "assistant",
+    text: "",
+    results: [
+      {
+        state: "ready",
+        data: { summary: "Long current information ".repeat(100) },
+      },
+      { state: "unknown" },
+    ],
+  });
+  assert.match(
+    laterUnknown,
+    /^A submitted change may have completed\. Verify its outcome/,
+  );
+  assert.match(laterUnknown, /More details are shown in chat/);
+  const dedup = spokenAssistantReply({
+    role: "assistant",
+    text: "",
+    results: [
+      {
+        state: "ready",
+        data: { summary: "Starts at 17:00.", message: "Starts at 17:00" },
+      },
+    ],
+  });
+  assert.equal(dedup.match(/Starts at/g)?.length, 1);
+  for (const state of ["unknown", "needs-input", "conflict"] as const) {
+    const pending = spokenAssistantReply({
+      role: "assistant",
+      text: "Saved",
+      results: [
+        {
+          state,
+          data: {
+            items: [
+              {
+                weekday: "Tuesday",
+                hours: [{ location: "Studio", hours: ["17:00–19:00"] }],
+              },
+            ],
+          },
+        },
+      ],
+    });
+    assert.doesNotMatch(
+      pending,
+      /you're available|Here are your working hours/,
+    );
+    assert.match(pending, /five p\.m\. to seven p\.m\./);
+  }
 });
 
 test("an old capture limit or error cannot stop or upload a later recording", async () => {

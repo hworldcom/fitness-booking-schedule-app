@@ -181,9 +181,26 @@ export async function rehearseAssistantVoiceUI({
     });
     await expect(send).toBeInViewport();
     await send.focus();
+    fixture.mode("spoken-hours");
     await page.keyboard.press("Enter");
     await expect(composer()).toHaveValue("");
     await expect(dialog()).toContainText("Reply ready");
+    await expect(dialog()).toContainText("17:00–19:00");
+    await dialog()
+      .getByRole("button", { name: "Read aloud", exact: true })
+      .last()
+      .click();
+    const spoken = await page.evaluate(() => window.__spokenTexts.at(-1));
+    assert.match(
+      spoken,
+      /On Tuesday, you're available from five p\.m\. to seven p\.m\. at Studio/,
+    );
+    assert.ok(!spoken.includes("17:00"));
+    await dialog()
+      .getByRole("button", { name: "Stop playback", exact: true })
+      .first()
+      .click();
+    fixture.mode("ready");
     assert.equal(fixture.inputs().at(-1).channel, "voice");
     assert.equal(
       fixture.inputs().at(-1).messages.at(-1).text,

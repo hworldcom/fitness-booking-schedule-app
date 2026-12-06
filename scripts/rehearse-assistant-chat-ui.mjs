@@ -299,7 +299,9 @@ try {
         text:
           mode === "delayed"
             ? "Late private reply"
-            : "Your coach setup is ready for review.",
+            : mode === "spoken-hours"
+              ? "Tuesday: 17:00–19:00 at Studio."
+              : "Your coach setup is ready for review.",
       },
       ...(["clarification", "review"].includes(mode)
         ? [
@@ -315,6 +317,27 @@ try {
                       : "Which training location should I use?",
                   ...(mode === "review" ? { applyMode: "review" } : {}),
                   href: "/coach",
+                },
+              },
+            },
+          ]
+        : []),
+      ...(mode === "spoken-hours"
+        ? [
+            {
+              type: "tool",
+              result: {
+                state: "ready",
+                data: {
+                  message: "Current recurring weekly hours.",
+                  timezone: "Europe/Berlin",
+                  href: "/coach",
+                  items: [
+                    {
+                      weekday: "Tuesday",
+                      hours: [{ location: "Studio", hours: ["17:00–19:00"] }],
+                    },
+                  ],
                 },
               },
             },
