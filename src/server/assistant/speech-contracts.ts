@@ -41,6 +41,7 @@ export type SpeechResult = Readonly<{
 }>;
 export type SpeechDependencies = Readonly<{
   authorize(scope?: string): Promise<AssistantPrincipal>;
+  revalidate(principal: AssistantPrincipal): Promise<AssistantPrincipal>;
   ready(
     principal: AssistantPrincipal,
   ): Promise<"ready" | "unavailable" | "exhausted">;

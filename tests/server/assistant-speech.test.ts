@@ -7,6 +7,7 @@ import {
   SPEECH_MODEL,
   speechUsage,
 } from "@/server/assistant/providers/openai-speech";
+import { createSpeechTiming } from "@/server/assistant/speech-timing";
 import { speechHttp, speechStatus } from "@/server/assistant/speech-http";
 import {
   SpeechSynthesisError,
@@ -60,6 +61,7 @@ function fixture(patch: Partial<SpeechDependencies> = {}) {
       events.push("authorize");
       return principal;
     },
+    revalidate: async (p) => deps.authorize(p.scope),
     ready: async () => "ready",
     operation: (_p, id) => id,
     reserve: async () => {
@@ -173,7 +175,6 @@ test("speech reserves before I/O, settles and rechecks access before returning p
   assert.equal((await r.arrayBuffer()).byteLength, 144);
   assert.deepEqual(f.events, [
     "authorize",
-    "authorize",
     "reserve",
     "synthesize",
     "settle",
@@ -190,7 +191,7 @@ test("speech reserves before I/O, settles and rechecks access before returning p
   let reads = 0;
   const g = fixture({
     authorize: async () => {
-      if (++reads === 3) throw new AssistantError("denied");
+      if (++reads === 2) throw new AssistantError("denied");
       return principal;
     },
   });
@@ -491,4 +492,155 @@ test("provider refuses with a fixed code without leaking raw packets or retrying
       await f.close();
     }
   }
+});
+
+test("speech timings attribute actual phases without changing audio, charging or authorization", async () => {
+  let clock = 0,
+    releases = 0;
+  const reports: unknown[] = [];
+  const timing = createSpeechTiming("synthesis", {
+    now: () => clock,
+    report: (value) => reports.push(value),
+  });
+  const f = fixture(),
+    original = f.deps;
+  const deps: SpeechDependencies = {
+    ...original,
+    authorize: async (scope) => {
+      clock += 7;
+      return original.authorize(scope);
+    },
+    revalidate: async (p) => {
+      clock += 7;
+      return original.revalidate(p);
+    },
+    ready: async (p) => {
+      clock += 11;
+      return original.ready(p);
+    },
+    reserve: async (...args) => {
+      clock += 13;
+      return original.reserve(...args);
+    },
+    synthesize: async (...args) => {
+      clock += 19;
+      return original.synthesize(...args);
+    },
+    settle: async (...args) => {
+      clock += 17;
+      return original.settle(...args);
+    },
+  };
+  const response = await speechHttp(
+    request(),
+    origin,
+    deps,
+    () => () => {
+      releases++;
+    },
+    60000,
+    timing,
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.arrayBuffer()).byteLength, 144);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.match(response.headers.get("server-timing")!, /generation;dur=19/);
+  assert.deepEqual(reports, [
+    {
+      kind: "synthesis",
+      outcome: "ready",
+      totalMs: 74,
+      phases: {
+        authorize: 7,
+        readiness: 11,
+        body: 0,
+        admission: 13,
+        generation: 19,
+        settlement: 17,
+        "authorize-before-playback": 7,
+      },
+    },
+  ]);
+  assert.equal(releases, 1);
+  assert.equal(f.charges.length, 1);
+  assert.deepEqual(f.events, [
+    "authorize",
+    "reserve",
+    "synthesize",
+    "settle",
+    "authorize",
+  ]);
+  timing.report("private unexpected content");
+  assert.equal(reports.length, 1);
+  for (const privateValue of [text, scope, principal.actor.authUserId])
+    assert.ok(!JSON.stringify(reports).includes(privateValue));
+});
+
+test("failed generation times independent unknown settlement without leaking errors or altering recovery", async () => {
+  let clock = 0;
+  const reports: unknown[] = [];
+  const timing = createSpeechTiming("synthesis", {
+    now: () => clock,
+    report: (value) => reports.push(value),
+  });
+  const f = fixture({
+    synthesize: async () => {
+      clock += 23;
+      throw Error("private provider message");
+    },
+    settle: async (_id, usage) => {
+      assert.equal(usage, null);
+      clock += 5;
+      return "unknown";
+    },
+  });
+  const response = await speechHttp(
+    request(),
+    origin,
+    f.deps,
+    () => () => {},
+    60000,
+    timing,
+  );
+  assert.equal(response.status, 503);
+  assert.deepEqual(reports, [
+    {
+      kind: "synthesis",
+      outcome: "unavailable",
+      totalMs: 28,
+      phases: {
+        authorize: 0,
+        readiness: 0,
+        body: 0,
+        admission: 0,
+        generation: 23,
+        "settlement-recovery": 5,
+      },
+    },
+  ]);
+  assert.match(
+    response.headers.get("server-timing")!,
+    /settlement-recovery;dur=5/,
+  );
+  assert.ok(!JSON.stringify(reports).includes("private provider message"));
+});
+
+test("timing telemetry failure cannot turn verified speech into a failed response", async () => {
+  const f = fixture(),
+    timing = createSpeechTiming("synthesis", {
+      now: () => 1,
+      report: () => {
+        throw Error("telemetry offline");
+      },
+    });
+  const response = await speechHttp(
+    request(),
+    origin,
+    f.deps,
+    () => () => {},
+    60000,
+    timing,
+  );
+  assert.equal(response.status, 200);
+  assert.equal(f.charges.length, 1);
 });

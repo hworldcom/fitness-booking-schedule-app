@@ -12,20 +12,34 @@ import {
   SpeechSynthesisError,
   type SpeechDependencies,
 } from "./speech-contracts";
+import { createSpeechTiming } from "./speech-timing";
 
-export async function speechStatus(deps: SpeechDependencies) {
+export async function speechStatus(
+  deps: SpeechDependencies,
+  timing = createSpeechTiming("status"),
+) {
+  let outcome = "unavailable";
   try {
     const principal = await deps.authorize();
-    return assistantResponse({
-      state: await deps.ready(principal),
-      scope: principal.scope,
-    });
+    timing.mark("readiness");
+    outcome = await deps.ready(principal);
+    return timing.attach(
+      assistantResponse({
+        state: outcome,
+        scope: principal.scope,
+      }),
+    );
   } catch (error) {
     const denied = error instanceof AssistantError && error.code === "denied";
-    return assistantResponse(
-      { state: denied ? "denied" : "unavailable" },
-      denied ? 403 : 503,
+    outcome = denied ? "denied" : "unavailable";
+    return timing.attach(
+      assistantResponse(
+        { state: denied ? "denied" : "unavailable" },
+        denied ? 403 : 503,
+      ),
     );
+  } finally {
+    timing.report(outcome);
   }
 }
 
@@ -35,6 +49,7 @@ export async function speechHttp(
   deps: SpeechDependencies,
   pressure: (scope: string) => () => void,
   timeout = 60000,
+  timing = createSpeechTiming("synthesis"),
 ) {
   const scope = request.headers.get("x-assistant-scope") ?? "",
     id = request.headers.get("x-assistant-request") ?? "";
@@ -54,16 +69,14 @@ export async function speechHttp(
     admitted = false,
     accounted = false,
     stage = "authorize",
-    rejection: string | undefined;
+    rejection: string | undefined,
+    outcome = "unavailable";
+  const mark = (next: Parameters<typeof timing.mark>[0]) => {
+    stage = next;
+    timing.mark(next);
+  };
   try {
-    const principal = await assistantUntil(signal, deps.authorize(scope));
-    if (principal.scope !== scope) throw new AssistantError("denied");
-    release = pressure(scope);
-    stage = "readiness";
-    const state = await assistantUntil(signal, deps.ready(principal));
-    if (state !== "ready")
-      throw new AssistantError(state === "exhausted" ? "limit" : "unavailable");
-    stage = "body";
+    mark("body");
     const declared = request.headers.get("content-length");
     if (
       !request.body ||
@@ -107,14 +120,19 @@ export async function speechHttp(
     )
       throw new AssistantError("invalid");
     const text = value.text;
-    stage = "authorize-before-admission";
-    const current = await assistantUntil(signal, deps.authorize(scope));
-    if (current.scope !== scope) throw new AssistantError("denied");
-    operation = deps.operation(current, id);
+    mark("authorize");
+    const principal = await assistantUntil(signal, deps.authorize(scope));
+    if (principal.scope !== scope) throw new AssistantError("denied");
+    release = pressure(scope);
+    mark("readiness");
+    const state = await assistantUntil(signal, deps.ready(principal));
+    if (state !== "ready")
+      throw new AssistantError(state === "exhausted" ? "limit" : "unavailable");
+    operation = deps.operation(principal, id);
     // Await admission itself to an unambiguous outcome before provider I/O.
-    stage = "admission";
+    mark("admission");
     const reservation = await deps.reserve(
-      current,
+      principal,
       operation,
       createHash("sha256").update(bytes).digest("hex"),
     );
@@ -128,13 +146,13 @@ export async function speechHttp(
       );
     admitted = true;
     if (signal.aborted) throw new AssistantError("cancelled");
-    stage = "generation";
+    mark("generation");
     const result = await assistantUntil(signal, deps.synthesize(text, signal));
     rejection = ["incomplete", "usage", "audio", "transcript"].find(
       (value) => value === result.rejection,
     );
     // Charge accounting is independent of browser cancellation and access loss.
-    stage = "settlement";
+    mark("settlement");
     const settled = await deps.settle(operation, result.usage);
     accounted = true;
     if (
@@ -144,23 +162,28 @@ export async function speechHttp(
     )
       throw new AssistantError("unavailable");
     if (signal.aborted) throw new AssistantError("cancelled");
-    stage = "authorize-before-playback";
-    const verified = await assistantUntil(signal, deps.authorize(scope));
+    mark("authorize-before-playback");
+    const verified = await assistantUntil(signal, deps.revalidate(principal));
     if (verified.scope !== scope) throw new AssistantError("denied");
-    return new Response(Uint8Array.from(result.audio).buffer, {
-      headers: {
-        "content-type": "audio/wav",
-        "cache-control": "private, no-store",
-        "x-content-type-options": "nosniff",
-        "x-assistant-scope": scope,
-        "x-assistant-request": id,
-        "content-length": String(result.audio.length),
-      },
-    });
+    outcome = "ready";
+    return timing.attach(
+      new Response(Uint8Array.from(result.audio).buffer, {
+        headers: {
+          "content-type": "audio/wav",
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+          "x-assistant-scope": scope,
+          "x-assistant-request": id,
+          "content-length": String(result.audio.length),
+        },
+      }),
+    );
   } catch (error) {
     if (error instanceof SpeechSynthesisError) rejection = error.reason;
-    if (admitted && operation && !accounted)
+    if (admitted && operation && !accounted) {
+      timing.mark("settlement-recovery");
       await deps.settle(operation, null).catch(() => {});
+    }
     const code = error instanceof AssistantError ? error.code : "unavailable";
     const state =
       admitted && ["cancelled", "unknown"].includes(code)
@@ -168,30 +191,34 @@ export async function speechHttp(
         : code === "cancelled"
           ? "unavailable"
           : code;
+    outcome = state;
     // Fixed categories only: never log narration, audio, identifiers or errors.
     console.warn("assistant-speech-failure", {
       state,
       stage,
       ...(rejection ? { rejection } : {}),
     });
-    return assistantResponse(
-      {
-        state,
-        ...(state === "unavailable" || state === "unknown"
-          ? { stage, ...(rejection ? { rejection } : {}) }
-          : {}),
-      },
-      state === "invalid"
-        ? 400
-        : state === "denied"
-          ? 403
-          : state === "limit"
-            ? 429
-            : state === "unknown"
-              ? 409
-              : 503,
+    return timing.attach(
+      assistantResponse(
+        {
+          state,
+          ...(state === "unavailable" || state === "unknown"
+            ? { stage, ...(rejection ? { rejection } : {}) }
+            : {}),
+        },
+        state === "invalid"
+          ? 400
+          : state === "denied"
+            ? 403
+            : state === "limit"
+              ? 429
+              : state === "unknown"
+                ? 409
+                : 503,
+      ),
     );
   } finally {
     release?.();
+    timing.report(outcome);
   }
 }

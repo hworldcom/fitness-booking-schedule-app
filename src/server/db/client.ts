@@ -20,6 +20,15 @@ export function createDatabaseConnection(config = databaseRuntimeConfig()) {
 
 export type DatabaseConnection = ReturnType<typeof createDatabaseConnection>;
 
+// The request owns a borrowed client; only the owner closes it. Existing
+// withDatabaseConnection callers retain their original lifetime semantics.
+export function usingDatabaseConnection<T>(
+  work: (connection: DatabaseConnection) => Promise<T>,
+  connection?: DatabaseConnection,
+) {
+  return connection ? work(connection) : withDatabaseConnection(work);
+}
+
 export async function withDatabaseConnection<T>(
   work: (connection: DatabaseConnection) => Promise<T>,
   connection?: DatabaseConnection,

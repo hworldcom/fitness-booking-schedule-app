@@ -43,6 +43,8 @@ Services validate input and gate access. SQL functions and constraints own persi
 
 Drizzle schema mappings are not the complete database contract. Follow repository function names through [current migrations](../../supabase/migrations/) in order, including later replacements. The [migration archive](../../supabase/migration-history/README.md) supplies preserved history, not another live migration chain. Scheduling instants and timezone/full-duration fit ultimately follow SQL authority; client previews grant no permission.
 
+Speech requests may borrow one runtime connection across their sequential identity/grant reads and actor transactions (MOV-353). `usingDatabaseConnection` leaves an explicit borrowed connection open; its fallback retains ordinary per-operation ownership. The speech route closes its runtime client and separate restricted budget-worker client in `finally`. Actor settings remain transaction-local, no transaction spans provider I/O, and no connection or verified identity is cached across requests. Existing `withDatabaseConnection` consumers keep their prior lifetime semantics. The source boundary test and speech access/ownership tests enforce this scoped exception to per-operation creation; it does not widen feature dependency permissions.
+
 ## Dependencies: enforced rules and current exceptions
 
 [Boundary tests](../../tests/boundaries.test.ts) use a [TypeScript source graph](../../tests/helpers/dependency-graph.ts) and [dependency policy](../../tests/helpers/dependency-policy.ts). Existing Auth SDK, Storage adapter, database-package and availability-service checks remain enforced.

@@ -54,19 +54,23 @@ export async function assistantBudgetStatus(tx: ActorDatabaseTransaction) {
       : {}),
   };
 }
+export function createAssistantBudgetConnection(config: AssistantConfig) {
+  const parsed = parseDatabaseUrl(config.workerUrl);
+  return postgres(parsed.connectionString, {
+    ssl: parsed.ssl,
+    max: 1,
+    prepare: false,
+    connect_timeout: 5,
+    connection: { statement_timeout: 5000 },
+    onnotice() {},
+  });
+}
 export async function withAssistantBudget<T>(
   config: AssistantConfig,
   work: (db: postgres.Sql) => Promise<T>,
+  connection?: postgres.Sql,
 ) {
-  const parsed = parseDatabaseUrl(config.workerUrl),
-    db = postgres(parsed.connectionString, {
-      ssl: parsed.ssl,
-      max: 1,
-      prepare: false,
-      connect_timeout: 5,
-      connection: { statement_timeout: 5000 },
-      onnotice() {},
-    });
+  const db = connection ?? createAssistantBudgetConnection(config);
   try {
     const [role] =
       await db`select r.rolsuper or r.rolbypassrls or r.rolcreaterole or r.rolcreatedb or r.rolreplication
@@ -82,7 +86,7 @@ export async function withAssistantBudget<T>(
       ? error
       : new AssistantError("unavailable");
   } finally {
-    await db.end({ timeout: 1 });
+    if (!connection) await db.end({ timeout: 1 });
   }
 }
 export async function reserveAssistantBudget(

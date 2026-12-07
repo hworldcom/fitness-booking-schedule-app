@@ -11,6 +11,7 @@ import { normalizeEmail } from "@/auth/email";
 import { latestEmailOtpAuthenticationAt } from "@/auth/reauthentication";
 import { serverAuthClient } from "./client";
 import { currentApplicationAuthPurpose } from "@/server/db/auth/repository";
+import type { DatabaseConnection } from "@/server/db/client";
 
 export type VerifiedAuthContext = Readonly<{
   session: AuthSessionSnapshot;
@@ -142,7 +143,9 @@ export async function verifiedProviderContext(
   }
 }
 
-export async function verifiedAuthContext(): Promise<VerifiedAuthContext> {
+export async function verifiedAuthContext(
+  connection?: DatabaseConnection,
+): Promise<VerifiedAuthContext> {
   const verified = await verifiedProviderContext();
   if (verified.session.status !== "signed-in" || !verified.authSessionId)
     return verified;
@@ -150,6 +153,7 @@ export async function verifiedAuthContext(): Promise<VerifiedAuthContext> {
     const purpose = await currentApplicationAuthPurpose(
       verified.session.subject,
       verified.authSessionId,
+      connection,
     );
     if (purpose === "ordinary") return verified;
     return {

@@ -1,0 +1,121 @@
+import "server-only";
+import type { ApplicationIdentitySnapshot } from "@/auth/identity-contracts";
+import { isActorRole } from "@/auth/actor-contracts";
+import type { VerifiedAuthContext } from "@/server/auth/session";
+import type { AuthorizedActor } from "@/server/authorization/contracts";
+import { AssistantError, type AssistantPrincipal } from "./contracts";
+import type { AssistantConfig } from "./config";
+import { assistantPrincipal } from "./service";
+
+export type SpeechAccessPorts = {
+  context(): Promise<VerifiedAuthContext>;
+  identity(context: VerifiedAuthContext): Promise<ApplicationIdentitySnapshot>;
+  inspect(
+    actor: AuthorizedActor,
+    readiness: boolean,
+  ): Promise<{
+    coachStatus: string;
+    premium: boolean;
+    budgetState?: string;
+  }>;
+  now(): number;
+};
+
+// This closure belongs to one HTTP request, never a login-wide entitlement cache.
+export function createSpeechAccess(
+  config: AssistantConfig,
+  ports: SpeechAccessPorts,
+) {
+  let context: VerifiedAuthContext | undefined,
+    principal: AssistantPrincipal | undefined,
+    state: "ready" | "exhausted" | "unavailable" = "unavailable";
+  const live = (value: VerifiedAuthContext) => {
+    if (value.session.status !== "signed-in" || !value.authSessionId)
+      throw new AssistantError(
+        value.session.status === "unavailable" ? "unavailable" : "denied",
+      );
+    if (
+      value.session.expiresAt !== null &&
+      value.session.expiresAt * 1000 <= ports.now()
+    )
+      throw new AssistantError("denied");
+    return value.session;
+  };
+  const owned = (value: AssistantPrincipal) => {
+    if (!principal || value !== principal) throw new AssistantError("denied");
+    return principal;
+  };
+  return {
+    async authorize(expected?: string) {
+      if (context) throw new AssistantError("invalid");
+      context = await ports.context();
+      const session = live(context),
+        identity = await ports.identity(context);
+      if (identity.status !== "enrolled" || !isActorRole(identity.role))
+        throw new AssistantError(
+          identity.status === "unavailable" ? "unavailable" : "denied",
+        );
+      const actor: AuthorizedActor = Object.freeze({
+        authUserId: session.subject,
+        profileId: identity.profile.id,
+        runId: identity.demoRun.id,
+        runRole: identity.role,
+      });
+      const access = await ports.inspect(actor, true);
+      const value = assistantPrincipal(
+        config,
+        actor,
+        access.coachStatus,
+        access.premium,
+      );
+      if (!value || (expected && expected !== value.scope))
+        throw new AssistantError("denied");
+      principal = Object.freeze(value);
+      state =
+        access.budgetState === "ready"
+          ? "ready"
+          : access.budgetState === "exhausted"
+            ? "exhausted"
+            : "unavailable";
+      return principal;
+    },
+    async ready(value: AssistantPrincipal) {
+      owned(value);
+      return state;
+    },
+    async revalidate(value: AssistantPrincipal) {
+      const current = owned(value);
+      if (!context) throw new AssistantError("denied");
+      const fresh = await ports.context(),
+        session = live(fresh),
+        original = context.session;
+      if (original.status !== "signed-in") throw new AssistantError("denied");
+      if (
+        session.subject !== original.subject ||
+        fresh.authSessionId !== context.authSessionId
+      )
+        throw new AssistantError("denied");
+      // A new default identity must not reuse an older still-active membership.
+      const identity = await ports.identity(fresh);
+      if (identity.status === "unavailable")
+        throw new AssistantError("unavailable");
+      if (
+        identity.status !== "enrolled" ||
+        identity.profile.id !== current.actor.profileId ||
+        identity.demoRun.id !== current.actor.runId ||
+        identity.role !== current.actor.runRole
+      )
+        throw new AssistantError("denied");
+      const access = await ports.inspect(current.actor, false);
+      const verified = assistantPrincipal(
+        config,
+        current.actor,
+        access.coachStatus,
+        access.premium,
+      );
+      if (!verified || verified.scope !== current.scope)
+        throw new AssistantError("denied");
+      return current;
+    },
+  };
+}
