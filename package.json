@@ -120,6 +120,7 @@
     "assistant:local-schema": "node scripts/install-local-assistant-runtime.mjs",
     "test:ai-audio-budget-db": "node scripts/rehearse-ai-audio-budget-database.mjs",
     "test:ai-speech-budget-db": "node scripts/rehearse-ai-speech-budget-database.mjs",
+    "test:assistant-speech-access-db": "node scripts/rehearse-assistant-speech-access-database.mjs",
     "test:assistant-voice-ui": "node scripts/rehearse-assistant-chat-ui.mjs --voice",
     "test:assistant-voice-integration": "node scripts/rehearse-notifications-integration.mjs --assistant-voice"
   },

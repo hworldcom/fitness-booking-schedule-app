@@ -17,12 +17,11 @@ export async function assistantPremium(tx: ActorDatabaseTransaction) {
   const rows = await tx.execute<{ value: unknown }>(
     sql`select app.current_premium_ai_access() value`,
   );
-  const value = rows[0]?.value;
-  if (
-    rows.length !== 1 ||
-    !assistantRecord(value) ||
-    typeof value.premium !== "boolean"
-  )
+  if (rows.length !== 1) throw new AssistantError("unavailable");
+  return assistantPremiumValue(rows[0]?.value);
+}
+export function assistantPremiumValue(value: unknown) {
+  if (!assistantRecord(value) || typeof value.premium !== "boolean")
     throw new AssistantError("unavailable");
   return value.premium;
 }
@@ -30,28 +29,27 @@ export async function assistantBudgetStatus(tx: ActorDatabaseTransaction) {
   const [row] = await tx.execute<{ value: unknown }>(
     sql`select app.current_ai_budget_status() value`,
   );
+  return assistantBudgetValue(row?.value);
+}
+export function assistantBudgetValue(value: unknown) {
   if (
-    !assistantRecord(row?.value) ||
-    typeof row.value.state !== "string" ||
+    !assistantRecord(value) ||
+    typeof value.state !== "string" ||
     !["premium-required", "unavailable", "ready", "exhausted"].includes(
-      row.value.state,
+      value.state,
     )
   )
     throw new AssistantError("unavailable");
   if (
-    Object.keys(row.value).some(
-      (key) => !["state", "resetsAt"].includes(key),
-    ) ||
-    (row.value.resetsAt !== undefined &&
-      (typeof row.value.resetsAt !== "string" ||
-        !Number.isFinite(Date.parse(row.value.resetsAt))))
+    Object.keys(value).some((key) => !["state", "resetsAt"].includes(key)) ||
+    (value.resetsAt !== undefined &&
+      (typeof value.resetsAt !== "string" ||
+        !Number.isFinite(Date.parse(value.resetsAt))))
   )
     throw new AssistantError("unavailable");
   return {
-    state: row.value.state as string,
-    ...(typeof row.value.resetsAt === "string"
-      ? { resetsAt: row.value.resetsAt }
-      : {}),
+    state: value.state as string,
+    ...(typeof value.resetsAt === "string" ? { resetsAt: value.resetsAt } : {}),
   };
 }
 export function createAssistantBudgetConnection(config: AssistantConfig) {

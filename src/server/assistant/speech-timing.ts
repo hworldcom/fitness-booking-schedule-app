@@ -11,11 +11,24 @@ type Phase =
   | "authorize-before-playback"
   | "settlement-recovery"
   | "connections-close";
+export type SpeechAccessDetail =
+  | "initial-auth"
+  | "initial-identity"
+  | "initial-access"
+  | "playback-auth"
+  | "playback-identity"
+  | "playback-access";
+export type SpeechAccessMeasure = <T>(
+  name: SpeechAccessDetail,
+  work: () => Promise<T>,
+) => Promise<T>;
 export type SpeechTimingRecord = {
   kind: "status" | "synthesis";
   outcome: string;
   totalMs: number;
   phases: Partial<Record<Phase, number>>;
+  // Inclusive substeps of authority phases; do not add these to phase totals.
+  details?: Partial<Record<SpeechAccessDetail, number>>;
 };
 type Timing = SpeechTimingRecord;
 const outcomes = [
@@ -39,7 +52,8 @@ export function createSpeechTiming(
   },
 ) {
   const started = ports.now(),
-    phases: Partial<Record<Phase, number>> = {};
+    phases: Partial<Record<Phase, number>> = {},
+    details: Partial<Record<SpeechAccessDetail, number>> = {};
   let phase: Phase = "authorize",
     since = started,
     reported = false;
@@ -51,10 +65,19 @@ export function createSpeechTiming(
       phases: Object.fromEntries(
         Object.entries(values).map(([key, value]) => [key, rounded(value)]),
       ),
+      ...(Object.keys(details).length ? { details: { ...details } } : {}),
     };
   };
   return {
     snapshot,
+    async measure<T>(name: SpeechAccessDetail, work: () => Promise<T>) {
+      const at = ports.now();
+      try {
+        return await work();
+      } finally {
+        details[name] = rounded((details[name] ?? 0) + ports.now() - at);
+      }
+    },
     mark(next: Phase) {
       const at = ports.now();
       phases[phase] = (phases[phase] ?? 0) + at - since;
@@ -68,6 +91,9 @@ export function createSpeechTiming(
         [
           ...Object.entries(value.phases).map(
             ([name, duration]) => `${name};dur=${duration}`,
+          ),
+          ...Object.entries(value.details ?? {}).map(
+            ([name, duration]) => `detail-${name};dur=${duration}`,
           ),
           `total;dur=${value.totalMs}`,
         ].join(", "),

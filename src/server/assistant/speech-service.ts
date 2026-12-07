@@ -8,15 +8,11 @@ import {
   reserveSpeechBudget,
   settleSpeechBudget,
 } from "@/server/db/assistant/speech-repository";
-import {
-  assistantPremium,
-  assistantBudgetStatus,
-  createAssistantBudgetConnection,
-} from "@/server/db/assistant/repository";
+import { createAssistantBudgetConnection } from "@/server/db/assistant/repository";
+import { currentSpeechAccess } from "@/server/db/assistant/speech-access-repository";
 import { createDatabaseConnection } from "@/server/db/client";
 import {
   withActorDatabaseContext,
-  currentActorProjection,
   ActorContextRejectedError,
 } from "@/server/db/authorization/repository";
 import { verifiedAuthContext } from "@/server/auth/session";
@@ -62,17 +58,7 @@ export async function withSpeechDependencies(
         try {
           return await withActorDatabaseContext(
             actor,
-            async (tx) => {
-              const projection = await currentActorProjection(tx, actor),
-                premium = await assistantPremium(tx);
-              return {
-                coachStatus: projection.coachAccess.status,
-                premium,
-                ...(readiness
-                  ? { budgetState: (await assistantBudgetStatus(tx)).state }
-                  : {}),
-              };
-            },
+            (tx) => currentSpeechAccess(tx, actor, readiness),
             runtime,
           );
         } catch (error) {
@@ -82,6 +68,7 @@ export async function withSpeechDependencies(
         }
       },
       now: Date.now,
+      measure: timing.measure,
     });
     response = await work(
       {

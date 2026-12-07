@@ -6,6 +6,7 @@ import type { AuthorizedActor } from "@/server/authorization/contracts";
 import { AssistantError, type AssistantPrincipal } from "./contracts";
 import type { AssistantConfig } from "./config";
 import { assistantPrincipal } from "./service";
+import type { SpeechAccessMeasure } from "./speech-timing";
 
 export type SpeechAccessPorts = {
   context(): Promise<VerifiedAuthContext>;
@@ -19,6 +20,7 @@ export type SpeechAccessPorts = {
     budgetState?: string;
   }>;
   now(): number;
+  measure?: SpeechAccessMeasure;
 };
 
 // This closure belongs to one HTTP request, never a login-wide entitlement cache.
@@ -26,6 +28,8 @@ export function createSpeechAccess(
   config: AssistantConfig,
   ports: SpeechAccessPorts,
 ) {
+  const measure: SpeechAccessMeasure =
+    ports.measure ?? ((_name, work) => work());
   let context: VerifiedAuthContext | undefined,
     principal: AssistantPrincipal | undefined,
     state: "ready" | "exhausted" | "unavailable" = "unavailable";
@@ -48,9 +52,12 @@ export function createSpeechAccess(
   return {
     async authorize(expected?: string) {
       if (context) throw new AssistantError("invalid");
-      context = await ports.context();
+      context = await measure("initial-auth", () => ports.context());
       const session = live(context),
-        identity = await ports.identity(context);
+        verified = context,
+        identity = await measure("initial-identity", () =>
+          ports.identity(verified),
+        );
       if (identity.status !== "enrolled" || !isActorRole(identity.role))
         throw new AssistantError(
           identity.status === "unavailable" ? "unavailable" : "denied",
@@ -61,7 +68,9 @@ export function createSpeechAccess(
         runId: identity.demoRun.id,
         runRole: identity.role,
       });
-      const access = await ports.inspect(actor, true);
+      const access = await measure("initial-access", () =>
+        ports.inspect(actor, true),
+      );
       const value = assistantPrincipal(
         config,
         actor,
@@ -86,7 +95,7 @@ export function createSpeechAccess(
     async revalidate(value: AssistantPrincipal) {
       const current = owned(value);
       if (!context) throw new AssistantError("denied");
-      const fresh = await ports.context(),
+      const fresh = await measure("playback-auth", () => ports.context()),
         session = live(fresh),
         original = context.session;
       if (original.status !== "signed-in") throw new AssistantError("denied");
@@ -96,7 +105,9 @@ export function createSpeechAccess(
       )
         throw new AssistantError("denied");
       // A new default identity must not reuse an older still-active membership.
-      const identity = await ports.identity(fresh);
+      const identity = await measure("playback-identity", () =>
+        ports.identity(fresh),
+      );
       if (identity.status === "unavailable")
         throw new AssistantError("unavailable");
       if (
@@ -106,7 +117,9 @@ export function createSpeechAccess(
         identity.role !== current.actor.runRole
       )
         throw new AssistantError("denied");
-      const access = await ports.inspect(current.actor, false);
+      const access = await measure("playback-access", () =>
+        ports.inspect(current.actor, false),
+      );
       const verified = assistantPrincipal(
         config,
         current.actor,

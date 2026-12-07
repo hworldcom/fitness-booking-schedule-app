@@ -7,6 +7,7 @@ import {
   type SpeechAccessPorts,
 } from "@/server/assistant/speech-access";
 import { withSpeechDependencies } from "@/server/assistant/speech-service";
+import { createSpeechTiming } from "@/server/assistant/speech-timing";
 import {
   usingDatabaseConnection,
   type DatabaseConnection,
@@ -107,6 +108,66 @@ test("speech combines initial eligibility/budget and only checks current identit
     access.authorize(),
     (e) => e instanceof AssistantError && e.code === "invalid",
   );
+});
+
+test("access detail timings are inclusive, content-free and preserve failures", async () => {
+  const f = fixture();
+  let clock = 0;
+  const timing = createSpeechTiming("synthesis", {
+    now: () => clock,
+    report() {},
+  });
+  const access = createSpeechAccess(f.config, {
+    ...f.ports,
+    context: async () => {
+      clock += 3;
+      return f.ports.context();
+    },
+    identity: async (ctx) => {
+      clock += 5;
+      return f.ports.identity(ctx);
+    },
+    inspect: async (actor, readiness) => {
+      clock += 7;
+      return f.ports.inspect(actor, readiness);
+    },
+    measure: timing.measure,
+  });
+  const principal = await access.authorize();
+  timing.mark("authorize-before-playback");
+  await access.revalidate(principal);
+  const snapshot = timing.snapshot();
+  assert.equal(snapshot.totalMs, 30);
+  assert.deepEqual(snapshot.phases, {
+    authorize: 15,
+    "authorize-before-playback": 15,
+  });
+  assert.deepEqual(snapshot.details, {
+    "initial-auth": 3,
+    "initial-identity": 5,
+    "initial-access": 7,
+    "playback-auth": 3,
+    "playback-identity": 5,
+    "playback-access": 7,
+  });
+  const response = timing.attach(new Response());
+  assert.match(
+    response.headers.get("server-timing")!,
+    /detail-initial-access;dur=7/,
+  );
+  assert.doesNotMatch(
+    JSON.stringify(snapshot),
+    new RegExp(principal.actor.authUserId),
+  );
+  const error = new AssistantError("unavailable");
+  await assert.rejects(
+    timing.measure("playback-auth", async () => {
+      clock += 2;
+      throw error;
+    }),
+    (e) => e === error,
+  );
+  assert.equal(timing.snapshot().details?.["playback-auth"], 5);
 });
 
 test("speech denies initial expired/unverified/foreign/nonpremium/unapproved identities before readiness", async () => {
