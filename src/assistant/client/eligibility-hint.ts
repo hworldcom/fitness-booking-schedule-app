@@ -1,13 +1,12 @@
 import { assistantRecord } from "@/domain/assistant";
 
-export const ASSISTANT_HINT_KEY = "movx.assistant.eligibility.v1";
-export const ASSISTANT_HINT_TTL = 5 * 60 * 1000;
+export const ASSISTANT_HINT_KEY = "movx.assistant.eligibility.v3";
 export type AssistantCapabilities = Readonly<{
   voiceInput: boolean;
   cloudSpeech: boolean;
 }>;
 export type EligibilityHint = Readonly<{
-  version: 1;
+  version: 3;
   binding: string;
   scope: string;
   capabilities: AssistantCapabilities;
@@ -38,18 +37,33 @@ export async function eligibilityBinding(
     return null;
   }
 }
-export function freshEligibility(checkedAt: number, now = Date.now()) {
-  return (
-    Number.isSafeInteger(checkedAt) &&
-    checkedAt > 0 &&
-    checkedAt <= now &&
-    now - checkedAt < ASSISTANT_HINT_TTL
-  );
+export function validEligibilityTimestamp(checkedAt: number, now = Date.now()) {
+  return Number.isSafeInteger(checkedAt) && checkedAt > 0 && checkedAt <= now;
 }
 type HintStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export function browserHintStorage(): HintStorage | undefined {
   try {
-    return window.sessionStorage;
+    const storage = window.localStorage;
+    const clearLegacy = () => {
+      try {
+        window.sessionStorage.removeItem("movx.assistant.eligibility.v1");
+        window.sessionStorage.removeItem("movx.assistant.eligibility.v2");
+      } catch {}
+    };
+    return {
+      getItem: (key) => {
+        clearLegacy();
+        return storage.getItem(key);
+      },
+      setItem: (key, value) => {
+        clearLegacy();
+        storage.setItem(key, value);
+      },
+      removeItem: (key) => {
+        clearLegacy();
+        storage.removeItem(key);
+      },
+    };
   } catch {
     return undefined;
   }
@@ -61,25 +75,27 @@ export function createEligibilityHints(storage?: HintStorage, now = Date.now) {
     memory = null;
     try {
       storage?.removeItem(ASSISTANT_HINT_KEY);
+      storage?.removeItem("movx.assistant.eligibility.v1");
     } catch {}
   };
   const valid = (value: unknown, binding: string): value is EligibilityHint =>
     assistantRecord(value) &&
     Object.keys(value).length === 5 &&
-    value.version === 1 &&
+    value.version === 3 &&
     /^[a-f0-9]{64}$/.test(binding) &&
     value.binding === binding &&
     typeof value.scope === "string" &&
     /^[a-f0-9]{64}$/.test(value.scope) &&
     !!assistantCapabilities(value.capabilities) &&
     typeof value.checkedAt === "number" &&
-    freshEligibility(value.checkedAt, now());
+    validEligibilityTimestamp(value.checkedAt, now());
   return {
     clear,
     read(binding: string) {
       let value: unknown = memory;
       let text: string | null | undefined;
       try {
+        storage?.removeItem("movx.assistant.eligibility.v1");
         text = storage?.getItem(ASSISTANT_HINT_KEY);
       } catch {
         /* Memory-only fallback when storage is unavailable. */
@@ -108,7 +124,7 @@ export function createEligibilityHints(storage?: HintStorage, now = Date.now) {
       },
     ) {
       const value = {
-        version: 1,
+        version: 3,
         binding,
         scope: snapshot.scope,
         capabilities: assistantCapabilities(snapshot.capabilities),
@@ -120,6 +136,7 @@ export function createEligibilityHints(storage?: HintStorage, now = Date.now) {
       }
       memory = value;
       try {
+        storage?.removeItem("movx.assistant.eligibility.v1");
         storage?.setItem(ASSISTANT_HINT_KEY, JSON.stringify(value));
       } catch {}
       return true;

@@ -10,7 +10,7 @@ import {
 import { sessionUuid } from "@/domain/session-types";
 import {
   assistantCapabilities,
-  freshEligibility,
+  validEligibilityTimestamp,
   type AssistantCapabilities,
   type EligibilityHint,
 } from "./eligibility-hint";
@@ -469,7 +469,13 @@ export function createAssistantChat(
     statusRequest?.abort();
     const abort = new AbortController();
     statusRequest = abort;
-    if (!state.scope) publish({ access: "checking" });
+    if (
+      !state.scope &&
+      !["premium-required", "coach-required", "pilot-required"].includes(
+        state.access,
+      )
+    )
+      publish({ access: "checking" });
     try {
       const response = await transport(
         recover ? "/api/assistant?recover=1" : "/api/assistant",
@@ -810,7 +816,7 @@ export function createAssistantChat(
         !["checking", "unavailable"].includes(state.access) ||
         !/^[a-f0-9]{64}$/.test(hint.scope) ||
         !assistantCapabilities(hint.capabilities) ||
-        !freshEligibility(hint.checkedAt)
+        !validEligibilityTimestamp(hint.checkedAt)
       )
         return false;
       publish({

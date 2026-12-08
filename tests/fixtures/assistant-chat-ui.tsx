@@ -30,6 +30,7 @@ export default function Fixture({ children }: { children: ReactNode }) {
         subject: "30400000-0000-4000-8000-000000000001",
         email: "fixture@example.invalid",
         expiresAt: null,
+        loginContext: "d".repeat(64),
       }}
     >
       <ActorProvider initialActor={assistantFixtureActor}>

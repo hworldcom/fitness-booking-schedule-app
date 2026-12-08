@@ -543,11 +543,11 @@ export async function rehearseAssistantVoiceUI({
   );
 
   await start();
-  fixture.mode("hidden");
+  fixture.approval("suspended");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(dialog()).toHaveCount(0);
   assert.equal(await allStopped(), true);
-  fixture.mode("ready");
+  fixture.approval("approved");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(entry()).toHaveCount(1);
   await entry().click();

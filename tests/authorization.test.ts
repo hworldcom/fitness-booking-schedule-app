@@ -198,6 +198,14 @@ test("private actor state is bound to the exact verified session generation", ()
     coachAccessStatus: "not-applied",
   };
   const actorState = { sessionKey: actorSessionKey(session), actor };
+  const currentLogin = { ...session, loginContext: "a".repeat(64) };
+  assert.deepEqual(
+    visibleActorForSession(
+      { ...currentLogin, loginContext: "b".repeat(64) },
+      { sessionKey: actorSessionKey(currentLogin), actor },
+    ),
+    { status: "unavailable" },
+  );
 
   assert.deepEqual(visibleActorForSession(session, actorState), actor);
   assert.deepEqual(

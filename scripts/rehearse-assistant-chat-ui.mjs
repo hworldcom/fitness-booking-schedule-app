@@ -161,7 +161,8 @@ try {
         ]
       : [],
   });
-  const pageObject = await browser.newPage();
+  const browserContext = await browser.newContext();
+  const pageObject = await browserContext.newPage();
   if (voiceMode) {
     await pageObject
       .context()
@@ -186,6 +187,7 @@ try {
     sessionStatus = "signed-in",
     posts = 0,
     expiry = fixtureExpiry,
+    loginContext = "d".repeat(64),
     actorDelay = 0,
     readinessDelay = 0,
     readinessReads = 0,
@@ -207,7 +209,7 @@ try {
   const voiceAudio = [],
     inputs = [];
   const receipts = new Map();
-  await pageObject.route("**/api/**", async (route) => {
+  await pageObject.context().route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/auth/actor") {
       if (actorDelay) await new Promise((r) => setTimeout(r, actorDelay));
@@ -222,6 +224,7 @@ try {
                 subject,
                 email: "fixture@example.invalid",
                 expiresAt: expiry,
+                loginContext,
               }
             : { status: "signed-out" },
       });
@@ -544,6 +547,9 @@ try {
         available: (value) => {
           voiceAvailable = value;
         },
+        approval: (value) => {
+          actor.coachAccessStatus = value;
+        },
         statusDelay: (value) => {
           voiceStatusDelay = value;
         },
@@ -693,6 +699,20 @@ try {
       await pageObject.screenshot({
         path: path.join(output, `premium-access-${denied}-${width}.png`),
       });
+      if (["nonpremium", "pilot", "coachblocked"].includes(denied)) {
+        const reads = readinessReads;
+        await pageObject.keyboard.press("Escape");
+        await entry().click();
+        await expect(accessDialog()).toBeVisible();
+        await expect(accessDialog()).not.toContainText(
+          "Checking assistant access",
+        );
+        assert.equal(
+          readinessReads,
+          reads,
+          "Known guidance is reused on reopen",
+        );
+      }
       if (denied === "nonpremium") {
         mode = "ready";
         await pageObject.evaluate(() =>
@@ -828,6 +848,16 @@ try {
     await pageObject.screenshot({
       path: path.join(output, `unavailable-chat-${width}.png`),
     });
+    const unavailableReads = readinessReads;
+    await pageObject.keyboard.press("Escape");
+    await entry().click();
+    await expect(composer()).toHaveValue("Keep while paused");
+    await expect(dialog()).toContainText("temporarily unavailable");
+    assert.equal(
+      readinessReads,
+      unavailableReads,
+      "Known eligibility is reused even with unavailable budget and legacy missing flags",
+    );
     mode = "ready";
     await dialog().getByRole("button", { name: "Check availability" }).click();
     await expect(
@@ -946,6 +976,8 @@ try {
   await pageObject.keyboard.press("Escape");
   await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
   await entry().click();
+  await composer().fill("Check current allowance");
+  await pageObject.keyboard.press("Enter");
   await expect(dialog()).toContainText("shared monthly AI allowance");
   await expect(dialog().getByText("Saved", { exact: true })).toBeVisible();
   assert.equal(posts, paid);
@@ -993,8 +1025,13 @@ try {
   await pageObject.setViewportSize({ width: 320, height: 852 });
   pass("reduced visual viewport keeps composer usable");
   mode = "hidden";
-  await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
+  // Session UI reuse is not entitlement polling. A fresh Send still denies
+  // revoked access before inference and clears the prior private state.
+  await composer().fill("Check current access");
+  const beforeRevokedSend = posts;
+  await pageObject.keyboard.press("Enter");
   await expect(dialog()).toHaveCount(0);
+  assert.equal(posts, beforeRevokedSend);
   await expect(entry()).toHaveCount(1);
   await entry().click();
   await expect(accessDialog()).toBeVisible();
@@ -1071,10 +1108,32 @@ try {
   mode = "ready";
   voiceAvailable = voiceMode;
   speechMode = "ready";
-  const hintKey = "movx.assistant.eligibility.v1";
+  const hintKey = "movx.assistant.eligibility.v3";
+  await pageObject.context().addInitScript(() => {
+    // Deliberately slow the async metadata binding so a cached open would
+    // expose any transient Checking modal instead of passing by chance.
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    crypto.subtle.digest = async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      return digest(...args);
+    };
+    window.__assistantCheckingShown = 0;
+    new MutationObserver((entries) => {
+      for (const entry of entries)
+        for (const node of entry.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          const headings = node.matches("h3")
+            ? [node]
+            : [...node.querySelectorAll("h3")];
+          for (const heading of headings)
+            if (heading.textContent === "Checking assistant access…")
+              window.__assistantCheckingShown++;
+        }
+    }).observe(document, { childList: true, subtree: true });
+  });
   for (const width of [1440, 375, 320]) {
     await pageObject.setViewportSize({ width, height: 852 });
-    await pageObject.evaluate((key) => sessionStorage.removeItem(key), hintKey);
+    await pageObject.evaluate((key) => localStorage.removeItem(key), hintKey);
     const before = readinessReads,
       voiceChecks = voiceStatusReads,
       speechChecks = speechReads;
@@ -1088,7 +1147,7 @@ try {
     await expect(dialog()).toBeVisible();
     await expect
       .poll(() =>
-        pageObject.evaluate((key) => !!sessionStorage.getItem(key), hintKey),
+        pageObject.evaluate((key) => !!localStorage.getItem(key), hintKey),
       )
       .toBe(true);
     await composer().fill("Private refresh draft");
@@ -1102,6 +1161,11 @@ try {
     await entry().click();
     await expect(dialog()).toBeVisible({ timeout: 3000 });
     await expect(composer()).toHaveValue("");
+    assert.equal(
+      await pageObject.evaluate(() => window.__assistantCheckingShown),
+      0,
+      "Restoring a cache hit never paints the Checking screen, even with slow binding",
+    );
     assert.equal(
       readinessReads,
       afterOpen,
@@ -1118,7 +1182,7 @@ try {
       "Configured speech needs no separate readiness GET",
     );
     const saved = await pageObject.evaluate(
-      (key) => sessionStorage.getItem(key),
+      (key) => localStorage.getItem(key),
       hintKey,
     );
     assert.doesNotMatch(
@@ -1135,9 +1199,14 @@ try {
       await expect(record).toBeEnabled();
       await record.focus();
       await pageObject.keyboard.press("Enter");
+      await expect
+        .poll(() => pageObject.evaluate(() => window.__voiceRequests), {
+          timeout: 1500,
+        })
+        .toBe(1);
       await expect(
         dialog().getByRole("button", { name: "Stop recording", exact: true }),
-      ).toBeVisible({ timeout: 1500 });
+      ).toBeVisible();
       assert.equal(
         voiceStatusReads,
         voiceChecks,
@@ -1153,6 +1222,50 @@ try {
       `${width}px cached eligibility reload is empty, skips status reads and configured Record starts locally`,
     );
   }
+  // A sibling tab shares eligibility only; each page owns its conversation.
+  await entry().click();
+  await composer().fill("Private original-tab draft");
+  const beforeSibling = readinessReads;
+  const sibling = await pageObject.context().newPage();
+  sibling.on("pageerror", (error) => errors.push(error.message));
+  await sibling.goto(base + "/coach", { waitUntil: "networkidle" });
+  await sibling.locator(".assistant-entry:visible").click();
+  const siblingDialog = sibling.getByRole("dialog", {
+    name: "Coach assistant",
+  });
+  await expect(siblingDialog).toBeVisible();
+  await expect(
+    sibling.getByRole("textbox", { name: "Message your assistant" }),
+  ).toHaveValue("");
+  await expect(siblingDialog).not.toContainText("Private original-tab draft");
+  assert.equal(
+    readinessReads,
+    beforeSibling,
+    "A new same-login tab reuses eligibility without a GET",
+  );
+  assert.equal(
+    await sibling.evaluate(() => window.__assistantCheckingShown),
+    0,
+  );
+  mode = "nonpremium";
+  const beforeSiblingDenial = posts;
+  await pageObject.keyboard.press("Enter");
+  await expect(dialog()).toHaveCount(0);
+  await expect(siblingDialog).toHaveCount(0);
+  assert.equal(posts, beforeSiblingDenial);
+  await expect
+    .poll(() => sibling.evaluate((key) => localStorage.getItem(key), hintKey))
+    .toBe(null);
+  await sibling.close();
+  await pageObject.bringToFront();
+  mode = "ready";
+  await pageObject.goto(base + "/coach", { waitUntil: "networkidle" });
+  await entry().click();
+  await expect(dialog()).toBeVisible();
+  await pageObject.keyboard.press("Escape");
+  pass(
+    "A new tab shares same-login eligibility without Checking, never shares a draft, and clears private UI on sibling denial",
+  );
   if (voiceMode) {
     await entry().click();
     await expect(dialog()).toBeVisible();
@@ -1172,7 +1285,7 @@ try {
     await expect(dialog()).toHaveCount(0);
     await expect
       .poll(() =>
-        pageObject.evaluate((key) => sessionStorage.getItem(key), hintKey),
+        pageObject.evaluate((key) => localStorage.getItem(key), hintKey),
       )
       .toBe(null);
     await pageObject.waitForLoadState("networkidle");
@@ -1183,7 +1296,7 @@ try {
     await expect(dialog()).toBeVisible();
     await expect
       .poll(() =>
-        pageObject.evaluate((key) => !!sessionStorage.getItem(key), hintKey),
+        pageObject.evaluate((key) => !!localStorage.getItem(key), hintKey),
       )
       .toBe(true);
     await pageObject.keyboard.press("Escape");
@@ -1192,16 +1305,57 @@ try {
     );
   }
   await pageObject.evaluate((key) => {
-    const h = JSON.parse(sessionStorage.getItem(key));
-    h.checkedAt = Date.now() - 300001;
-    sessionStorage.setItem(key, JSON.stringify(h));
+    const h = JSON.parse(localStorage.getItem(key));
+    h.checkedAt = Date.now() - 6 * 60 * 60 * 1000;
+    localStorage.setItem(key, JSON.stringify(h));
   }, hintKey);
-  const beforeExpired = readinessReads;
+  const beforeRenewal = readinessReads;
+  expiry = fixtureExpiry + 3600;
   await pageObject.reload({ waitUntil: "networkidle" });
-  assert.equal(readinessReads, beforeExpired);
+  await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await pageObject.waitForLoadState("networkidle");
   await entry().click();
   await expect(dialog()).toBeVisible();
-  assert.equal(readinessReads, beforeExpired + 1);
+  assert.equal(readinessReads, beforeRenewal);
+  assert.equal(
+    await pageObject.evaluate(() => window.__assistantCheckingShown),
+    0,
+  );
+  await composer().fill("Keep navigation draft");
+  await pageObject.keyboard.press("Escape");
+  await pageObject
+    .getByRole("link", { name: "Account fixture", exact: true })
+    .click();
+  await entry().click();
+  await expect(composer()).toHaveValue("Keep navigation draft");
+  assert.equal(readinessReads, beforeRenewal);
+  await pageObject.reload({ waitUntil: "networkidle" });
+  await entry().click();
+  await expect(composer()).toHaveValue("");
+  assert.equal(readinessReads, beforeRenewal);
+  assert.equal(
+    await pageObject.evaluate(() => window.__assistantCheckingShown),
+    0,
+  );
+  pass(
+    "Session eligibility survives six hours, token renewal, navigation and reload without a Checking flash or eligibility GET",
+  );
+  const beforeNewLogin = readinessReads;
+  await composer().fill("Private previous-login draft");
+  loginContext = "e".repeat(64);
+  await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(dialog()).toHaveCount(0);
+  await entry().click();
+  await expect(dialog()).toBeVisible();
+  await expect(composer()).toHaveValue("");
+  assert.equal(
+    readinessReads,
+    beforeNewLogin + 1,
+    "A real new login must check once even for the same account",
+  );
+  pass(
+    "A new login context clears old private memory and cannot reuse the prior login's eligibility",
+  );
   mode = "nonpremium";
   const deniedPosts = posts;
   await composer().fill("Denied private request");
@@ -1209,31 +1363,44 @@ try {
   await expect(composer()).toHaveCount(0);
   await expect
     .poll(() =>
-      pageObject.evaluate((key) => sessionStorage.getItem(key), hintKey),
+      pageObject.evaluate((key) => localStorage.getItem(key), hintKey),
     )
     .toBe(null);
   assert.equal(posts, deniedPosts);
   pass(
-    "Expired hints renew once; a cached UI cannot bypass a fresh denied Send and denial clears the hint",
+    "A cached session UI cannot bypass a fresh denied Send and denial clears the hint",
   );
   mode = "ready";
+  loginContext = "d".repeat(64);
   await pageObject.goto(base + "/coach", { waitUntil: "networkidle" });
   await entry().click();
   await expect(dialog()).toBeVisible();
   await expect
     .poll(() =>
-      pageObject.evaluate((key) => !!sessionStorage.getItem(key), hintKey),
+      pageObject.evaluate((key) => !!localStorage.getItem(key), hintKey),
     )
     .toBe(true);
+  const signoutSibling = await pageObject.context().newPage();
+  signoutSibling.on("pageerror", (error) => errors.push(error.message));
+  await signoutSibling.goto(base + "/coach", { waitUntil: "networkidle" });
+  await signoutSibling.locator(".assistant-entry:visible").click();
+  const signoutDialog = signoutSibling.getByRole("dialog", {
+    name: "Coach assistant",
+  });
+  await expect(signoutDialog).toBeVisible();
   sessionStatus = "signed-out";
   await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(dialog()).toHaveCount(0);
+  await expect(signoutDialog).toHaveCount(0);
   await expect
     .poll(() =>
-      pageObject.evaluate((key) => sessionStorage.getItem(key), hintKey),
+      pageObject.evaluate((key) => localStorage.getItem(key), hintKey),
     )
     .toBe(null);
-  pass("Sign-out removes the eligibility hint and private interface");
+  await signoutSibling.close();
+  pass(
+    "Sign-out removes shared eligibility and private interfaces in both tabs",
+  );
   const stored = await pageObject.evaluate(() => ({
     local: { ...localStorage },
     session: { ...sessionStorage },

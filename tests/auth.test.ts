@@ -66,6 +66,12 @@ test("verified session responses require a bounded email identity", () => {
     expiresAt: 1_800_000_000,
   };
   assert.equal(isAuthSessionSnapshot(session), true);
+  assert.equal(
+    isAuthSessionSnapshot({ ...session, loginContext: "a".repeat(64) }),
+    true,
+  );
+  for (const loginContext of [null, "", "raw-session-id", "a".repeat(63), 123])
+    assert.equal(isAuthSessionSnapshot({ ...session, loginContext }), false);
   assert.equal(isAuthSessionSnapshot({ ...session, email: "invalid" }), false);
   assert.equal(
     isAuthSessionSnapshot({

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ASSISTANT_HINT_KEY,
-  ASSISTANT_HINT_TTL,
   createEligibilityHints,
   eligibilityBinding,
   type EligibilityHint,
@@ -26,7 +25,7 @@ const binding = "a".repeat(64),
   scope = "b".repeat(64),
   capabilities = { voiceInput: true, cloudSpeech: true };
 
-test("a reload restores only bounded eligibility metadata and never extends its original lifetime", () => {
+test("a verified login restores metadata across hours without storing conversation or changing the original check time", () => {
   const s = storage();
   let now = 1700000000000;
   const hints = createEligibilityHints(s, () => now),
@@ -55,15 +54,17 @@ test("a reload restores only bounded eligibility metadata and never extends its 
   const restored = createEligibilityHints(s, () => now).read(binding)!;
   assert.equal(restored.checkedAt, checkedAt);
   hints.write(binding, restored);
-  now = checkedAt + ASSISTANT_HINT_TTL;
+  now = checkedAt + 8 * 60 * 60 * 1000;
+  assert.equal(hints.read(binding)?.checkedAt, checkedAt);
+  hints.clear();
   assert.equal(hints.read(binding), null);
   assert.equal(s.values.size, 0);
 });
 
-test("poisoned, expired, future or foreign-account hints fail closed and are removed", () => {
+test("poisoned, old-version, future or foreign-account hints fail closed and are removed", () => {
   const now = Date.now(),
     good: EligibilityHint = {
-      version: 1,
+      version: 3,
       binding,
       scope,
       capabilities,
@@ -74,7 +75,9 @@ test("poisoned, expired, future or foreign-account hints fail closed and are rem
     JSON.stringify({ ...good, binding: "c".repeat(64) }),
     JSON.stringify({ ...good, scope: "bad" }),
     JSON.stringify({ ...good, checkedAt: now + 1 }),
-    JSON.stringify({ ...good, checkedAt: now - ASSISTANT_HINT_TTL }),
+    JSON.stringify({ ...good, version: 1 }),
+    JSON.stringify({ ...good, version: 2 }),
+    JSON.stringify({ ...good, checkedAt: 0 }),
     JSON.stringify({ ...good, messages: "private" }),
     JSON.stringify({
       ...good,
@@ -112,12 +115,45 @@ test("blocked storage keeps an in-memory hint only and clear removes both forms"
   assert.equal(createEligibilityHints(blocked, () => now).read(binding), null);
 });
 
-test("binding changes with the account, dataset, role or login context without storing those values", async () => {
-  const identity = "subject:coach:dataset:member:token-expiry";
+test("an old five-minute hint is removed rather than promoted into the new session policy", () => {
+  const s = storage();
+  s.values.set(
+    "movx.assistant.eligibility.v1",
+    JSON.stringify({
+      version: 1,
+      binding,
+      scope,
+      capabilities,
+      checkedAt: Date.now(),
+    }),
+  );
+  assert.equal(createEligibilityHints(s).read(binding), null);
+  assert.equal(s.values.size, 0);
+});
+
+test("refreshing known access guidance does not replace it with a Checking screen", async () => {
+  let resolve!: (r: Response) => void;
+  let reads = 0;
+  const chat = createAssistantChat(async () => {
+    if (++reads === 1) return Response.json({ state: "premium-required" });
+    return new Promise<Response>((r) => {
+      resolve = r;
+    });
+  });
+  await chat.readiness({ recover: false });
+  const refreshing = chat.readiness({ recover: false });
+  assert.equal(chat.snapshot().access, "premium-required");
+  resolve(Response.json({ state: "ready", scope, capabilities }));
+  assert.equal(await refreshing, true);
+  assert.equal(chat.snapshot().access, "verified");
+});
+
+test("binding changes with actual actor identity and contains no raw identity values", async () => {
+  const identity = "subject:login-context:coach:dataset:member";
   const original = await eligibilityBinding(identity);
   assert.match(original!, /^[a-f0-9]{64}$/);
   assert.equal(original!.includes("subject"), false);
-  for (const part of ["subject", "dataset", "member", "token-expiry"])
+  for (const part of ["subject", "login-context", "coach", "dataset", "member"])
     assert.notEqual(
       await eligibilityBinding(identity.replace(part, "different")),
       original,
@@ -133,7 +169,7 @@ test("a restored hint creates an empty UI and Send still requires a fresh author
     return Response.json({ state: "premium-required" });
   });
   const hint: EligibilityHint = {
-    version: 1,
+    version: 3,
     binding,
     scope,
     capabilities,
@@ -155,7 +191,7 @@ test("a restored hint creates an empty UI and Send still requires a fresh author
 
 test("known HTTP and stream denials clear private state and cannot restore an old positive hint", async () => {
   const hint: EligibilityHint = {
-    version: 1,
+    version: 3,
     binding,
     scope,
     capabilities,

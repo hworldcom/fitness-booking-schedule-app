@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 
 import type { AuthError } from "@supabase/supabase-js";
 import {
@@ -130,6 +131,15 @@ export async function verifiedProviderContext(
         subject,
         email,
         expiresAt: typeof expiry === "number" ? expiry : null,
+        loginContext: createHash("sha256")
+          .update(
+            JSON.stringify([
+              "movx-login-presentation-v1",
+              subject,
+              authSessionId,
+            ]),
+          )
+          .digest("hex"),
       }),
       authSessionId,
       emailOtpAuthenticatedAt: latestEmailOtpAuthenticationAt(claims.amr),
