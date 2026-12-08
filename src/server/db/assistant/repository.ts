@@ -93,56 +93,66 @@ export async function reserveAssistantBudget(
   operation: string,
   prepared: AssistantPrepared,
   provider: AssistantProvider,
+  connection?: postgres.Sql,
 ): Promise<"admitted" | "recovered" | "limit" | "unavailable"> {
-  return withAssistantBudget(config, async (db) => {
-    const [terms] =
-      await db`select app.ai_budget_policy_terms(${config.authority}::uuid,${config.policy}::uuid,${config.environment}) value`;
-    const p = terms?.value;
-    if (
-      !assistantRecord(p) ||
-      p.provider !== provider.id ||
-      p.model !== provider.model ||
-      !provider.acceptsCostBasis(p)
-    )
-      return "unavailable";
-    const result = await db.begin(async (tx) => {
-      await tx`select set_config('app.current_auth_user_id',${actor.authUserId},true),set_config('app.current_profile_id',${actor.profileId},true),set_config('app.current_run_id',${actor.runId},true),set_config('app.current_run_role',${actor.runRole},true)`;
-      return tx`select app.reserve_ai_budget(${operation}::uuid,${config.authority}::uuid,${config.policy}::uuid,${config.environment},${prepared.inputLimit},${prepared.outputLimit}) value`;
-    });
-    const value = result[0]?.value;
-    if (!assistantRecord(value) || value.operationId !== operation)
-      throw new AssistantError("unknown");
-    if (value.sendAllowed === true && value.state === "reserved")
-      return "admitted";
-    if (value.sendAllowed !== false) throw new AssistantError("unknown");
-    return value.state === "exhausted"
-      ? "limit"
-      : value.reservedNanoeur !== undefined
-        ? "recovered"
-        : "unavailable";
-  });
+  return withAssistantBudget(
+    config,
+    async (db) => {
+      const [terms] =
+        await db`select app.ai_budget_policy_terms(${config.authority}::uuid,${config.policy}::uuid,${config.environment}) value`;
+      const p = terms?.value;
+      if (
+        !assistantRecord(p) ||
+        p.provider !== provider.id ||
+        p.model !== provider.model ||
+        !provider.acceptsCostBasis(p)
+      )
+        return "unavailable";
+      const result = await db.begin(async (tx) => {
+        await tx`select set_config('app.current_auth_user_id',${actor.authUserId},true),set_config('app.current_profile_id',${actor.profileId},true),set_config('app.current_run_id',${actor.runId},true),set_config('app.current_run_role',${actor.runRole},true)`;
+        return tx`select app.reserve_ai_budget(${operation}::uuid,${config.authority}::uuid,${config.policy}::uuid,${config.environment},${prepared.inputLimit},${prepared.outputLimit}) value`;
+      });
+      const value = result[0]?.value;
+      if (!assistantRecord(value) || value.operationId !== operation)
+        throw new AssistantError("unknown");
+      if (value.sendAllowed === true && value.state === "reserved")
+        return "admitted";
+      if (value.sendAllowed !== false) throw new AssistantError("unknown");
+      return value.state === "exhausted"
+        ? "limit"
+        : value.reservedNanoeur !== undefined
+          ? "recovered"
+          : "unavailable";
+    },
+    connection,
+  );
 }
 export async function settleAssistantBudget(
   config: AssistantConfig,
   operation: string,
   usage: AssistantUsage | null,
   billing: AssistantProvider["billing"],
+  connection?: postgres.Sql,
 ): Promise<boolean> {
-  return withAssistantBudget(config, async (db) => {
-    const payload = usage
-      ? {
-          final: true,
-          provider: config.provider,
-          model: config.model,
-          tier: billing.tier,
-          currency: billing.currency,
-          requestId: usage.reference,
-          inputTokens: usage.inputTokens,
-          outputTokens: usage.outputTokens,
-        }
-      : null;
-    const [row] =
-      await db`select app.settle_ai_budget(${operation}::uuid,${config.authority}::uuid,${db.json(payload)}::jsonb) value`;
-    return assistantRecord(row?.value) && row.value.state === "settled";
-  });
+  return withAssistantBudget(
+    config,
+    async (db) => {
+      const payload = usage
+        ? {
+            final: true,
+            provider: config.provider,
+            model: config.model,
+            tier: billing.tier,
+            currency: billing.currency,
+            requestId: usage.reference,
+            inputTokens: usage.inputTokens,
+            outputTokens: usage.outputTokens,
+          }
+        : null;
+      const [row] =
+        await db`select app.settle_ai_budget(${operation}::uuid,${config.authority}::uuid,${db.json(payload)}::jsonb) value`;
+      return assistantRecord(row?.value) && row.value.state === "settled";
+    },
+    connection,
+  );
 }

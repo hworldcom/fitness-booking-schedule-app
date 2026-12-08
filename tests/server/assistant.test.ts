@@ -350,7 +350,8 @@ test("same executor and tool semantics work through OpenAI wire and a different 
       assert.equal(events.at(-1)?.type, "done");
       assert.equal(f.holds.size, 2);
       assert.equal(f.charges.length, 2);
-      assert.ok(f.reads >= 4);
+      // Initial authorization, fresh tool authority, then fresh second inference.
+      assert.equal(f.reads, 3);
     }
   }
 });
@@ -427,7 +428,7 @@ test("revocation, unknown tools, injected actor IDs and forbidden intent stop be
   const events = await run({
     ...revoked.deps,
     authorize: async () => {
-      if (++checks >= 3) throw new AssistantError("denied");
+      if (++checks >= 2) throw new AssistantError("denied");
       return { scope, actor };
     },
   });
@@ -1161,7 +1162,7 @@ test("explicit tool continuations skip inference but preserve parse, authorizati
   assert.equal(events.at(-1)?.type, "done");
   assert.equal(bound, 1);
   assert.equal(executed, 1);
-  assert.ok(f.reads >= 3);
+  assert.equal(f.reads, 2); // Initial authority and the selected tool boundary.
   assert.equal(f.holds.size, 0);
   assert.equal(f.charges.length, 0);
   assert.ok(
@@ -1275,6 +1276,53 @@ test("only a verified boolean entitlement can establish Premium or non-Premium s
         error instanceof AssistantError && error.code === "unavailable",
     );
   }
+});
+
+test("combined readiness recovers only after eligibility and never treats a failed journal read as empty", async () => {
+  const c = assistantConfig(environment)!;
+  let reads = 0;
+  const pending = async () => {
+    reads++;
+    return null;
+  };
+  for (const [coach, premium] of [
+    ["pending", true],
+    ["approved", false],
+  ] as const) {
+    await assistantStatusForActor(
+      c,
+      actor,
+      coach,
+      premium,
+      async () => ({ state: "ready" }),
+      pending,
+    );
+  }
+  assert.equal(reads, 0);
+  const value = await assistantStatusForActor(
+    c,
+    actor,
+    "approved",
+    true,
+    async () => ({ state: "exhausted" }),
+    pending,
+  );
+  assert.equal(reads, 1);
+  assert.equal("pending" in value && value.pending, null);
+  assert.equal(value.state, "exhausted");
+  await assert.rejects(
+    assistantStatusForActor(
+      c,
+      actor,
+      "approved",
+      true,
+      async () => ({ state: "ready" }),
+      async () => {
+        throw new AssistantError("unavailable");
+      },
+    ),
+    AssistantError,
+  );
 });
 
 test("pending recovery reuses the current actor and rejects revoked/foreign scopes before reading", async () => {

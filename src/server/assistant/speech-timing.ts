@@ -1,4 +1,5 @@
 import "server-only";
+import type { SpeechProviderMilestone } from "./speech-contracts";
 
 type Phase =
   | "authorize"
@@ -29,6 +30,7 @@ export type SpeechTimingRecord = {
   phases: Partial<Record<Phase, number>>;
   // Inclusive substeps of authority phases; do not add these to phase totals.
   details?: Partial<Record<SpeechAccessDetail, number>>;
+  providerMilestones?: Partial<Record<SpeechProviderMilestone, number>>;
 };
 type Timing = SpeechTimingRecord;
 const outcomes = [
@@ -53,7 +55,9 @@ export function createSpeechTiming(
 ) {
   const started = ports.now(),
     phases: Partial<Record<Phase, number>> = {},
-    details: Partial<Record<SpeechAccessDetail, number>> = {};
+    details: Partial<Record<SpeechAccessDetail, number>> = {},
+    providerMilestones: Partial<Record<SpeechProviderMilestone, number>> = {};
+  let providerStarted: number | undefined;
   let phase: Phase = "authorize",
     since = started,
     reported = false;
@@ -66,10 +70,22 @@ export function createSpeechTiming(
         Object.entries(values).map(([key, value]) => [key, rounded(value)]),
       ),
       ...(Object.keys(details).length ? { details: { ...details } } : {}),
+      ...(Object.keys(providerMilestones).length
+        ? { providerMilestones: { ...providerMilestones } }
+        : {}),
     };
   };
   return {
     snapshot,
+    providerEvent(name: SpeechProviderMilestone) {
+      if (name === "connect-start" && providerStarted === undefined)
+        providerStarted = ports.now();
+      if (
+        providerStarted !== undefined &&
+        providerMilestones[name] === undefined
+      )
+        providerMilestones[name] = rounded(ports.now() - providerStarted);
+    },
     async measure<T>(name: SpeechAccessDetail, work: () => Promise<T>) {
       const at = ports.now();
       try {

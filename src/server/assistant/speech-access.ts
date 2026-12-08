@@ -23,7 +23,9 @@ export type SpeechAccessPorts = {
   measure?: SpeechAccessMeasure;
 };
 
-// This closure belongs to one HTTP request, never a login-wide entitlement cache.
+// Speech keeps this closure for one HTTP request. Chat creates a fresh one at
+// every authorization gate while borrowing its request's client. Neither caches
+// eligibility across requests or login sessions.
 export function createSpeechAccess(
   config: AssistantConfig,
   ports: SpeechAccessPorts,

@@ -5,7 +5,8 @@ import {
   assistantUntil,
   type AssistantDependencies,
 } from "./contracts";
-import { runAssistant } from "./runtime";
+import { prepareAssistantRun } from "./runtime";
+import { createMessageTiming } from "./message-timing";
 const headers = {
   "cache-control": "private, no-store",
   vary: "Cookie",
@@ -20,12 +21,29 @@ export async function assistantHttp(
   deps: AssistantDependencies,
   pressure: (scope: string) => () => void,
   timeout = 45000,
+  timing = createMessageTiming(),
+  cleanup?: () => Promise<void>,
 ) {
+  let finalizing: Promise<void> | undefined;
+  const finish = (outcome?: string) =>
+    (finalizing ??= (async () => {
+      if (cleanup) {
+        timing.mark("connections-close");
+        try {
+          await cleanup();
+        } catch {
+          console.warn("assistant-message-close-failed");
+        }
+      }
+      timing.finish(outcome);
+    })());
   if (
     request.headers.get("origin") !== origin ||
     request.headers.get("content-type")?.split(";", 1)[0] !== "application/json"
-  )
-    return assistantResponse({ state: "invalid" }, 400);
+  ) {
+    await finish("invalid");
+    return timing.attach(assistantResponse({ state: "invalid" }, 400));
+  }
   const abort = new AbortController(),
     signal = AbortSignal.any([
       request.signal,
@@ -67,20 +85,26 @@ export async function assistantHttp(
     }
     const input = parseAssistantRequest(value);
     if (!input) throw new AssistantError("invalid");
-    const principal = await assistantUntil(signal, deps.authorize(input.scope));
-    if (principal.scope !== input.scope) throw new AssistantError("denied");
+    timing.mark("http-authorize");
+    const prepared = await prepareAssistantRun(input, deps, signal);
+    const principal = prepared.principal;
     release = pressure(input.scope);
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         const send = (event: AssistantEvent) => {
+          timing.event(
+            event.type,
+            event.type === "error" ? event.code : undefined,
+          );
           if (!signal.aborted)
             controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
         };
         try {
-          await runAssistant(input, deps, send, signal);
+          await prepared.run(send, timing);
         } finally {
           release?.();
+          await finish(signal.aborted ? "cancelled" : undefined);
           try {
             controller.close();
           } catch {}
@@ -91,24 +115,29 @@ export async function assistantHttp(
         release?.();
       },
     });
-    return new Response(stream, {
-      headers: {
-        ...headers,
-        "content-type": "application/x-ndjson; charset=utf-8",
-      },
-    });
+    return timing.attach(
+      new Response(stream, {
+        headers: {
+          ...headers,
+          "content-type": "application/x-ndjson; charset=utf-8",
+        },
+      }),
+    );
   } catch (error) {
     release?.();
     const code = error instanceof AssistantError ? error.code : "unavailable";
-    return assistantResponse(
-      { state: code },
-      code === "invalid"
-        ? 400
-        : code === "denied"
-          ? 403
-          : code === "limit"
-            ? 429
-            : 503,
+    await finish(code);
+    return timing.attach(
+      assistantResponse(
+        { state: code },
+        code === "invalid"
+          ? 400
+          : code === "denied"
+            ? 403
+            : code === "limit"
+              ? 429
+              : 503,
+      ),
     );
   }
 }

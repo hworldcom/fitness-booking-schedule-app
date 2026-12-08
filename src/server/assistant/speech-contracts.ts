@@ -39,6 +39,12 @@ export type SpeechResult = Readonly<{
   usage: SpeechUsage | null;
   rejection?: "incomplete" | "usage" | "audio" | "transcript";
 }>;
+export type SpeechProviderMilestone =
+  | "connect-start"
+  | "socket-open"
+  | "session-ready"
+  | "first-audio"
+  | "response-done";
 export type SpeechDependencies = Readonly<{
   authorize(scope?: string): Promise<AssistantPrincipal>;
   revalidate(principal: AssistantPrincipal): Promise<AssistantPrincipal>;

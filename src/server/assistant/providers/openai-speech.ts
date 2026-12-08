@@ -11,7 +11,11 @@ import {
   speechWav,
 } from "@/assistant/speech-output";
 import { AssistantError } from "../contracts";
-import type { SpeechResult, SpeechUsage } from "../speech-contracts";
+import type {
+  SpeechResult,
+  SpeechUsage,
+  SpeechProviderMilestone,
+} from "../speech-contracts";
 import {
   SpeechSynthesisError,
   speechProviderFailure,
@@ -72,6 +76,7 @@ const socket: SpeechSocketFactory = (key) =>
 export function openAISpeech(
   key: string,
   connect: SpeechSocketFactory = socket,
+  observe?: (event: SpeechProviderMilestone) => void,
 ) {
   return (text: string, parent: AbortSignal): Promise<SpeechResult> =>
     new Promise((resolve, reject) => {
@@ -85,7 +90,13 @@ export function openAISpeech(
         return;
       }
       let ws: WebSocket;
+      const note = (event: SpeechProviderMilestone) => {
+        try {
+          observe?.(event);
+        } catch {}
+      };
       try {
+        note("connect-start");
         ws = connect(key);
       } catch {
         reject(new SpeechSynthesisError("connection"));
@@ -116,6 +127,9 @@ export function openAISpeech(
       const abort = () =>
         finish(undefined, parent.aborted ? "cancelled" : "provider-timeout");
       signal.addEventListener("abort", abort, { once: true });
+      ws.once("open", () => {
+        if (!complete) note("socket-open");
+      });
       ws.on("error", () => finish());
       ws.on("close", () => finish());
       ws.on("message", (raw, isBinary) => {
@@ -168,6 +182,7 @@ export function openAISpeech(
           } else if (e.type === "session.updated") {
             if (!configured || requested) throw new Error();
             requested = true;
+            note("session-ready");
             ws.send(
               JSON.stringify({
                 type: "response.create",
@@ -210,16 +225,19 @@ export function openAISpeech(
               )
             )
               throw new Error();
-            const chunk = Buffer.from(e.delta, "base64");
+            const first = size === 0,
+              chunk = Buffer.from(e.delta, "base64");
             size += chunk.length;
             if (size > SPEECH_MAX_PCM_BYTES) {
               finish(undefined, "audio-limit");
               return;
             }
             chunks.push(chunk);
+            if (first) note("first-audio");
           } else if (e.type === "response.done") {
             if (!assistantRecord(e.response) || e.response.id !== responseId)
               throw new Error();
+            note("response-done");
             const response = e.response,
               u = speechUsage(response),
               output = response.output;

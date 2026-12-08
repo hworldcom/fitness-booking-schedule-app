@@ -1653,6 +1653,8 @@ MOV-353 consolidates speech request setup after a measured28-second baseline: pa
 
 MOV-354 consolidates the speech eligibility database reads within each existing actor transaction while preserving the MOV-353 access gates. Initial eligibility uses a focused coach/Premium/budget result; final eligibility omits budget readiness and general display/portrait data. Fresh session/application grant and exact identity/dataset/role verification remain current before billing and before audio release. No cross-request entitlement cache, SQL permission, budget accounting or playback behavior changes.
 
+MOV-355 combines coach chat readiness and pending-command recovery in one current authenticated transaction. Sending still requires a verified recovery result; missing, malformed, failed or superseded reads cannot be treated as empty or admit inference. The server shares initial authorization through a single-use run closure, then freshly reauthorizes later inference attempts and tools. Request-owned runtime/worker connections stay separate and are released only after streaming work and independent accounting finish, including cancellation. Preserve existing actor/session/default dataset, coach/Premium/pilot, worker budget, journal/retry and domain-tool authority. Model, audio validation/playback, rate/cap and conversation persistence rules do not change.
+
 ### 24.7 Delivery ownership and capability coverage
 
 Each row assigns chat/tool behavior and voice parity to exactly one stage pair. Existing services remain domain authority; these links do not transfer SQL ownership or implement unfinished domain features.

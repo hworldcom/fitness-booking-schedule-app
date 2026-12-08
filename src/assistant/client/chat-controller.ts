@@ -318,34 +318,7 @@ export function createAssistantChat(
         value.scope !== scope
       )
         throw Error("Unverified recovery");
-      if (value.pending === null) {
-        if (!state.pending || terminalResult(state.pending))
-          publish({ pending: null });
-        return true;
-      }
-      if (
-        !assistantRecord(value.pending) ||
-        !assistantUuid(value.pending.operationId)
-      )
-        throw Error("Unverified recovery");
-      const result = parseAssistantToolResult(
-        value.pending,
-        value.pending.operationId,
-      );
-      if (!result) throw Error("Unverified recovery");
-      const existing = state.pending;
-      if (
-        !existing ||
-        existing.operationId !== result.operationId ||
-        (existing.state !== "needs-input" && !terminalResult(existing))
-      )
-        publish({ pending: result });
-      if (terminalResult(result)) {
-        publish({ pending: result, items: resultItems(result) });
-        if (result.state === "committed") notifyCommit();
-        await acknowledge(result, scope, epoch);
-      }
-      return true;
+      return await acceptPending(value.pending, scope, epoch);
     } catch {
       if (epoch === generation && current === pendingGeneration)
         publish({
@@ -354,6 +327,30 @@ export function createAssistantChat(
         });
       return false;
     }
+  }
+  async function acceptPending(value: unknown, scope: string, epoch: number) {
+    if (value === null) {
+      if (!state.pending || terminalResult(state.pending))
+        publish({ pending: null });
+      return true;
+    }
+    if (!assistantRecord(value) || !assistantUuid(value.operationId))
+      throw Error("Unverified recovery");
+    const result = parseAssistantToolResult(value, value.operationId);
+    if (!result) throw Error("Unverified recovery");
+    const existing = state.pending;
+    if (
+      !existing ||
+      existing.operationId !== result.operationId ||
+      (existing.state !== "needs-input" && !terminalResult(existing))
+    )
+      publish({ pending: result });
+    if (terminalResult(result)) {
+      publish({ pending: result, items: resultItems(result) });
+      if (result.state === "committed") notifyCommit();
+      await acknowledge(result, scope, epoch);
+    }
+    return true;
   }
   async function action(
     action: "apply" | "verify" | "discard",
@@ -452,20 +449,33 @@ export function createAssistantChat(
   }
   async function readiness({ recover = true }: { recover?: boolean } = {}) {
     const current = ++statusGeneration,
-      epoch = generation;
+      epoch = generation,
+      recoveryCurrent = recover ? ++pendingGeneration : pendingGeneration;
+    if (recover) pendingRequest?.abort();
     statusRequest?.abort();
     const abort = new AbortController();
     statusRequest = abort;
     if (!state.scope) publish({ access: "checking" });
     try {
-      const response = await transport("/api/assistant", {
-        cache: "no-store",
-        // Hosted identity and budget reads can outlast a cold local route.
-        // Keep this read bounded without discarding a valid slow scope.
-        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(30000)]),
-      });
+      const response = await transport(
+        recover ? "/api/assistant?recover=1" : "/api/assistant",
+        {
+          cache: "no-store",
+          // Hosted identity and budget reads can outlast a cold local route.
+          // Keep this read bounded without discarding a valid slow scope.
+          signal: AbortSignal.any([
+            abort.signal,
+            AbortSignal.timeout(recover ? 35000 : 30000),
+          ]),
+        },
+      );
       const value: unknown = await response.json();
-      if (current !== statusGeneration || epoch !== generation) return false;
+      if (
+        current !== statusGeneration ||
+        epoch !== generation ||
+        (recover && recoveryCurrent !== pendingGeneration)
+      )
+        return false;
       if (!response.ok || !assistantRecord(value)) throw Error("Unavailable");
       if (
         [
@@ -479,6 +489,13 @@ export function createAssistantChat(
         clear();
         publish({ access: value.state as ChatState["access"] });
         return false;
+      }
+      if (recover && value.recovery === "unavailable") {
+        publish({
+          notice:
+            "Pending changes could not be checked. Use the coach workspace and check again before requesting another change.",
+        });
+        throw Error("Unverified recovery");
       }
       if (
         !["ready", "exhausted", "unavailable"].includes(String(value.state)) ||
@@ -500,11 +517,23 @@ export function createAssistantChat(
             ? value.resetsAt
             : undefined,
       });
-      const recovered = recover ? await pending() : true;
+      let recovered = true;
+      if (recover) {
+        try {
+          recovered = await acceptPending(value.pending, value.scope, epoch);
+        } catch {
+          publish({
+            notice:
+              "Pending changes could not be checked. Use the coach workspace and check again before requesting another change.",
+          });
+          recovered = false;
+        }
+      }
       return (
         recovered &&
         current === statusGeneration &&
         epoch === generation &&
+        (!recover || recoveryCurrent === pendingGeneration) &&
         state.readiness === "ready"
       );
     } catch {

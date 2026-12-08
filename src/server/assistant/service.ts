@@ -143,20 +143,24 @@ export async function assistantPendingForActor(
     throw new AssistantError("denied");
   return { scope: principal.scope, pending: await read(principal) };
 }
-export async function assistantStatus() {
+export async function assistantStatus(recover = false) {
   const config = assistantConfig();
   if (!config) return { state: "unavailable" };
   try {
-    const result = await withAuthorizedActor(async (tx, actor) => {
-      const projection = await currentActorProjection(tx, actor);
-      return assistantStatusForActor(
-        config,
-        actor,
-        projection.coachAccess.status,
-        await assistantPremium(tx),
-        () => assistantBudgetStatus(tx),
-      );
-    });
+    const result = await withAuthorizedActor(
+      async (tx, actor) => {
+        const projection = await currentActorProjection(tx, actor);
+        return assistantStatusForActor(
+          config,
+          actor,
+          projection.coachAccess.status,
+          await assistantPremium(tx),
+          () => assistantBudgetStatus(tx),
+          recover ? (principal) => stageOnePending(tx, principal) : undefined,
+        );
+      },
+      { rethrow: (error) => recover && error instanceof AssistantError },
+    );
     return result.status === "authorized"
       ? result.value
       : {
@@ -166,9 +170,19 @@ export async function assistantStatus() {
               : result.status === "forbidden"
                 ? "denied"
                 : "unavailable",
+          ...(recover &&
+          (result.status === "unavailable" || result.status === "preview")
+            ? { recovery: "unavailable" }
+            : {}),
         };
-  } catch {
-    return { state: "unavailable" };
+  } catch (error) {
+    return {
+      state:
+        recover && error instanceof AssistantError && error.code === "denied"
+          ? "denied"
+          : "unavailable",
+      ...(recover ? { recovery: "unavailable" } : {}),
+    };
   }
 }
 
@@ -180,13 +194,20 @@ export async function assistantStatusForActor(
   coachStatus: string,
   premium: boolean,
   budget: () => Promise<{ state: string; resetsAt?: string }>,
+  pending?: (
+    principal: AssistantPrincipal,
+  ) => Promise<import("@/domain/assistant").AssistantToolResult | null>,
 ) {
   if (!premium) return { state: "premium-required" };
   if (!["approved", "demo"].includes(coachStatus))
     return { state: "coach-required" };
   const principal = assistantPrincipal(config, actor, coachStatus, premium);
   if (!principal) return { state: "pilot-required" };
-  return { ...(await budget()), scope: principal.scope };
+  return {
+    ...(await budget()),
+    scope: principal.scope,
+    ...(pending ? { pending: await pending(principal) } : {}),
+  };
 }
 
 // Best-effort process pressure control, never the shared spending authority.

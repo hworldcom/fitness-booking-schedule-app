@@ -86,7 +86,15 @@ function fixture(
       if (input.action === "apply") applies++;
       return command(input.action, input.operationId);
     }
-    if (init?.method !== "POST") return Response.json(status);
+    if (init?.method !== "POST")
+      return Response.json(
+        String(_url).includes("recover=1") &&
+          status &&
+          typeof status === "object" &&
+          !Array.isArray(status)
+          ? { ...status, pending }
+          : status,
+      );
     sends++;
     return reply(JSON.parse(String(init.body)));
   };
@@ -772,8 +780,8 @@ test("failed pending verification keeps draft and specific recovery error withou
   let posts = 0;
   const chat = createAssistantChat(async (url, init) => {
     if (init?.method === "POST") posts++;
-    return url === "/api/assistant"
-      ? Response.json({ state: "ready", scope })
+    return url === "/api/assistant?recover=1"
+      ? Response.json({ state: "unavailable", recovery: "unavailable" })
       : Response.json({ state: "unavailable" }, { status: 503 });
   });
   chat.draft("Show my working hours");
@@ -783,4 +791,39 @@ test("failed pending verification keeps draft and specific recovery error withou
   assert.match(chat.snapshot().notice, /Pending changes could not be checked/);
   assert.doesNotMatch(chat.snapshot().notice, /The assistant is unavailable/);
   chat.clear();
+});
+
+test("Send uses one combined preflight and missing or malformed recovery never admits inference", async () => {
+  for (const pending of [null, undefined, {}, { operationId: "invalid" }]) {
+    const reads: string[] = [];
+    let posts = 0;
+    const chat = createAssistantChat(async (url, init) => {
+      if (init?.method === "POST") {
+        posts++;
+        return stream(JSON.parse(String(init.body)), [
+          { type: "start" },
+          { type: "done" },
+        ]);
+      }
+      reads.push(String(url));
+      return Response.json({
+        state: "ready",
+        scope,
+        ...(pending === undefined ? {} : { pending }),
+      });
+    });
+    chat.draft("Show my working hours");
+    await chat.send("general");
+    assert.deepEqual(reads, ["/api/assistant?recover=1"]);
+    assert.equal(posts, pending === null ? 1 : 0);
+    if (pending !== null) {
+      assert.equal(chat.snapshot().draft, "Show my working hours");
+      assert.match(
+        chat.snapshot().notice,
+        /Pending changes could not be checked/,
+      );
+      assert.equal(chat.snapshot().items.length, 0);
+    }
+    chat.clear();
+  }
 });

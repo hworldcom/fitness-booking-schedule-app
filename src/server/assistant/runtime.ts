@@ -1,5 +1,6 @@
 import "server-only";
 import type { AssistantEvent, AssistantRequest } from "@/domain/assistant";
+import type { MessageTiming } from "./message-timing";
 import {
   assistantJson,
   assistantRecord,
@@ -12,6 +13,7 @@ import {
   type AssistantConversation,
   type AssistantDependencies,
   type AssistantProviderEvent,
+  type AssistantPrincipal,
 } from "./contracts";
 
 // Verification never reserves inference or executes a mutation. Domain adapters
@@ -53,6 +55,60 @@ export async function runAssistant(
   dependencies: AssistantDependencies,
   emit: (event: AssistantEvent) => void,
   signal: AbortSignal,
+  timing?: MessageTiming,
+) {
+  timing?.mark("runtime-authorize");
+  try {
+    const prepared = await prepareAssistantRun(request, dependencies, signal);
+    await prepared.run(emit, timing);
+  } catch (error) {
+    if (!signal.aborted)
+      emit({
+        scope: request.scope,
+        turnId: request.turnId,
+        type: "error",
+        code: error instanceof AssistantError ? error.code : "unavailable",
+      });
+  }
+}
+
+// Only server authorization can mint this single-use closure. HTTP obtains it
+// before returning headers; direct runtime callers use the same authorization.
+export async function prepareAssistantRun(
+  request: AssistantRequest,
+  dependencies: AssistantDependencies,
+  signal: AbortSignal,
+) {
+  const principal = await assistantUntil(
+    signal,
+    dependencies.authorize(request.scope),
+  );
+  if (principal.scope !== request.scope) throw new AssistantError("denied");
+  let consumed = false;
+  return {
+    principal,
+    async run(emit: (event: AssistantEvent) => void, timing?: MessageTiming) {
+      if (consumed) throw new AssistantError("invalid");
+      consumed = true;
+      return runAuthorizedAssistant(
+        request,
+        dependencies,
+        principal,
+        emit,
+        signal,
+        timing,
+      );
+    },
+  };
+}
+
+async function runAuthorizedAssistant(
+  request: AssistantRequest,
+  dependencies: AssistantDependencies,
+  principal: AssistantPrincipal,
+  emit: (event: AssistantEvent) => void,
+  signal: AbortSignal,
+  timing?: MessageTiming,
 ) {
   const send = (value: Omit<AssistantEvent, "scope" | "turnId">) => {
     if (!signal.aborted)
@@ -60,11 +116,8 @@ export async function runAssistant(
   };
   let mutation: string | undefined;
   try {
-    const principal = await assistantUntil(
-      signal,
-      dependencies.authorize(request.scope),
-    );
-    if (principal.scope !== request.scope) throw new AssistantError("denied");
+    if (signal.aborted) throw new AssistantError("cancelled");
+    timing?.mark("prepare");
     const provider = dependencies.provider(),
       tools = new Map(
         dependencies.tools.map((tool) => [tool.definition.name, tool]),
@@ -87,15 +140,17 @@ export async function runAssistant(
       mutations = 0;
     send({ type: "start" });
     for (let attempt = 0; attempt < 4; attempt++) {
-      const current = await assistantUntil(
-        signal,
-        dependencies.authorize(request.scope),
-      );
+      if (attempt > 0) timing?.mark("provider-authorize");
+      const current =
+        attempt === 0
+          ? principal
+          : await assistantUntil(signal, dependencies.authorize(request.scope));
       if (current.scope !== principal.scope) throw new AssistantError("denied");
       let call:
         | Extract<AssistantProviderEvent, { type: "complete" }>["calls"][number]
         | undefined = attempt === 0 ? continuations[0] : undefined;
       if (!call) {
+        timing?.mark("prepare");
         const prepared = provider.prepare(
           conversation,
           [...tools.values()].map((t) => t.definition),
@@ -106,6 +161,7 @@ export async function runAssistant(
           request.turnId,
           `provider:${attempt}`,
         );
+        timing?.mark("admission");
         const admitted = await assistantUntil(
           signal,
           dependencies.reserve(principal, operation, prepared, provider),
@@ -121,6 +177,7 @@ export async function runAssistant(
         let terminal:
           Extract<AssistantProviderEvent, { type: "complete" }> | undefined;
         try {
+          timing?.mark("provider");
           const iterator = prepared.stream(signal)[Symbol.asyncIterator]();
           try {
             for (;;) {
@@ -139,18 +196,21 @@ export async function runAssistant(
             void iterator.return?.().catch(() => {});
           }
         } catch (error) {
+          timing?.mark("settlement");
           await dependencies
             .settle(operation, null, provider)
             .catch(() => false);
           throw error;
         }
         if (!terminal) {
+          timing?.mark("settlement");
           await dependencies
             .settle(operation, null, provider)
             .catch(() => false);
           throw new AssistantError("unknown");
         }
         // Charge evidence survives cancellation/revocation; it is not an actor read.
+        timing?.mark("settlement");
         if (!(await dependencies.settle(operation, terminal.usage, provider)))
           throw new AssistantError("unknown");
         if (signal.aborted) throw new AssistantError("cancelled");
@@ -161,6 +221,7 @@ export async function runAssistant(
         if (terminal.calls.length !== 1) throw new AssistantError("limit");
         call = terminal.calls[0];
       }
+      timing?.mark("tool-validation");
       const tool = tools.get(call.name);
       if (
         !tool ||
@@ -198,6 +259,7 @@ export async function runAssistant(
       };
       freeze(args);
       if (!tool.allowed(request, args)) throw new AssistantError("denied");
+      timing?.mark("tool-authorize");
       const actor = await assistantUntil(
         signal,
         dependencies.authorize(request.scope),
@@ -214,6 +276,7 @@ export async function runAssistant(
       if (tool.mutation) {
         let bound;
         try {
+          timing?.mark("tool-bind");
           bound = await assistantUntil(
             signal,
             tool.bind!(actor, args, command, signal),
@@ -238,6 +301,7 @@ export async function runAssistant(
       if (signal.aborted) throw new AssistantError("cancelled");
       let result;
       try {
+        timing?.mark("tool-execute");
         result = parseAssistantToolResult(
           await assistantUntil(
             signal,
@@ -265,6 +329,7 @@ export async function runAssistant(
       }
       // Once verified, a commit never becomes a rejected save because refresh failed.
       send({ type: "tool", result });
+      timing?.mark("orchestration");
       mutation = undefined;
       if (
         [

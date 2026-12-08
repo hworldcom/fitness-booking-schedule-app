@@ -360,6 +360,26 @@ try {
       readinessReads++;
       if (readinessDelay)
         await new Promise((resolve) => setTimeout(resolve, readinessDelay));
+      const recover = url.searchParams.get("recover") === "1";
+      // Count logical journal reads whether combined or explicitly requested.
+      if (
+        recover &&
+        ![
+          "hidden",
+          "nonpremium",
+          "pilot",
+          "coachblocked",
+          "unverified",
+        ].includes(mode)
+      ) {
+        commandReads++;
+        if (commandReadDelay)
+          await new Promise((resolve) => setTimeout(resolve, commandReadDelay));
+        if (commandReadFailure)
+          return route.fulfill({
+            json: { state: "unavailable", recovery: "unavailable" },
+          });
+      }
       return route.fulfill({
         json:
           mode === "hidden"
@@ -380,6 +400,7 @@ try {
                               ? "unavailable"
                               : "ready",
                         scope,
+                        ...(recover ? { pending: pendingRecord } : {}),
                         ...(mode === "limit"
                           ? { resetsAt: "2026-12-01T00:00:00+01:00" }
                           : {}),

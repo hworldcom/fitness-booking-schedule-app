@@ -76,6 +76,9 @@ export async function withSpeechDependencies(
         ready: async (principal) => {
           const state = await access.ready(principal);
           if (state !== "ready") return state;
+          // POST's reservation checks current role and terms before admission.
+          // GET still verifies full speech readiness without reserving budget.
+          if (kind === "synthesis") return "ready";
           return (await speechTerms(config, worker)) ? "ready" : "unavailable";
         },
         operation: (principal, requestId) =>
@@ -89,7 +92,11 @@ export async function withSpeechDependencies(
           reserveSpeechBudget(config, principal, operation, digest, worker),
         settle: (operation, usage) =>
           settleSpeechBudget(config, operation, usage, worker),
-        synthesize: openAISpeech(config.assistant.key),
+        synthesize: openAISpeech(
+          config.assistant.key,
+          undefined,
+          timing.providerEvent,
+        ),
       },
       timing,
     );

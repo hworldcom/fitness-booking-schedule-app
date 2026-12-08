@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import WebSocket, { WebSocketServer } from "ws";
+import type postgres from "postgres";
+import type { SpeechConfig } from "@/server/assistant/speech-config";
 import {
   openAISpeech,
   SPEECH_MODEL,
@@ -15,7 +17,10 @@ import {
 } from "@/server/assistant/speech-contracts";
 import { AssistantError } from "@/server/assistant/contracts";
 import { speechWav } from "@/assistant/speech-output";
-import { supportedSpeechTerms } from "@/server/db/assistant/speech-repository";
+import {
+  supportedSpeechTerms,
+  reserveSpeechBudget,
+} from "@/server/db/assistant/speech-repository";
 import { GET, POST } from "@/app/api/assistant/speech/route";
 const text = "On Tuesday, you're available from five p.m. to seven p.m.",
   scope = "a".repeat(64),
@@ -326,6 +331,7 @@ async function providerFixture(
     oversize?: boolean;
     wrongModel?: boolean;
     providerError?: { code: unknown; message: string };
+    observe?: (event: string) => void;
   } = {},
 ) {
   const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
@@ -383,10 +389,14 @@ async function providerFixture(
     });
   });
   return {
-    provider: openAISpeech("fixture-secret", (key) => {
-      assert.equal(key, "fixture-secret");
-      return new WebSocket(`ws://127.0.0.1:${address.port}`);
-    }),
+    provider: openAISpeech(
+      "fixture-secret",
+      (key) => {
+        assert.equal(key, "fixture-secret");
+        return new WebSocket(`ws://127.0.0.1:${address.port}`);
+      },
+      options.observe,
+    ),
     get sends() {
       return sends;
     },
@@ -431,6 +441,99 @@ test("Realtime speech performs one bounded tool-free response and accepts only m
       await f.close();
     }
   }
+});
+
+test("speech provider milestones are fixed and observer failure cannot affect validated audio", async () => {
+  for (const fail of [false, true]) {
+    const events: string[] = [];
+    const f = await providerFixture(final(), {
+      observe: (event) => {
+        events.push(event);
+        if (fail) throw Error("private telemetry failure");
+      },
+    });
+    try {
+      const result = await f.provider(text, new AbortController().signal);
+      assert.ok(result.audio);
+      assert.ok(result.usage);
+      assert.equal(f.sends, 1);
+      assert.deepEqual(events, [
+        "connect-start",
+        "socket-open",
+        "session-ready",
+        "first-audio",
+        "response-done",
+      ]);
+    } finally {
+      await f.close();
+    }
+  }
+  let clock = 100;
+  const timing = createSpeechTiming("synthesis", {
+    now: () => clock,
+    report() {},
+  });
+  timing.providerEvent("connect-start");
+  clock += 5;
+  timing.providerEvent("socket-open");
+  clock += 10;
+  timing.providerEvent("first-audio");
+  clock += 20;
+  timing.providerEvent("first-audio");
+  timing.providerEvent("response-done");
+  assert.deepEqual(timing.snapshot().providerMilestones, {
+    "connect-start": 0,
+    "socket-open": 5,
+    "first-audio": 15,
+    "response-done": 35,
+  });
+});
+
+test("synthesis admission rejects unsupported terms without preliminary terms read, reservation or generation", async () => {
+  let termsReads = 0,
+    begins = 0;
+  const worker = Object.assign(
+    async (strings: TemplateStringsArray) => {
+      const query = strings.join("?");
+      if (query.includes("pg_catalog.pg_roles"))
+        return [{ unsafe: false, worker: true }];
+      if (query.includes("ai_speech_policy_terms")) {
+        termsReads++;
+        return [{ value: {} }];
+      }
+      throw Error("Unexpected fixture query");
+    },
+    {
+      begin: async () => {
+        begins++;
+      },
+      end: async () => {},
+    },
+  ) as unknown as postgres.Sql;
+  const config: SpeechConfig = {
+    policy: randomUUID(),
+    assistant: {
+      provider: "openai",
+      model: "gpt-6-luna",
+      key: "fixture",
+      profiles: [principal.actor.profileId],
+      scopeKey: Buffer.alloc(32, 1).toString("base64"),
+      environment: "fixture",
+      authority: randomUUID(),
+      policy: randomUUID(),
+      workerUrl: "postgresql://unused:unused@127.0.0.1:55322/unused",
+    },
+  };
+  const f = fixture({
+    ready: async () => "ready",
+    reserve: (p, op, digest) =>
+      reserveSpeechBudget(config, p, op, digest, worker),
+  });
+  assert.equal((await http(request(), f.deps)).status, 503);
+  assert.equal(termsReads, 1);
+  assert.equal(begins, 0);
+  assert.equal(f.events.includes("synthesize"), false);
+  assert.equal(f.charges.length, 0);
 });
 test("Realtime usage rejects missing/mixed modalities, verifies totals and preserves over-bound usage for suspension", () => {
   const f = final();
