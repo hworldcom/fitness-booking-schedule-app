@@ -27,7 +27,8 @@ assert.ok(
 );
 const root = process.cwd(),
   base = "http://127.0.0.1:3214",
-  marker = randomUUID();
+  marker = randomUUID(),
+  fixtureExpiry = Math.floor(Date.now() / 1000) + 3600;
 const scratch = await mkdtemp(path.join(tmpdir(), "mov304-chat-ui-"));
 const output = path.join(
   root,
@@ -72,9 +73,14 @@ try {
     "dir",
   );
   await mkdir(path.join(scratch, "tests/fixtures"), { recursive: true });
-  await cp(
-    path.join(root, "tests/fixtures/assistant-chat-ui.tsx"),
+  await writeFile(
     path.join(scratch, "tests/fixtures/assistant-chat-ui.tsx"),
+    (
+      await readFile(
+        path.join(root, "tests/fixtures/assistant-chat-ui.tsx"),
+        "utf8",
+      )
+    ).replace("expiresAt: null,", `expiresAt: ${fixtureExpiry},`),
   );
   const styles = (await readFile(path.join(root, "src/app/layout.tsx"), "utf8"))
     .split("\n")
@@ -176,9 +182,10 @@ try {
     coachAccessStatus: "approved",
   };
   let mode = "ready",
+    configuredCapabilities = false,
     sessionStatus = "signed-in",
     posts = 0,
-    expiry = null,
+    expiry = fixtureExpiry,
     actorDelay = 0,
     readinessDelay = 0,
     readinessReads = 0,
@@ -339,6 +346,8 @@ try {
         duration: (bytes.length - 44) / 32000,
       });
       const kind = voiceReplyMode;
+      if (kind === "denied")
+        return route.fulfill({ status: 403, json: { state: "denied" } });
       if (kind === "unknown")
         return route.fulfill({ status: 409, json: { state: "unknown" } });
       if (kind === "delayed")
@@ -400,6 +409,14 @@ try {
                               ? "unavailable"
                               : "ready",
                         scope,
+                        ...(configuredCapabilities
+                          ? {
+                              capabilities: {
+                                voiceInput: voiceAvailable,
+                                cloudSpeech: speechMode !== "unavailable",
+                              },
+                            }
+                          : {}),
                         ...(recover ? { pending: pendingRecord } : {}),
                         ...(mode === "limit"
                           ? { resetsAt: "2026-12-01T00:00:00+01:00" }
@@ -550,11 +567,15 @@ try {
       timeout: 90000,
     });
     await expect(entry()).toHaveCount(1, { timeout: 20000 });
-    // The public launcher is server-rendered now; wait for hydration before
-    // exercising its keyboard handler, while the access response is delayed.
-    await expect.poll(() => readinessReads).toBeGreaterThan(readsBefore);
+    // Closed assistants no longer fetch eligibility merely because a page loads.
+    await pageObject.waitForFunction(
+      () =>
+        document.documentElement.dataset.assistantFixtureHydrated === "true",
+    );
+    assert.equal(readinessReads, readsBefore);
     await entry().focus();
     await pageObject.keyboard.press("Enter");
+    await expect.poll(() => readinessReads).toBeGreaterThan(readsBefore);
     await expect(
       accessDialog().getByText("Checking assistant access…", { exact: true }),
     ).toBeVisible();
@@ -1040,6 +1061,179 @@ try {
   await entry().click();
   await expect(composer()).toHaveValue("");
   pass("actual subject/profile change clears prior actor memory");
+  configuredCapabilities = true;
+  // Normal reload uses the same verified identity/expiry supplied in fixture
+  // HTML. Earlier cases separately exercise token renewal and actor changes.
+  subject = "30400000-0000-4000-8000-000000000001";
+  actor.profile.slug = "fixture-coach";
+  scope = "a".repeat(64);
+  expiry = fixtureExpiry;
+  mode = "ready";
+  voiceAvailable = voiceMode;
+  speechMode = "ready";
+  const hintKey = "movx.assistant.eligibility.v1";
+  for (const width of [1440, 375, 320]) {
+    await pageObject.setViewportSize({ width, height: 852 });
+    await pageObject.evaluate((key) => sessionStorage.removeItem(key), hintKey);
+    const before = readinessReads,
+      voiceChecks = voiceStatusReads,
+      speechChecks = speechReads;
+    await pageObject.goto(base + "/coach", { waitUntil: "networkidle" });
+    assert.equal(
+      readinessReads,
+      before,
+      "Page load alone does not check assistant eligibility",
+    );
+    await entry().click();
+    await expect(dialog()).toBeVisible();
+    await expect
+      .poll(() =>
+        pageObject.evaluate((key) => !!sessionStorage.getItem(key), hintKey),
+      )
+      .toBe(true);
+    await composer().fill("Private refresh draft");
+    const afterOpen = readinessReads;
+    await pageObject.reload({ waitUntil: "networkidle" });
+    assert.equal(
+      readinessReads,
+      afterOpen,
+      "A valid hint avoids another refresh-time eligibility read",
+    );
+    await entry().click();
+    await expect(dialog()).toBeVisible({ timeout: 3000 });
+    await expect(composer()).toHaveValue("");
+    assert.equal(
+      readinessReads,
+      afterOpen,
+      "Opening a fresh hinted UI needs no eligibility request",
+    );
+    assert.equal(
+      voiceStatusReads,
+      voiceChecks,
+      "Configured voice needs no separate readiness GET",
+    );
+    assert.equal(
+      speechReads,
+      speechChecks,
+      "Configured speech needs no separate readiness GET",
+    );
+    const saved = await pageObject.evaluate(
+      (key) => sessionStorage.getItem(key),
+      hintKey,
+    );
+    assert.doesNotMatch(
+      saved,
+      /Private refresh draft|messages|transcript|draft|pending/,
+    );
+    if (voiceMode) {
+      const record = dialog().getByRole("button", {
+        name: "Record message",
+        exact: true,
+      });
+      const uploads = voicePosts;
+      assert.equal(await pageObject.evaluate(() => window.__voiceRequests), 0);
+      await expect(record).toBeEnabled();
+      await record.focus();
+      await pageObject.keyboard.press("Enter");
+      await expect(
+        dialog().getByRole("button", { name: "Stop recording", exact: true }),
+      ).toBeVisible({ timeout: 1500 });
+      assert.equal(
+        voiceStatusReads,
+        voiceChecks,
+        "Record starts locally without an availability GET",
+      );
+      assert.equal(voicePosts, uploads, "Listening never uploads");
+      await dialog()
+        .getByRole("button", { name: "Cancel recording", exact: true })
+        .click();
+    }
+    await pageObject.keyboard.press("Escape");
+    pass(
+      `${width}px cached eligibility reload is empty, skips status reads and configured Record starts locally`,
+    );
+  }
+  if (voiceMode) {
+    await entry().click();
+    await expect(dialog()).toBeVisible();
+    await dialog()
+      .getByRole("button", { name: "Record message", exact: true })
+      .click();
+    await expect(
+      dialog().getByRole("button", { name: "Stop recording", exact: true }),
+    ).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    voiceReplyMode = "denied";
+    mode = "unverified";
+    readinessDelay = 800;
+    await dialog()
+      .getByRole("button", { name: "Stop recording", exact: true })
+      .click();
+    await expect(dialog()).toHaveCount(0);
+    await expect
+      .poll(() =>
+        pageObject.evaluate((key) => sessionStorage.getItem(key), hintKey),
+      )
+      .toBe(null);
+    await pageObject.waitForLoadState("networkidle");
+    voiceReplyMode = "ready";
+    mode = "ready";
+    readinessDelay = 0;
+    await entry().click();
+    await expect(dialog()).toBeVisible();
+    await expect
+      .poll(() =>
+        pageObject.evaluate((key) => !!sessionStorage.getItem(key), hintKey),
+      )
+      .toBe(true);
+    await pageObject.keyboard.press("Escape");
+    pass(
+      "A voice denial clears the hint before an immediate follow-on status read can hide it",
+    );
+  }
+  await pageObject.evaluate((key) => {
+    const h = JSON.parse(sessionStorage.getItem(key));
+    h.checkedAt = Date.now() - 300001;
+    sessionStorage.setItem(key, JSON.stringify(h));
+  }, hintKey);
+  const beforeExpired = readinessReads;
+  await pageObject.reload({ waitUntil: "networkidle" });
+  assert.equal(readinessReads, beforeExpired);
+  await entry().click();
+  await expect(dialog()).toBeVisible();
+  assert.equal(readinessReads, beforeExpired + 1);
+  mode = "nonpremium";
+  const deniedPosts = posts;
+  await composer().fill("Denied private request");
+  await pageObject.keyboard.press("Enter");
+  await expect(composer()).toHaveCount(0);
+  await expect
+    .poll(() =>
+      pageObject.evaluate((key) => sessionStorage.getItem(key), hintKey),
+    )
+    .toBe(null);
+  assert.equal(posts, deniedPosts);
+  pass(
+    "Expired hints renew once; a cached UI cannot bypass a fresh denied Send and denial clears the hint",
+  );
+  mode = "ready";
+  await pageObject.goto(base + "/coach", { waitUntil: "networkidle" });
+  await entry().click();
+  await expect(dialog()).toBeVisible();
+  await expect
+    .poll(() =>
+      pageObject.evaluate((key) => !!sessionStorage.getItem(key), hintKey),
+    )
+    .toBe(true);
+  sessionStatus = "signed-out";
+  await pageObject.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(dialog()).toHaveCount(0);
+  await expect
+    .poll(() =>
+      pageObject.evaluate((key) => sessionStorage.getItem(key), hintKey),
+    )
+    .toBe(null);
+  pass("Sign-out removes the eligibility hint and private interface");
   const stored = await pageObject.evaluate(() => ({
     local: { ...localStorage },
     session: { ...sessionStorage },

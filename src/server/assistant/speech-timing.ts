@@ -11,6 +11,8 @@ type Phase =
   | "settlement"
   | "authorize-before-playback"
   | "settlement-recovery"
+  | "transcription"
+  | "authorize-before-transcript"
   | "connections-close";
 export type SpeechAccessDetail =
   | "initial-auth"
@@ -24,7 +26,7 @@ export type SpeechAccessMeasure = <T>(
   work: () => Promise<T>,
 ) => Promise<T>;
 export type SpeechTimingRecord = {
-  kind: "status" | "synthesis";
+  kind: "status" | "synthesis" | "voice-status" | "transcription";
   outcome: string;
   totalMs: number;
   phases: Partial<Record<Phase, number>>;
@@ -50,7 +52,12 @@ export function createSpeechTiming(
   ports: { now(): number; report(value: Timing): void } = {
     now: () => performance.now(),
     report: (value) =>
-      console.info("assistant-speech-timing", JSON.stringify(value)),
+      console.info(
+        value.kind === "transcription" || value.kind === "voice-status"
+          ? "assistant-voice-timing"
+          : "assistant-speech-timing",
+        JSON.stringify(value),
+      ),
   },
 ) {
   const started = ports.now(),

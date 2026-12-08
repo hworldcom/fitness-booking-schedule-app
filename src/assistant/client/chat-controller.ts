@@ -8,6 +8,12 @@ import {
   type AssistantToolResult,
 } from "@/domain/assistant";
 import { sessionUuid } from "@/domain/session-types";
+import {
+  assistantCapabilities,
+  freshEligibility,
+  type AssistantCapabilities,
+  type EligibilityHint,
+} from "./eligibility-hint";
 
 export type ChatItem = Readonly<{
   id: string;
@@ -20,6 +26,8 @@ export type ChatState = Readonly<{
   open: boolean;
   scope: string | null;
   readiness: "unavailable" | "ready" | "exhausted";
+  capabilities: AssistantCapabilities | null;
+  eligibilityCheckedAt: number;
   access:
     | "checking"
     | "verified"
@@ -42,6 +50,8 @@ const initial = (): ChatState => ({
   open: false,
   scope: null,
   readiness: "unavailable",
+  capabilities: null,
+  eligibilityCheckedAt: 0,
   access: "checking",
   items: [],
   draft: "",
@@ -211,6 +221,10 @@ export function createAssistantChat(
     state = initial();
     listeners.forEach((fn) => fn());
   };
+  const denyAccess = () => {
+    clear();
+    publish({ access: "denied" });
+  };
   const terminalResult = (result: AssistantToolResult) =>
     ["committed", "rejected", "conflict", "denied"].includes(result.state);
   const resultItems = (result: AssistantToolResult): readonly ChatItem[] => {
@@ -308,7 +322,7 @@ export function createAssistantChat(
       const value: unknown = await response.json();
       if (epoch !== generation || current !== pendingGeneration) return false;
       if (response.status === 403) {
-        clear();
+        denyAccess();
         return false;
       }
       if (
@@ -377,7 +391,7 @@ export function createAssistantChat(
       });
       if (!active()) return;
       if (response.status === 403) {
-        clear();
+        denyAccess();
         return;
       }
       if (!response.ok) throw Error("Unknown command outcome");
@@ -476,6 +490,10 @@ export function createAssistantChat(
         (recover && recoveryCurrent !== pendingGeneration)
       )
         return false;
+      if (response.status === 403) {
+        denyAccess();
+        return false;
+      }
       if (!response.ok || !assistantRecord(value)) throw Error("Unavailable");
       if (
         [
@@ -504,12 +522,14 @@ export function createAssistantChat(
       )
         throw Error("Unavailable");
       if (state.scope && state.scope !== value.scope) {
-        clear();
+        denyAccess();
         return false;
       }
       publish({
         access: "verified",
         scope: value.scope,
+        capabilities: assistantCapabilities(value.capabilities),
+        eligibilityCheckedAt: Date.now(),
         readiness: value.state as ChatState["readiness"],
         resetsAt:
           typeof value.resetsAt === "string" &&
@@ -643,6 +663,10 @@ export function createAssistantChat(
         signal: AbortSignal.any([abort.signal, AbortSignal.timeout(50000)]),
       });
       if (!active()) return;
+      if (response.status === 403) {
+        denyAccess();
+        return;
+      }
       if (
         !response.ok ||
         !response.body ||
@@ -688,7 +712,7 @@ export function createAssistantChat(
         if (event.type === "error") {
           terminal = true;
           if (event.code === "denied") {
-            clear();
+            denyAccess();
             return;
           }
           publish({
@@ -776,9 +800,32 @@ export function createAssistantChat(
       };
     },
     snapshot: () => state,
+    restoreEligibility(hint: EligibilityHint) {
+      if (
+        state.scope ||
+        state.busy ||
+        state.items.length ||
+        state.draft ||
+        state.pending ||
+        !["checking", "unavailable"].includes(state.access) ||
+        !/^[a-f0-9]{64}$/.test(hint.scope) ||
+        !assistantCapabilities(hint.capabilities) ||
+        !freshEligibility(hint.checkedAt)
+      )
+        return false;
+      publish({
+        access: "verified",
+        scope: hint.scope,
+        readiness: "ready",
+        capabilities: hint.capabilities,
+        eligibilityCheckedAt: hint.checkedAt,
+      });
+      return true;
+    },
     readiness,
     send,
     clear,
+    denyAccess,
     action,
     pending,
     suspend: () => {

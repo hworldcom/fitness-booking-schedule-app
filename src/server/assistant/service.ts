@@ -14,6 +14,8 @@ import {
   type AssistantPrincipal,
 } from "./contracts";
 import { assistantConfig, type AssistantConfig } from "./config";
+import { assistantVoiceConfig } from "./voice-config";
+import { assistantSpeechConfig } from "./speech-config";
 import { openAIProvider } from "./providers/openai";
 import type { AuthorizedActor } from "@/server/authorization/contracts";
 import { stageOneTools, stageOnePending } from "./stage-one";
@@ -162,7 +164,17 @@ export async function assistantStatus(recover = false) {
       { rethrow: (error) => recover && error instanceof AssistantError },
     );
     return result.status === "authorized"
-      ? result.value
+      ? {
+          ...result.value,
+          ...("scope" in result.value
+            ? {
+                capabilities: {
+                  voiceInput: !!assistantVoiceConfig(),
+                  cloudSpeech: !!assistantSpeechConfig(),
+                },
+              }
+            : {}),
+        }
       : {
           state:
             result.status === "signed-out"

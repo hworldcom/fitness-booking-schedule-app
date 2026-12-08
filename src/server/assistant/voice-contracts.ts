@@ -6,6 +6,7 @@ export type Transcription = Readonly<{
 }>;
 export type VoiceDependencies = Readonly<{
   authorize(scope?: string): Promise<AssistantPrincipal>;
+  revalidate(principal: AssistantPrincipal): Promise<AssistantPrincipal>;
   ready(
     principal: AssistantPrincipal,
   ): Promise<"ready" | "unavailable" | "exhausted">;

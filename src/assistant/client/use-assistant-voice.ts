@@ -49,7 +49,11 @@ export function useAssistantVoice(
     identity: string;
     ready: boolean;
   }>({ identity: "", ready: false });
-  const cloudAvailable = cloudStatus.identity === identity && cloudStatus.ready;
+  const cloudAvailable = state.capabilities
+    ? !!state.scope && state.capabilities.cloudSpeech
+    : cloudStatus.identity === identity && cloudStatus.ready;
+  const voiceReady = state.capabilities?.voiceInput ?? ready;
+  const voiceChecking = state.capabilities ? false : checkingReady;
   const blocked =
     state.busy || !!state.pending || recording.errorCode === "denied";
   const [previousIdentity, setPreviousIdentity] = useState(identity);
@@ -81,6 +85,8 @@ export function useAssistantVoice(
     checking.current = controller;
     const scope = chat.snapshot().scope;
     if (!scope) return false;
+    const configured = chat.snapshot().capabilities;
+    if (configured) return configured.voiceInput;
     const current = () =>
       checking.current === controller &&
       !controller.signal.aborted &&
@@ -95,7 +101,8 @@ export function useAssistantVoice(
       if (current() && error instanceof VoiceError && error.code === "denied") {
         voice.cancel();
         speech.current?.stop();
-        void chat.readiness();
+        chat.denyAccess();
+        void chat.readiness({ recover: false });
       }
     }
     if (!current()) return false;
@@ -110,6 +117,8 @@ export function useAssistantVoice(
       return Promise.resolve(false);
     }
     setChecking(true);
+    if (chat.snapshot().capabilities)
+      return chat.readiness({ recover: false }).then(() => checkReadiness());
     return checkReadiness();
   };
   useEffect(() => {
@@ -143,7 +152,9 @@ export function useAssistantVoice(
     const c = new AbortController(),
       scope = state.scope;
     cloudReady.current = false;
-    if (scope)
+    const configured = chat.snapshot().capabilities;
+    if (scope && configured) cloudReady.current = configured.cloudSpeech;
+    else if (scope)
       void speechReadiness(
         scope,
         AbortSignal.any([c.signal, AbortSignal.timeout(30000)]),
@@ -162,7 +173,8 @@ export function useAssistantVoice(
             error.denied
           ) {
             speech.current?.stop();
-            void chat.readiness();
+            chat.denyAccess();
+            void chat.readiness({ recover: false });
           }
         });
     return () => {
@@ -170,14 +182,20 @@ export function useAssistantVoice(
       cloudReady.current = false;
       speech.current?.stop();
     };
-  }, [state.scope, path, chat, identity]);
+  }, [state.scope, path, chat, identity, state.capabilities?.cloudSpeech]);
   useEffect(() => {
     checking.current?.abort();
     voice.cancel();
     speech.current?.stop();
     void checkReadiness();
     return () => checking.current?.abort();
-  }, [state.scope, path, voice, checkReadiness]);
+  }, [
+    state.scope,
+    path,
+    voice,
+    checkReadiness,
+    state.capabilities?.voiceInput,
+  ]);
   useEffect(() => {
     if (state.busy || state.pending) {
       voice.cancel();
@@ -188,7 +206,8 @@ export function useAssistantVoice(
     if (recording.errorCode === "denied") {
       voice.cancel();
       speech.current?.stop();
-      void chat.readiness();
+      chat.denyAccess();
+      void chat.readiness({ recover: false });
     }
   }, [recording.errorCode, voice, chat]);
   useEffect(() => {
@@ -216,8 +235,8 @@ export function useAssistantVoice(
   return {
     recording,
     active,
-    ready,
-    checkingReady,
+    ready: voiceReady,
+    checkingReady: voiceChecking,
     speechAvailable: speechAvailable || cloudAvailable,
     speaking,
     speechMode,
@@ -239,10 +258,10 @@ export function useAssistantVoice(
     finish: () => voice.finish(),
     edit: (text: string) => voice.edit(text),
     async begin() {
-      if (checkingReady || active || recording.phase === "review") return;
+      if (voiceChecking || active || recording.phase === "review") return;
       stopSpeech();
       setNotice("");
-      if (!(await refresh())) {
+      if (!voiceReady) {
         setNotice("Voice is unavailable right now. You can keep typing.");
         return;
       }
@@ -265,13 +284,16 @@ export function useAssistantVoice(
       void speech.current?.play(
         current.scope,
         text,
-        cloudAvailable && cloudReady.current,
+        current.capabilities
+          ? current.capabilities.cloudSpeech
+          : cloudAvailable && cloudReady.current,
         setSpeechMode,
         () => setSpeaking(null),
         (denied, reason) => {
           setSpeaking(null);
           if (denied) {
-            void chat.readiness();
+            chat.denyAccess();
+            void chat.readiness({ recover: false });
             return;
           }
           setNotice(

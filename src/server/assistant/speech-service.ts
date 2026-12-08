@@ -9,17 +9,10 @@ import {
   settleSpeechBudget,
 } from "@/server/db/assistant/speech-repository";
 import { createAssistantBudgetConnection } from "@/server/db/assistant/repository";
-import { currentSpeechAccess } from "@/server/db/assistant/speech-access-repository";
 import { createDatabaseConnection } from "@/server/db/client";
-import {
-  withActorDatabaseContext,
-  ActorContextRejectedError,
-} from "@/server/db/authorization/repository";
-import { verifiedAuthContext } from "@/server/auth/session";
-import { currentApplicationIdentity } from "@/server/identity/service";
 import { applicationAccessMode } from "@/server/authorization/env";
 import { assistantResponse } from "./http";
-import { createSpeechAccess } from "./speech-access";
+import { createRequestAccess } from "./request-access";
 import { createSpeechTiming, type SpeechTimingRecord } from "./speech-timing";
 import { openAISpeech } from "./providers/openai-speech";
 
@@ -50,24 +43,7 @@ export async function withSpeechDependencies(
   try {
     const worker = clients.budget(config.assistant);
     budget = worker;
-    const access = createSpeechAccess(config.assistant, {
-      context: () => verifiedAuthContext(runtime),
-      identity: (context) =>
-        currentApplicationIdentity(context.session, runtime),
-      inspect: async (actor, readiness) => {
-        try {
-          return await withActorDatabaseContext(
-            actor,
-            (tx) => currentSpeechAccess(tx, actor, readiness),
-            runtime,
-          );
-        } catch (error) {
-          if (error instanceof ActorContextRejectedError)
-            throw new AssistantError("denied");
-          throw error;
-        }
-      },
-      now: Date.now,
+    const access = createRequestAccess(config.assistant, runtime, {
       measure: timing.measure,
     });
     response = await work(

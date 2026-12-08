@@ -5,20 +5,34 @@ import { parseVoiceWav, VOICE_MAX_WAV_BYTES } from "@/assistant/voice-audio";
 import { AssistantError, assistantUntil } from "./contracts";
 import { assistantResponse } from "./http";
 import type { VoiceDependencies } from "./voice-contracts";
+import { createSpeechTiming } from "./speech-timing";
 
-export async function voiceStatus(deps: VoiceDependencies) {
+export async function voiceStatus(
+  deps: VoiceDependencies,
+  timing = createSpeechTiming("voice-status"),
+) {
+  let outcome = "unavailable";
   try {
     const principal = await deps.authorize();
-    return assistantResponse({
-      state: await deps.ready(principal),
-      scope: principal.scope,
-    });
+    timing.mark("readiness");
+    outcome = await deps.ready(principal);
+    return timing.attach(
+      assistantResponse({
+        state: outcome,
+        scope: principal.scope,
+      }),
+    );
   } catch (error) {
     const denied = error instanceof AssistantError && error.code === "denied";
-    return assistantResponse(
-      { state: denied ? "denied" : "unavailable" },
-      denied ? 403 : 503,
+    outcome = denied ? "denied" : "unavailable";
+    return timing.attach(
+      assistantResponse(
+        { state: denied ? "denied" : "unavailable" },
+        denied ? 403 : 503,
+      ),
     );
+  } finally {
+    timing.report(outcome);
   }
 }
 
@@ -28,6 +42,7 @@ export async function voiceHttp(
   deps: VoiceDependencies,
   pressure: (scope: string) => () => void,
   timeout = 30000,
+  timing = createSpeechTiming("transcription"),
 ) {
   const scope = request.headers.get("x-assistant-scope") ?? "",
     id = request.headers.get("x-assistant-request") ?? "";
@@ -36,8 +51,10 @@ export async function voiceHttp(
     request.headers.get("content-type") !== "audio/wav" ||
     !/^[a-f0-9]{64}$/.test(scope) ||
     !assistantUuid(id)
-  )
+  ) {
+    timing.report("invalid");
     return assistantResponse({ state: "invalid" }, 400);
+  }
   const signal = AbortSignal.any([
     request.signal,
     AbortSignal.timeout(timeout),
@@ -45,14 +62,10 @@ export async function voiceHttp(
   let release: (() => void) | undefined,
     operation: string | undefined,
     admitted = false,
-    accounted = false;
+    accounted = false,
+    outcome = "unavailable";
   try {
-    const principal = await assistantUntil(signal, deps.authorize(scope));
-    if (principal.scope !== scope) throw new AssistantError("denied");
-    release = pressure(scope);
-    const state = await assistantUntil(signal, deps.ready(principal));
-    if (state !== "ready")
-      throw new AssistantError(state === "exhausted" ? "limit" : "unavailable");
+    timing.mark("body");
     const declared = request.headers.get("content-length");
     if (
       !request.body ||
@@ -84,12 +97,19 @@ export async function voiceHttp(
     }
     const parsed = parseVoiceWav(bytes);
     if (!parsed) throw new AssistantError("invalid");
-    const current = await assistantUntil(signal, deps.authorize(scope));
-    if (current.scope !== scope) throw new AssistantError("denied");
-    operation = deps.operation(current, id);
+    timing.mark("authorize");
+    const principal = await assistantUntil(signal, deps.authorize(scope));
+    if (principal.scope !== scope) throw new AssistantError("denied");
+    release = pressure(scope);
+    timing.mark("readiness");
+    const state = await assistantUntil(signal, deps.ready(principal));
+    if (state !== "ready")
+      throw new AssistantError(state === "exhausted" ? "limit" : "unavailable");
+    operation = deps.operation(principal, id);
     // Await admission itself to an unambiguous outcome before provider I/O.
+    timing.mark("admission");
     const reservation = await deps.reserve(
-      current,
+      principal,
       operation,
       createHash("sha256").update(bytes).digest("hex"),
       parsed.durationMillis,
@@ -104,8 +124,10 @@ export async function voiceHttp(
       );
     admitted = true;
     if (signal.aborted) throw new AssistantError("cancelled");
+    timing.mark("transcription");
     const result = await assistantUntil(signal, deps.transcribe(bytes, signal));
     // Charge accounting is independent of browser cancellation and access loss.
+    timing.mark("settlement");
     await deps.settle(operation, result.usage);
     accounted = true;
     if (result.usage && result.usage.seconds > 60)
@@ -119,17 +141,23 @@ export async function voiceHttp(
     )
       throw new AssistantError("invalid");
     if (signal.aborted) throw new AssistantError("cancelled");
-    const verified = await assistantUntil(signal, deps.authorize(scope));
+    timing.mark("authorize-before-transcript");
+    const verified = await assistantUntil(signal, deps.revalidate(principal));
     if (verified.scope !== scope) throw new AssistantError("denied");
-    return assistantResponse({
-      state: "ready",
-      scope,
-      requestId: id,
-      text: result.text,
-    });
+    outcome = "ready";
+    return timing.attach(
+      assistantResponse({
+        state: "ready",
+        scope,
+        requestId: id,
+        text: result.text,
+      }),
+    );
   } catch (error) {
-    if (admitted && operation && !accounted)
+    if (admitted && operation && !accounted) {
+      timing.mark("settlement-recovery");
       await deps.settle(operation, null).catch(() => {});
+    }
     const code = error instanceof AssistantError ? error.code : "unavailable";
     const state =
       admitted && ["cancelled", "unknown"].includes(code)
@@ -137,19 +165,23 @@ export async function voiceHttp(
         : code === "cancelled"
           ? "unavailable"
           : code;
-    return assistantResponse(
-      { state },
-      state === "invalid"
-        ? 400
-        : state === "denied"
-          ? 403
-          : state === "limit"
-            ? 429
-            : state === "unknown"
-              ? 409
-              : 503,
+    outcome = state;
+    return timing.attach(
+      assistantResponse(
+        { state },
+        state === "invalid"
+          ? 400
+          : state === "denied"
+            ? 403
+            : state === "limit"
+              ? 429
+              : state === "unknown"
+                ? 409
+                : 503,
+      ),
     );
   } finally {
     release?.();
+    timing.report(outcome);
   }
 }

@@ -7,6 +7,7 @@ import {
   type SpeechAccessPorts,
 } from "@/server/assistant/speech-access";
 import { withSpeechDependencies } from "@/server/assistant/speech-service";
+import { withVoiceDependencies } from "@/server/assistant/voice-service";
 import { createSpeechTiming } from "@/server/assistant/speech-timing";
 import {
   usingDatabaseConnection,
@@ -14,6 +15,11 @@ import {
 } from "@/server/db/client";
 import { withActorDatabaseContext } from "@/server/db/authorization/repository";
 import { withAssistantBudget } from "@/server/db/assistant/repository";
+import {
+  audioTerms,
+  reserveAudioBudget,
+  settleAudioBudget,
+} from "@/server/db/assistant/audio-repository";
 import type { AssistantConfig } from "@/server/assistant/config";
 import { AssistantError } from "@/server/assistant/contracts";
 import type { VerifiedAuthContext } from "@/server/auth/session";
@@ -355,40 +361,150 @@ test("borrowed budget client still proves its restricted role on every use", asy
   assert.equal(ends, 0);
 });
 
-test("speech request closes its two role-separated clients on success, error and worker setup failure", async () => {
-  for (const fail of ["none", "work", "worker"]) {
-    const r = runtimeClient();
-    let workerEnds = 0;
-    const worker = {
+test("transcription worker reuse still checks current role/terms, retains unknown holds and never closes a borrowed client", async () => {
+  const f = fixture(),
+    config = { assistant: f.config, policy: randomUUID() },
+    principal = await f.create().authorize(),
+    operation = randomUUID();
+  let proofs = 0,
+    ends = 0,
+    reservations = 0,
+    supported = true,
+    unsafe = false,
+    inTransaction = false;
+  const worker = Object.assign(
+    async (sql: TemplateStringsArray) => {
+      const query = sql.join("?");
+      if (query.includes("pg_catalog.pg_roles")) {
+        proofs++;
+        return [{ worker: true, unsafe }];
+      }
+      if (query.includes("app.ai_audio_policy_terms"))
+        return [
+          {
+            value: {
+              provider: "openai",
+              model: supported ? "gpt-transcribe" : "unsupported-model",
+              tier: "standard",
+              currency: "USD",
+              features: "transcription-duration",
+              pricePerMinute: "0.0045",
+            },
+          },
+        ];
+      if (query.includes("app.reserve_ai_audio_budget")) {
+        assert.equal(inTransaction, true);
+        reservations++;
+        return [
+          {
+            value: {
+              operationId: operation,
+              sendAllowed: true,
+              state: "reserved",
+            },
+          },
+        ];
+      }
+      if (query.includes("set_config")) {
+        assert.equal(inTransaction, true);
+        return [];
+      }
+      if (query.includes("app.settle_ai_audio_budget")) {
+        assert.equal(inTransaction, false);
+        return [{ value: { state: "unknown" } }];
+      }
+      throw Error("Unexpected query");
+    },
+    {
+      begin: async (work: (db: unknown) => Promise<unknown>) => {
+        inTransaction = true;
+        try {
+          return await work(worker);
+        } finally {
+          inTransaction = false;
+        }
+      },
+      json: (value: unknown) => value,
       end: async () => {
-        workerEnds++;
+        ends++;
       },
-    } as unknown as postgres.Sql;
-    const f = fixture();
-    const response = await withSpeechDependencies(
-      { assistant: f.config, policy: randomUUID() },
-      async () => {
-        assert.equal(r.ends(), 0);
-        assert.equal(workerEnds, 0);
-        if (fail === "work") throw Error("private fixture");
-        return new Response("fixture");
-      },
-      "synthesis",
-      {
-        available: () => true,
-        runtime: () => r.client,
-        budget: () => {
-          if (fail === "worker") throw Error("private fixture");
-          return worker;
-        },
-      },
-    );
-    assert.equal(response.status, fail === "none" ? 200 : 503);
-    assert.equal(r.ends(), 1);
-    assert.equal(workerEnds, fail === "worker" ? 0 : 1);
-    assert.match(
-      response.headers.get("server-timing")!,
-      /connections-close;dur=/,
-    );
-  }
+    },
+  ) as unknown as postgres.Sql;
+  assert.equal(await audioTerms(config, worker), true);
+  assert.equal(
+    await reserveAudioBudget(
+      config,
+      principal,
+      operation,
+      "a".repeat(64),
+      1000,
+      worker,
+    ),
+    "admitted",
+  );
+  assert.equal(
+    await settleAudioBudget(config, operation, null, worker),
+    "unknown",
+  );
+  supported = false;
+  assert.equal(
+    await reserveAudioBudget(
+      config,
+      principal,
+      operation,
+      "a".repeat(64),
+      1000,
+      worker,
+    ),
+    "unavailable",
+  );
+  assert.equal(reservations, 1);
+  unsafe = true;
+  await assert.rejects(
+    settleAudioBudget(config, operation, null, worker),
+    AssistantError,
+  );
+  assert.equal(proofs, 5);
+  assert.equal(ends, 0);
 });
+
+for (const kind of ["synthesis", "transcription"] as const)
+  test(`${kind} request closes its two role-separated clients on success, error and worker setup failure`, async () => {
+    for (const fail of ["none", "work", "worker"]) {
+      const r = runtimeClient();
+      let workerEnds = 0;
+      const worker = {
+        end: async () => {
+          workerEnds++;
+        },
+      } as unknown as postgres.Sql;
+      const f = fixture();
+      const lease =
+        kind === "synthesis" ? withSpeechDependencies : withVoiceDependencies;
+      const response = await lease(
+        { assistant: f.config, policy: randomUUID() },
+        async () => {
+          assert.equal(r.ends(), 0);
+          assert.equal(workerEnds, 0);
+          if (fail === "work") throw Error("private fixture");
+          return new Response("fixture");
+        },
+        undefined,
+        {
+          available: () => true,
+          runtime: () => r.client,
+          budget: () => {
+            if (fail === "worker") throw Error("private fixture");
+            return worker;
+          },
+        },
+      );
+      assert.equal(response.status, fail === "none" ? 200 : 503);
+      assert.equal(r.ends(), 1);
+      assert.equal(workerEnds, fail === "worker" ? 0 : 1);
+      assert.match(
+        response.headers.get("server-timing")!,
+        /connections-close;dur=/,
+      );
+    }
+  });

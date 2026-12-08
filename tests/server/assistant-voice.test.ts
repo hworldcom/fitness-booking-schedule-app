@@ -5,6 +5,7 @@ import { encodeVoiceWav } from "@/assistant/voice-audio";
 import { AssistantError } from "@/server/assistant/contracts";
 import { voiceHttp, voiceStatus } from "@/server/assistant/voice-http";
 import type { VoiceDependencies } from "@/server/assistant/voice-contracts";
+import { createSpeechTiming } from "@/server/assistant/speech-timing";
 import { openAITranscription } from "@/server/assistant/providers/openai-transcription";
 import { supportedAudioTerms } from "@/server/db/assistant/audio-repository";
 import { GET, POST } from "@/app/api/assistant/voice/route";
@@ -47,6 +48,7 @@ function fixture(patch: Partial<VoiceDependencies> = {}) {
       events.push("authorize");
       return principal;
     },
+    revalidate: (p) => deps.authorize(p.scope),
     ready: async () => {
       events.push("ready");
       return "ready";
@@ -103,7 +105,6 @@ test("audio admission precedes one provider send, has no domain action, and retu
   assert.deepEqual(f.events, [
     "authorize",
     "ready",
-    "authorize",
     "reserve",
     "transcribe",
     "settle",
@@ -113,6 +114,76 @@ test("audio admission precedes one provider send, has no domain action, and retu
   assert.equal(f.charges.length, 1);
   const status = await voiceStatus(f.deps);
   assert.deepEqual(await status.json(), { state: "ready", scope });
+});
+
+test("transcription timings separate authority/provider/accounting without private audio or text", async () => {
+  const f = fixture(),
+    reports: unknown[] = [];
+  let clock = 0;
+  const timing = createSpeechTiming("transcription", {
+    now: () => clock,
+    report: (value) => reports.push(value),
+  });
+  const deps: VoiceDependencies = {
+    ...f.deps,
+    authorize: async (s) => {
+      clock += 7;
+      return f.deps.authorize(s);
+    },
+    revalidate: async (p) => {
+      clock += 7;
+      return f.deps.revalidate(p);
+    },
+    ready: async (p) => {
+      clock += 11;
+      return f.deps.ready(p);
+    },
+    reserve: async (...args) => {
+      clock += 13;
+      return f.deps.reserve(...args);
+    },
+    transcribe: async (...args) => {
+      clock += 19;
+      return f.deps.transcribe(...args);
+    },
+    settle: async (...args) => {
+      clock += 17;
+      return f.deps.settle(...args);
+    },
+  };
+  const r = await voiceHttp(
+    request(),
+    origin,
+    deps,
+    () => () => {},
+    30000,
+    timing,
+  );
+  assert.equal(r.status, 200);
+  assert.deepEqual(reports, [
+    {
+      kind: "transcription",
+      outcome: "ready",
+      totalMs: 74,
+      phases: {
+        authorize: 7,
+        body: 0,
+        readiness: 11,
+        admission: 13,
+        transcription: 19,
+        settlement: 17,
+        "authorize-before-transcript": 7,
+      },
+    },
+  ]);
+  for (const value of [
+    scope,
+    principal.actor.authUserId,
+    "Show my working hours",
+    "req_fixture",
+  ])
+    assert.equal(JSON.stringify(reports).includes(value), false);
+  assert.equal(f.charges.length, 1);
 });
 test("origin/header/format/length/capability and admission failures cannot send audio to a provider", async () => {
   for (const req of [
@@ -200,7 +271,7 @@ test("cancel during admission sends nothing; revoked access after transcription 
   let reads = 0;
   const revoked = fixture({
     authorize: async () => {
-      if (++reads === 3) throw new AssistantError("denied");
+      if (++reads === 2) throw new AssistantError("denied");
       return principal;
     },
   });

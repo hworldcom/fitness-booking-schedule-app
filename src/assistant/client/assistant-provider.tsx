@@ -4,8 +4,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -32,6 +34,12 @@ import {
   type ChatState,
 } from "./chat-controller";
 import { sessionUuid } from "@/domain/session-types";
+import {
+  browserHintStorage,
+  createEligibilityHints,
+  eligibilityBinding,
+  freshEligibility,
+} from "./eligibility-hint";
 
 const Context = createContext<{
   chat: AssistantChat;
@@ -77,6 +85,19 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       key={identity}
       eligible={eligible}
       checkAccess={checkAccess}
+      hintIdentity={
+        checkAccess &&
+        session.status === "signed-in" &&
+        session.expiresAt !== null
+          ? `${verifiedIdentity}:${session.expiresAt}`
+          : null
+      }
+      invalidateHint={
+        session.status === "signed-out" ||
+        actor.status === "forbidden" ||
+        (actor.status === "authorized" &&
+          !["approved", "demo"].includes(actor.coachAccessStatus))
+      }
     >
       {children}
     </AssistantSession>
@@ -85,10 +106,14 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
 function AssistantSession({
   eligible,
   checkAccess,
+  hintIdentity,
+  invalidateHint,
   children,
 }: {
   eligible: boolean;
   checkAccess: boolean;
+  hintIdentity: string | null;
+  invalidateHint: boolean;
   children: ReactNode;
 }) {
   const router = useRouter(),
@@ -101,12 +126,124 @@ function AssistantSession({
       router.refresh();
     }),
   );
-  const state = useSyncExternalStore(
-    chat.subscribe,
-    chat.snapshot,
-    chat.snapshot,
+  const [hints] = useState(() => createEligibilityHints(browserHintStorage()));
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      chat.subscribe(() => {
+        const snapshot = chat.snapshot();
+        // A voice denial may immediately start another metadata read. Invalidate
+        // synchronously so React batching cannot hide that denial from storage.
+        if (invalidatesEligibility(snapshot)) hints.clear();
+        listener();
+      }),
+    [chat, hints],
   );
-  useEffect(() => () => chat.clear(), [chat]);
+  const state = useSyncExternalStore(subscribe, chat.snapshot, chat.snapshot);
+  const alive = useRef(true),
+    context = `${hintIdentity}:${eligible}:${checkAccess}`;
+  const currentContext = useRef(context);
+  useLayoutEffect(() => {
+    currentContext.current = context;
+    return () => {
+      currentContext.current = "";
+    };
+  }, [context]);
+  const binding = useRef<{ context: string; value: string } | null>(null);
+  const checkingAccess = useRef<{
+    context: string;
+    promise: Promise<boolean>;
+  } | null>(null);
+  const primeAccess = useCallback(async () => {
+    if (!eligible || !checkAccess || !hintIdentity || invalidateHint)
+      return false;
+    const key = await eligibilityBinding(hintIdentity);
+    if (!alive.current || currentContext.current !== context || !key)
+      return false;
+    binding.current = { context, value: key };
+    const current = chat.snapshot();
+    if (
+      current.access === "verified" &&
+      current.scope &&
+      current.readiness === "ready" &&
+      current.capabilities &&
+      freshEligibility(current.eligibilityCheckedAt)
+    ) {
+      hints.write(key, {
+        scope: current.scope,
+        capabilities: current.capabilities,
+        checkedAt: current.eligibilityCheckedAt,
+      });
+      return true;
+    }
+    const hint = hints.read(key);
+    return !!hint && chat.restoreEligibility(hint);
+  }, [
+    chat,
+    checkAccess,
+    eligible,
+    hintIdentity,
+    invalidateHint,
+    context,
+    hints,
+  ]);
+  const ensureAccess = useCallback(
+    (force = false) => {
+      if (!checkAccess) return Promise.resolve(false);
+      if (checkingAccess.current?.context === context)
+        return checkingAccess.current.promise;
+      const promise = (async () => {
+        if (!force && (await primeAccess())) return true;
+        if (!alive.current || currentContext.current !== context) return false;
+        return chat.readiness({ recover: false });
+      })();
+      checkingAccess.current = { context, promise };
+      void promise.finally(() => {
+        if (checkingAccess.current?.promise === promise)
+          checkingAccess.current = null;
+      });
+      return promise;
+    },
+    [chat, checkAccess, context, primeAccess],
+  );
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      chat.clear();
+    };
+  }, [chat]);
+  useEffect(() => {
+    if (invalidateHint) {
+      hints.clear();
+      return;
+    }
+    if (!eligible || binding.current?.context !== context) return;
+    if (invalidatesEligibility(state)) {
+      hints.clear();
+      return;
+    }
+    if (
+      state.access === "verified" &&
+      state.scope &&
+      state.capabilities &&
+      freshEligibility(state.eligibilityCheckedAt)
+    )
+      hints.write(binding.current.value, {
+        scope: state.scope,
+        capabilities: state.capabilities,
+        checkedAt: state.eligibilityCheckedAt,
+      });
+  }, [
+    hints,
+    context,
+    eligible,
+    invalidateHint,
+    state.access,
+    state.scope,
+    state.capabilities,
+    state.eligibilityCheckedAt,
+    state.readiness,
+  ]);
   useEffect(() => {
     const leave = () => setAccessOpen(false);
     window.addEventListener("pagehide", leave);
@@ -117,6 +254,7 @@ function AssistantSession({
   }, [accessOpen, eligible, state.scope, chat]);
   useEffect(() => {
     if (!checkAccess) {
+      if (invalidateHint) hints.clear();
       chat.suspend();
       return;
     }
@@ -124,13 +262,14 @@ function AssistantSession({
     // the page/router. Unverified same-subject renewal above only suspends.
     if (!eligible) chat.clear();
     const focus = () => {
-      void chat.readiness({ recover: eligible });
+      if (chat.snapshot().open || accessOpen) void ensureAccess();
+      else void primeAccess();
     };
     const leave = () => chat.clear();
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) {
         chat.clear();
-        void chat.readiness({ recover: eligible });
+        void primeAccess();
       }
     };
     window.addEventListener("focus", focus);
@@ -141,10 +280,22 @@ function AssistantSession({
       window.removeEventListener("pagehide", leave);
       window.removeEventListener("pageshow", restore);
     };
-  }, [chat, eligible, checkAccess]);
+  }, [
+    chat,
+    eligible,
+    checkAccess,
+    ensureAccess,
+    primeAccess,
+    hints,
+    invalidateHint,
+    accessOpen,
+  ]);
   useEffect(() => {
-    if (checkAccess) void chat.readiness({ recover: eligible });
-  }, [chat, eligible, checkAccess, path]);
+    if (checkAccess) void primeAccess();
+  }, [checkAccess, primeAccess, path]);
+  useEffect(() => {
+    if (eligible && state.open && state.scope) void chat.pending();
+  }, [chat, eligible, state.open, state.scope]);
   const close = () => {
     setAccessOpen(false);
     chat.close();
@@ -160,8 +311,13 @@ function AssistantSession({
         expanded: accessOpen || (eligible && state.open),
         open: (trigger) => {
           opener.current = trigger;
-          if (eligible && state.scope) chat.open();
-          else setAccessOpen(true);
+          if (eligible && state.scope) {
+            chat.open();
+            void ensureAccess();
+          } else {
+            setAccessOpen(true);
+            void ensureAccess();
+          }
         },
       }}
     >
@@ -178,6 +334,18 @@ function AssistantSession({
         <Conversation chat={chat} onClose={close} />
       )}
     </Context.Provider>
+  );
+}
+function invalidatesEligibility(state: ChatState) {
+  return (
+    [
+      "denied",
+      "premium-required",
+      "coach-required",
+      "pilot-required",
+      "sign-in-required",
+    ].includes(state.access) ||
+    (state.eligibilityCheckedAt > 0 && state.readiness !== "ready")
   );
 }
 export function AssistantEntry({ floating = false }: { floating?: boolean }) {
