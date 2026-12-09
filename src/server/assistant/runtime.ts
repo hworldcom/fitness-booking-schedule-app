@@ -151,11 +151,34 @@ async function runAuthorizedAssistant(
         | undefined = attempt === 0 ? continuations[0] : undefined;
       if (!call) {
         timing?.mark("prepare");
-        const prepared = provider.prepare(
+        let prepared = provider.prepare(
           conversation,
           [...tools.values()].map((t) => t.definition),
           request.context,
         );
+        if (prepared.countInput) {
+          timing?.mark("input-count");
+          const inputLimit = await assistantUntil(
+            signal,
+            prepared.countInput(signal),
+          );
+          if (
+            !Number.isSafeInteger(inputLimit) ||
+            inputLimit < 1 ||
+            inputLimit > prepared.inputLimit
+          )
+            throw new AssistantError("unavailable");
+          prepared = { ...prepared, inputLimit };
+          // The free network preflight is not an authorization grant. Recheck
+          // current eligibility/scope before committing any paid reservation.
+          timing?.mark("provider-authorize");
+          const authorized = await assistantUntil(
+            signal,
+            dependencies.authorize(request.scope),
+          );
+          if (authorized.scope !== principal.scope)
+            throw new AssistantError("denied");
+        }
         const operation = dependencies.command(
           principal,
           request.turnId,

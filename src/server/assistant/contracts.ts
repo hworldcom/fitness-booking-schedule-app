@@ -46,6 +46,9 @@ export type AssistantProviderEvent =
 export type AssistantPrepared = Readonly<{
   inputLimit: number;
   outputLimit: number;
+  // Optional free preflight of this immutable complete input. Paid transport
+  // still requires fresh authorization and atomic budget admission afterwards.
+  countInput?(signal: AbortSignal): Promise<number>;
   stream(signal: AbortSignal): AsyncIterable<AssistantProviderEvent>;
 }>;
 export type AssistantProvider = Readonly<{

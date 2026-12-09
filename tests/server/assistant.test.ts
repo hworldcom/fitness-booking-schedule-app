@@ -315,27 +315,36 @@ test("OpenAI wire stays private, bounded and nonpersistent; CRLF/chunked unicode
     /limit/,
   );
 });
+function countedWire(transport: typeof fetch): typeof fetch {
+  return async (url, init) =>
+    String(url) === "https://api.openai.com/v1/responses/input_tokens"
+      ? Response.json({ object: "response.input_tokens", input_tokens: 4096 })
+      : transport(url, init);
+}
 test("same executor and tool semantics work through OpenAI wire and a different provider protocol", async () => {
   for (const kind of ["openai", "different"]) {
     for (const channel of ["chat", "voice"] as const) {
       let calls = 0;
       const provider =
         kind === "openai"
-          ? openAIProvider("fixture-secret", async () =>
-              streamResponse(
-                sse(
-                  calls++ === 0
-                    ? [
-                        {
-                          type: "function_call",
-                          status: "completed",
-                          call_id: "native_private_call",
-                          name: "read_settings",
-                          arguments: "{}",
-                        },
-                      ]
-                    : [],
-                  `resp_${calls}`,
+          ? openAIProvider(
+              "fixture-secret",
+              countedWire(async () =>
+                streamResponse(
+                  sse(
+                    calls++ === 0
+                      ? [
+                          {
+                            type: "function_call",
+                            status: "completed",
+                            call_id: "native_private_call",
+                            name: "read_settings",
+                            arguments: "{}",
+                          },
+                        ]
+                      : [],
+                    `resp_${calls}`,
+                  ),
                 ),
               ),
             )
@@ -351,7 +360,7 @@ test("same executor and tool semantics work through OpenAI wire and a different 
       assert.equal(f.holds.size, 2);
       assert.equal(f.charges.length, 2);
       // Initial authorization, fresh tool authority, then fresh second inference.
-      assert.equal(f.reads, 3);
+      assert.equal(f.reads, kind === "openai" ? 5 : 3);
     }
   }
 });
@@ -544,7 +553,10 @@ test("provider errors, malformed arguments/usage and missing completion retain u
   ];
   for (const text of outputs) {
     const f = fixture(
-      openAIProvider("fixture-secret", async () => streamResponse(text)),
+      openAIProvider(
+        "fixture-secret",
+        countedWire(async () => streamResponse(text)),
+      ),
       [readTool],
     );
     const events = await run(f.deps);
@@ -858,30 +870,33 @@ test("both channels/providers preserve microseconds through execution, NDJSON an
         const other = scripted([[call()]]);
         const provider: AssistantProvider =
           kind === "openai"
-            ? openAIProvider("fixture-secret", async (_url, init) => {
-                const body = JSON.parse(String(init?.body));
-                const output = body.input.find(
-                  (item: { type?: string }) =>
-                    item.type === "function_call_output",
-                );
-                if (output) continued = JSON.parse(output.output).revision;
-                return streamResponse(
-                  sse(
-                    sends++ === 0
-                      ? [
-                          {
-                            type: "function_call",
-                            status: "completed",
-                            call_id: "native_private_call",
-                            name: "read_settings",
-                            arguments: "{}",
-                          },
-                        ]
-                      : [],
-                    `resp_${sends}`,
-                  ),
-                );
-              })
+            ? openAIProvider(
+                "fixture-secret",
+                countedWire(async (_url, init) => {
+                  const body = JSON.parse(String(init?.body));
+                  const output = body.input.find(
+                    (item: { type?: string }) =>
+                      item.type === "function_call_output",
+                  );
+                  if (output) continued = JSON.parse(output.output).revision;
+                  return streamResponse(
+                    sse(
+                      sends++ === 0
+                        ? [
+                            {
+                              type: "function_call",
+                              status: "completed",
+                              call_id: "native_private_call",
+                              name: "read_settings",
+                              arguments: "{}",
+                            },
+                          ]
+                        : [],
+                      `resp_${sends}`,
+                    ),
+                  );
+                }),
+              )
             : {
                 ...other,
                 prepare(conversation, tools, context) {
@@ -1408,3 +1423,230 @@ test("a rejected spending reservation is budget, distinct from process limits, a
   assert.equal(sends, 0);
   assert.equal(f.charges.length, 0);
 });
+
+test("complete immutable OpenAI inputs are counted before paid admission, including tool continuations", async () => {
+  const counted: Record<string, unknown>[] = [],
+    generated: Record<string, unknown>[] = [];
+  const provider = openAIProvider("fixture-secret", async (url, init) => {
+    const body = JSON.parse(String(init?.body));
+    assert.equal(init?.cache, "no-store");
+    assert.equal(init?.redirect, "error");
+    assert.equal(
+      new Headers(init?.headers).get("authorization"),
+      "Bearer fixture-secret",
+    );
+    if (String(url).endsWith("/input_tokens")) {
+      counted.push(body);
+      return Response.json({
+        object: "response.input_tokens",
+        input_tokens: 3000 + counted.length * 100,
+      });
+    }
+    generated.push(body);
+    return streamResponse(
+      sse(
+        generated.length === 1
+          ? [
+              {
+                type: "function_call",
+                status: "completed",
+                call_id: "private_call",
+                name: "read_settings",
+                arguments: "{}",
+              },
+            ]
+          : [],
+        `resp_${generated.length}`,
+      ),
+    );
+  });
+  const f = fixture(provider, [readTool]),
+    reservations: number[] = [];
+  const events = await run({
+    ...f.deps,
+    reserve: async (...args) => {
+      const prepared = args[2];
+      reservations.push(prepared.inputLimit);
+      assert.equal(prepared.outputLimit, 1024);
+      // This is the observed live headroom: the old full-window hold cost €2.034544.
+      const cost =
+        ((prepared.inputLimit * 0.55 + prepared.outputLimit * 1.5) / 1e6) * 4;
+      return cost <= 1.9447158 ? f.deps.reserve(...args) : "limit";
+    },
+  });
+  assert.equal(events.at(-1)?.type, "done");
+  assert.deepEqual(reservations, [3100, 3200]);
+  assert.equal(f.charges.length, 2);
+  assert.equal(counted.length, generated.length);
+  for (let i = 0; i < counted.length; i++) {
+    const {
+      model,
+      reasoning,
+      parallel_tool_calls,
+      instructions,
+      tools,
+      input,
+    } = generated[i];
+    assert.deepEqual(counted[i], {
+      model,
+      reasoning,
+      parallel_tool_calls,
+      instructions,
+      tools,
+      input,
+    });
+    assert.equal("store" in counted[i], false);
+  }
+  assert.match(JSON.stringify(counted[1].input), /function_call_output/);
+  assert.match(JSON.stringify(counted[0].tools), /read_settings/);
+
+  // Mutation of caller-owned arrays after preparation cannot change either wire.
+  const history = [{ role: "user" as const, text: "original" }];
+  const prepared = provider.prepare(history, [readTool.definition], "general");
+  history[0].text = "replaced";
+  await prepared.countInput!(new AbortController().signal);
+  for await (const event of prepared.stream(new AbortController().signal))
+    void event;
+  assert.match(JSON.stringify(counted.at(-1)?.input), /original/);
+  assert.equal(
+    JSON.stringify(counted.at(-1)?.input).includes("replaced"),
+    false,
+  );
+});
+
+test("unavailable or invalid free counts create no reservation, paid send or settlement", async () => {
+  const failures = [
+    () => Response.json({}, { status: 403 }),
+    () =>
+      new Response("not json", {
+        headers: { "content-type": "application/json" },
+      }),
+    () => Response.json({ object: "unexpected", input_tokens: 10 }),
+    ...[0, -1, 1.5, 922001, Number.MAX_SAFE_INTEGER + 1, "10"].map(
+      (input_tokens) => () =>
+        Response.json({ object: "response.input_tokens", input_tokens }),
+    ),
+    () =>
+      Response.json({
+        object: "response.input_tokens",
+        input_tokens: 10,
+        padding: "x".repeat(4096),
+      }),
+    () => {
+      throw Error("private upstream error");
+    },
+  ];
+  for (const fail of failures) {
+    let paid = 0;
+    const f = fixture(
+      openAIProvider("fixture-secret", async (url) => {
+        if (String(url).endsWith("/input_tokens")) return fail();
+        paid++;
+        return streamResponse(sse());
+      }),
+    );
+    const events = await run(f.deps);
+    assert.equal(events.at(-1)?.code, "unavailable");
+    assert.equal(paid, 0);
+    assert.equal(f.holds.size, 0);
+    assert.equal(f.charges.length, 0);
+  }
+});
+
+test("cancelled free counting and revoked eligibility stop before paid admission", async () => {
+  for (const reason of ["cancel", "revoke", "scope"] as const) {
+    const abort = new AbortController();
+    let paid = 0,
+      authorizations = 0;
+    const f = fixture(
+      openAIProvider("fixture-secret", async (url) => {
+        if (String(url).endsWith("/input_tokens")) {
+          if (reason === "cancel") abort.abort();
+          return Response.json({
+            object: "response.input_tokens",
+            input_tokens: 3000,
+          });
+        }
+        paid++;
+        return streamResponse(sse());
+      }),
+    );
+    const events: AssistantEvent[] = [];
+    await runAssistant(
+      request(),
+      {
+        ...f.deps,
+        authorize: async () => {
+          if (++authorizations > 1) {
+            if (reason === "revoke") throw new AssistantError("denied");
+            return { actor, scope: "b".repeat(64) };
+          }
+          return { actor, scope };
+        },
+      },
+      (e) => events.push(e),
+      abort.signal,
+    );
+    if (reason !== "cancel") assert.equal(events.at(-1)?.code, "denied");
+    assert.equal(paid, 0);
+    assert.equal(f.holds.size, 0);
+    assert.equal(f.charges.length, 0);
+  }
+});
+
+test("free counting cannot bypass exhaustion or replay paid generation", async () => {
+  let counts = 0,
+    paid = 0;
+  const f = fixture(
+    openAIProvider("fixture-secret", async (url) => {
+      if (String(url).endsWith("/input_tokens")) {
+        counts++;
+        return Response.json({
+          object: "response.input_tokens",
+          input_tokens: 3000,
+        });
+      }
+      paid++;
+      return streamResponse(sse());
+    }),
+  );
+  const turn = request();
+  assert.equal((await run(f.deps, turn)).at(-1)?.type, "done");
+  assert.equal((await run(f.deps, turn)).at(-1)?.code, "conflict");
+  assert.equal(
+    (await run({ ...f.deps, reserve: async () => "limit" })).at(-1)?.code,
+    "budget",
+  );
+  assert.equal(counts, 3);
+  assert.equal(paid, 1);
+  assert.equal(f.charges.length, 1);
+});
+
+test(
+  "a stalled free count times out without holding allowance or sending paid inference",
+  { timeout: 15000 },
+  async () => {
+    // Keep the event loop alive: AbortSignal.timeout deliberately uses an unref timer.
+    const keepAlive = setTimeout(() => {}, 12000);
+    try {
+      let paid = 0;
+      const f = fixture(
+        openAIProvider("fixture-secret", async (url) => {
+          if (String(url).endsWith("/input_tokens"))
+            return new Response(new ReadableStream(), {
+              headers: { "content-type": "application/json" },
+            });
+          paid++;
+          return streamResponse(sse());
+        }),
+      );
+      const events = await run(f.deps);
+      assert.equal(events.at(-1)?.code, "unavailable");
+      assert.equal(paid, 0);
+      assert.equal(f.holds.size, 0);
+      assert.equal(f.charges.length, 0);
+    } finally {
+      clearTimeout(keepAlive);
+    }
+  },
+);

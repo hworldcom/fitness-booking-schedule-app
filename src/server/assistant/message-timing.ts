@@ -6,6 +6,7 @@ type Phase =
   | "runtime-authorize"
   | "provider-authorize"
   | "prepare"
+  | "input-count"
   | "admission"
   | "provider"
   | "settlement"

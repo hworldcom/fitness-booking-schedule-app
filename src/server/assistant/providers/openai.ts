@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { assistantRecord } from "@/domain/assistant";
 import {
   AssistantError,
+  assistantUntil,
   type AssistantConversation,
   type AssistantDefinition,
   type AssistantProvider,
@@ -73,9 +74,88 @@ export function openAIProvider(
         input,
       });
       if (Buffer.byteLength(body) > 48000) throw new AssistantError("limit");
+      // Derive the free count from the serialized request, so mutable caller
+      // objects, time and tool continuations cannot change between transports.
+      const {
+        model,
+        reasoning,
+        parallel_tool_calls,
+        instructions,
+        tools: schemas,
+        input: messages,
+      } = JSON.parse(body);
+      const countBody = JSON.stringify({
+        model,
+        reasoning,
+        parallel_tool_calls,
+        instructions,
+        tools: schemas,
+        input: messages,
+      });
       return {
         inputLimit: 922000,
         outputLimit: 1024,
+        async countInput(parent: AbortSignal) {
+          const signal = AbortSignal.any([parent, AbortSignal.timeout(10000)]);
+          let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+          try {
+            if (signal.aborted) throw new AssistantError("cancelled");
+            const response = await assistantUntil(
+              signal,
+              transport("https://api.openai.com/v1/responses/input_tokens", {
+                method: "POST",
+                headers: {
+                  authorization: `Bearer ${key}`,
+                  "content-type": "application/json",
+                },
+                body: countBody,
+                signal,
+                redirect: "error",
+                cache: "no-store",
+              }),
+            );
+            if (
+              !response.ok ||
+              !response.body ||
+              !response.headers
+                .get("content-type")
+                ?.startsWith("application/json")
+            ) {
+              void response.body?.cancel().catch(() => {});
+              throw new AssistantError("unavailable");
+            }
+            reader = response.body.getReader();
+            const chunks: Uint8Array[] = [];
+            let bytes = 0;
+            for (;;) {
+              const next = await assistantUntil(signal, reader.read());
+              if (next.done) break;
+              bytes += next.value.byteLength;
+              if (bytes > 4096) throw new AssistantError("unavailable");
+              chunks.push(next.value);
+            }
+            const value: unknown = JSON.parse(
+              new TextDecoder("utf-8", { fatal: true }).decode(
+                Buffer.concat(chunks),
+              ),
+            );
+            if (
+              !assistantRecord(value) ||
+              value.object !== "response.input_tokens" ||
+              !Number.isSafeInteger(value.input_tokens) ||
+              Number(value.input_tokens) < 1 ||
+              Number(value.input_tokens) > 922000
+            )
+              throw new AssistantError("unavailable");
+            return Number(value.input_tokens);
+          } catch {
+            throw new AssistantError(
+              parent.aborted ? "cancelled" : "unavailable",
+            );
+          } finally {
+            void reader?.cancel().catch(() => {});
+          }
+        },
         async *stream(
           signal: AbortSignal,
         ): AsyncGenerator<AssistantProviderEvent> {
