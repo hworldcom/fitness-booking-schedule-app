@@ -149,7 +149,12 @@ async function fixture() {
       transcribing = value;
     },
     input: (level: number | null, elapsedMillis: number) =>
-      input({ level, elapsedMillis }),
+      input({
+        level,
+        elapsedMillis,
+        detector: "ready",
+        speech: level === null ? null : level > 0.04 ? 0.9 : 0.01,
+      }),
     limit: () => limit(),
     hidden: () => {
       visible = false;
@@ -162,7 +167,12 @@ async function fixture() {
     fail: () => failSpeech(),
     async utterance() {
       for (let ms = 100; ms <= 2300; ms += 100)
-        input({ level: ms <= 400 ? 0.2 : 0, elapsedMillis: ms });
+        input({
+          level: 0.5,
+          elapsedMillis: ms,
+          detector: "ready",
+          speech: ms <= 400 ? 0.9 : 0.01,
+        });
       await flush();
     },
   };
@@ -170,25 +180,73 @@ async function fixture() {
 
 test("endpoint waits for sustained signal and trailing quiet, never treats silence/unavailable noise/limit as a command", () => {
   const endpoint = createTurnEndpoint();
-  assert.equal(endpoint({ level: 0, elapsedMillis: 1000 }), null);
-  assert.equal(endpoint({ level: 0.2, elapsedMillis: 1100 }), null);
-  assert.equal(endpoint({ level: 0.2, elapsedMillis: 1200 }), null);
-  assert.equal(endpoint({ level: 0, elapsedMillis: 2799 }), null);
-  assert.equal(endpoint({ level: 0, elapsedMillis: 2800 }), "finish");
   assert.equal(
-    createTurnEndpoint()({ level: 0, elapsedMillis: 8000 }),
+    endpoint({
+      detector: "ready",
+      speech: 0.01,
+      level: 0,
+      elapsedMillis: 1000,
+    }),
+    null,
+  );
+  assert.equal(
+    endpoint({
+      detector: "ready",
+      speech: 0.9,
+      level: 0.2,
+      elapsedMillis: 1100,
+    }),
+    null,
+  );
+  assert.equal(
+    endpoint({
+      detector: "ready",
+      speech: 0.9,
+      level: 0.2,
+      elapsedMillis: 1200,
+    }),
+    null,
+  );
+  assert.equal(
+    endpoint({
+      detector: "ready",
+      speech: 0.01,
+      level: 0,
+      elapsedMillis: 2799,
+    }),
+    null,
+  );
+  assert.equal(
+    endpoint({
+      detector: "ready",
+      speech: 0.01,
+      level: 0,
+      elapsedMillis: 2800,
+    }),
+    "finish",
+  );
+  assert.equal(
+    createTurnEndpoint()({
+      detector: "ready",
+      speech: 0.01,
+      level: 0.7,
+      elapsedMillis: 8000,
+    }),
     "quiet",
   );
   const missing = createTurnEndpoint();
   assert.equal(missing({ level: null, elapsedMillis: 0 }), null);
-  assert.equal(missing({ level: null, elapsedMillis: 2500 }), "meter");
+  assert.equal(missing({ level: null, elapsedMillis: 2500 }), null);
   assert.equal(
     createTurnEndpoint()({ level: 0.9, elapsedMillis: 30000 }),
     "limit",
   );
   const click = createTurnEndpoint();
-  click({ level: 0.9, elapsedMillis: 50 });
-  assert.equal(click({ level: 0, elapsedMillis: 8000 }), "quiet");
+  click({ detector: "ready", speech: 0.9, level: 0.9, elapsedMillis: 50 });
+  assert.equal(
+    click({ detector: "ready", speech: 0.01, level: 0.7, elapsedMillis: 8000 }),
+    "quiet",
+  );
 });
 
 test("one explicit Start submits two voice turns after pauses and resumes only after each spoken reply", async () => {
@@ -221,23 +279,34 @@ test("one explicit Start submits two voice turns after pauses and resumes only a
   f.disconnect();
 });
 
-test("silence, unavailable meter and the 30-second cap discard without a paid upload", async () => {
-  for (const kind of ["quiet", "meter", "limit"]) {
-    const f = await fixture();
-    f.conversation.start();
-    await flush();
-    if (kind === "quiet") f.input(0, 8000);
-    else if (kind === "meter") {
-      f.input(null, 0);
-      f.input(null, 2500);
-    } else f.limit();
-    await flush();
-    assert.equal(f.conversation.snapshot().phase, "paused");
-    assert.equal(f.counts().uploads, 0);
-    assert.equal(f.sends.length, 0);
-    assert.ok(f.counts().releases > 0);
-    f.disconnect();
-  }
+test("nonspeech noise pauses without upload; a capped turn recovers a draft and only explicit Send submits it", async () => {
+  const silent = await fixture();
+  silent.conversation.start();
+  await flush();
+  silent.input(0, 8000);
+  await flush();
+  assert.equal(silent.conversation.snapshot().phase, "paused");
+  assert.equal(silent.counts().uploads, 0);
+  silent.disconnect();
+  const f = await fixture();
+  f.conversation.start();
+  await flush();
+  f.limit();
+  await flush();
+  assert.equal(f.conversation.snapshot().phase, "paused");
+  assert.equal(f.counts().uploads, 1);
+  assert.equal(f.sends.length, 0);
+  assert.equal(f.chat.snapshot().draft, "Show my working hours");
+  assert.match(f.conversation.snapshot().notice, /30-second limit/);
+  f.chat.draft("Show my session types");
+  f.conversation.sendReviewed();
+  f.conversation.sendReviewed();
+  await flush();
+  assert.equal(f.sends.length, 1);
+  assert.equal(f.sends[0].channel, "voice");
+  assert.equal(f.counts().uploads, 1);
+  assert.equal(f.conversation.snapshot().phase, "speaking");
+  f.disconnect();
 });
 
 test("muting and typing cancel input, keep the draft and require explicit Resume", async () => {
@@ -502,6 +571,58 @@ test("a later provider error does not restart listening even after a verified di
   assert.equal(f.conversation.snapshot().phase, "paused");
   assert.equal(f.spoken.length, 0);
   assert.equal(f.counts().captures, 1);
+  assert.equal(f.sends.length, 1);
+  f.disconnect();
+});
+
+test("explicit Send now finishes one noisy turn exactly once without waiting for quiet", async () => {
+  const f = await fixture();
+  f.conversation.start();
+  await flush();
+  f.input(0.8, 300);
+  f.conversation.sendNow();
+  f.conversation.sendNow();
+  f.limit();
+  await flush();
+  assert.equal(f.counts().uploads, 1);
+  assert.equal(f.sends.length, 1);
+  assert.equal(f.conversation.snapshot().phase, "speaking");
+  f.disconnect();
+});
+test("actual typing while already paused preserves the cap recovery reason", async () => {
+  const f = await fixture();
+  f.conversation.start();
+  await flush();
+  f.limit();
+  await flush();
+  const notice = f.conversation.snapshot().notice;
+  f.conversation.typing();
+  assert.equal(f.conversation.snapshot().notice, notice);
+  assert.equal(f.chat.snapshot().draft, "Show my working hours");
+  f.disconnect();
+});
+
+test("a capped Apply that is held for review and cannot confirm a pending change", async () => {
+  const f = await fixture();
+  f.result({
+    state: "needs-input",
+    operationId: randomUUID(),
+    data: { applyMode: "review", summary: "Replace Tuesday hours" },
+  });
+  f.conversation.start();
+  await flush();
+  await f.utterance();
+  f.done();
+  await flush();
+  f.transcript("Apply that");
+  f.limit();
+  await flush();
+  assert.equal(f.counts().applies, 0);
+  assert.equal(f.chat.snapshot().draft, "Apply that");
+  assert.equal(f.sends.length, 1);
+  f.conversation.sendReviewed();
+  await flush();
+  assert.equal(f.counts().applies, 0);
   assert.equal(f.sends.length, 1);
   f.disconnect();
 });

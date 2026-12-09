@@ -18,6 +18,7 @@
 /.vercel/
 /storybook-static/
 /public/vendor/maplibre-gl-worker.mjs
+/public/vendor/voice-vad/
 
 # Tests and coverage
 /coverage/

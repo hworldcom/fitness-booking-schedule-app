@@ -6,7 +6,7 @@
     "node": ">=24.21.0 <25"
   },
   "scripts": {
-    "prepare:map": "node scripts/prepare-maplibre-worker.mjs",
+    "prepare:map": "node scripts/prepare-maplibre-worker.mjs && npm run prepare:voice",
     "predev:local": "npm run prepare:map",
     "dev:local": "tsx scripts/start-local-development.ts",
     "predev:hosted": "npm run prepare:map",
@@ -122,19 +122,22 @@
     "test:ai-speech-budget-db": "node scripts/rehearse-ai-speech-budget-database.mjs",
     "test:assistant-speech-access-db": "node scripts/rehearse-assistant-speech-access-database.mjs",
     "test:assistant-voice-ui": "node scripts/rehearse-assistant-chat-ui.mjs --voice",
-    "test:assistant-voice-integration": "node scripts/rehearse-notifications-integration.mjs --assistant-voice"
+    "test:assistant-voice-integration": "node scripts/rehearse-notifications-integration.mjs --assistant-voice",
+    "prepare:voice": "node scripts/prepare-voice-detector.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "5.3.0",
     "@fontsource-variable/manrope": "5.3.0",
     "@mux/mux-player-react": "3.14.1",
     "@mux/upchunk": "3.5.0",
+    "@ricky0123/vad-web": "0.0.31",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.116.0",
     "drizzle-orm": "0.45.2",
     "lucide-react": "1.47.0",
     "maplibre-gl": "6.13.0",
     "next": "16.3.8",
+    "onnxruntime-web": "1.22.0",
     "postgres": "3.4.9",
     "react": "19.3.0",
     "react-dom": "19.3.0",

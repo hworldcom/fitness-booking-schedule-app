@@ -1,6 +1,6 @@
 // MOV-304: production components with explicit UI/API fixtures; no SQL/Auth/provider proof.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import {
   cp,
   mkdir,
@@ -67,6 +67,17 @@ try {
     await cp(path.join(root, name), path.join(scratch, name), {
       recursive: true,
     });
+  if (voiceMode) {
+    execFileSync(process.execPath, ["scripts/prepare-voice-detector.mjs"], {
+      cwd: root,
+      stdio: "pipe",
+    });
+    await cp(
+      path.join(root, "public/vendor/voice-vad"),
+      path.join(scratch, "public/vendor/voice-vad"),
+      { recursive: true },
+    );
+  }
   await symlink(
     path.join(root, "node_modules"),
     path.join(scratch, "node_modules"),
@@ -1207,9 +1218,15 @@ try {
       await expect(record).toBeEnabled();
       await record.focus();
       await pageObject.keyboard.press("Enter");
+      await expect(
+        dialog().getByRole("button", { name: "Mute microphone", exact: true }),
+      ).toBeVisible({ timeout: 1500 });
+      assert.equal(voiceStatusReads, voiceChecks);
+      // Public local model initialization precedes mic acquisition. It is not
+      // another eligibility/readiness request and has its own bounded fallback.
       await expect
         .poll(() => pageObject.evaluate(() => window.__voiceRequests), {
-          timeout: 1500,
+          timeout: 15000,
         })
         .toBe(1);
       await expect(
@@ -1283,7 +1300,7 @@ try {
     await expect(
       dialog().getByRole("button", { name: "Mute microphone", exact: true }),
     ).toBeVisible();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await new Promise((resolve) => setTimeout(resolve, 2700));
     voiceReplyMode = "denied";
     mode = "unverified";
     readinessDelay = 800;

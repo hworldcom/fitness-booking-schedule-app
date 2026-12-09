@@ -9,6 +9,8 @@ export type VoicePhase =
 export type VoiceInput = Readonly<{
   level: number | null;
   elapsedMillis: number;
+  speech?: number | null;
+  detector?: "loading" | "ready" | "manual";
 }>;
 export type VoiceState = Readonly<{
   phase: VoicePhase;
@@ -19,6 +21,7 @@ export type VoiceState = Readonly<{
   input?: VoiceInput;
   failureAt?: VoicePhase;
 }>;
+export type VoiceCaptureEnd = "limit" | "device";
 export type VoiceCapture = { finish(): Promise<Uint8Array>; cancel(): void };
 export class VoiceError extends Error {
   constructor(
@@ -41,7 +44,7 @@ export class VoiceError extends Error {
 export type VoicePorts = {
   capture(
     signal: AbortSignal,
-    limit: () => void,
+    limit: (reason?: VoiceCaptureEnd) => void,
     input: (value: VoiceInput) => void,
   ): Promise<VoiceCapture>;
   transcribe(
@@ -187,7 +190,7 @@ export function createAssistantVoice(ports: VoicePorts) {
             if (
               epoch === generation &&
               !controller.signal.aborted &&
-              state.phase === "listening"
+              ["permission", "listening"].includes(state.phase)
             )
               publish({
                 input: {
@@ -195,6 +198,9 @@ export function createAssistantVoice(ports: VoicePorts) {
                     input.level === null || !Number.isFinite(input.level)
                       ? null
                       : Math.max(0, Math.min(1, input.level)),
+                  ...(input.detector
+                    ? { detector: input.detector, speech: input.speech ?? null }
+                    : {}),
                   elapsedMillis: Math.max(
                     0,
                     Math.min(30000, input.elapsedMillis),

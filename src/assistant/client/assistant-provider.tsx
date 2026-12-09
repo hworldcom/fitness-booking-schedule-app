@@ -757,6 +757,7 @@ function Conversation({
                     type="button"
                     key={text}
                     onClick={() => {
+                      audio.conversation.typing();
                       chat.draft(text);
                       composer.current?.focus();
                     }}
@@ -897,6 +898,14 @@ function Conversation({
               </>
             ) : (
               <>
+                {audio.recording.phase === "listening" && (
+                  <button
+                    type="button"
+                    onClick={() => audio.conversation.sendNow()}
+                  >
+                    Send now
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -960,7 +969,9 @@ function Conversation({
             className="assistant-voice-hint"
           >
             {sessionOn
-              ? "Conversation is on. Pause to send · up to 30 seconds per turn."
+              ? audio.session.phase === "paused"
+                ? "Conversation paused. Resume to speak, or use the message box."
+                : "Speak, then pause or choose Send now · up to 30 seconds per turn."
               : "Start to speak and send automatically after a pause. OpenAI transcribes your audio; spoken replies use the shared AI budget when available, with a device voice as fallback. Each turn is limited to 30 seconds."}
           </p>
           <VoiceProgress recording={audio.recording} session={audio.session} />
@@ -1015,6 +1026,11 @@ function Conversation({
           className="assistant-composer"
           onSubmit={(event) => {
             event.preventDefault();
+            if (!state.draft.trim()) return;
+            if (sessionOn && state.draftChannel === "voice") {
+              audio.conversation.sendReviewed();
+              return;
+            }
             audio.conversation.pause("Using typing. Resume to speak again.");
             audio.stopSpeech();
             void chat.send(assistantContext(path));
@@ -1030,10 +1046,11 @@ function Conversation({
               rows={2}
               maxLength={4000}
               value={state.draft}
-              onFocus={() =>
-                audio.conversation.pause("Using typing. Resume to speak again.")
-              }
-              onChange={(event) => chat.draft(event.target.value)}
+              onPointerDown={() => audio.conversation.typing()}
+              onChange={(event) => {
+                audio.conversation.typing();
+                chat.draft(event.target.value);
+              }}
               placeholder="Ask about your coach setup…"
               onKeyDown={(event) => {
                 if (
@@ -1042,7 +1059,12 @@ function Conversation({
                   !event.nativeEvent.isComposing
                 ) {
                   event.preventDefault();
+                  if (!state.draft.trim()) return;
                   if (!state.busy && state.readiness === "ready") {
+                    if (sessionOn && state.draftChannel === "voice") {
+                      audio.conversation.sendReviewed();
+                      return;
+                    }
                     audio.conversation.pause(
                       "Using typing. Resume to speak again.",
                     );

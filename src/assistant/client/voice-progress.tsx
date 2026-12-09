@@ -37,13 +37,13 @@ export function VoiceProgress({
                   ? "Microphone muted"
                   : "Conversation paused"
                 : session.phase === "permission"
-                  ? "Opening microphone"
+                  ? recording.input?.detector === "loading"
+                    ? "Preparing speech detection"
+                    : "Opening microphone"
                   : "Thinking"}
         </strong>
         {" · "}
-        {session.phase === "listening"
-          ? "Pause when you’ve finished speaking."
-          : session.notice}
+        {session.notice}
       </p>
       <ol aria-label="Conversation progress">
         {steps.map((step, index) => (
@@ -103,7 +103,13 @@ export function VoiceProgress({
             ))}
           </div>
           <small>
-            Pause when you finish. Your message will be sent automatically.
+            {input?.detector === "manual"
+              ? "Automatic detection unavailable. Choose Send now to finish."
+              : input?.speech == null
+                ? "Waiting for speech detection. Send now is also available."
+                : input.speech >= 0.6
+                  ? "Speech detected. Pause when you finish, or choose Send now."
+                  : "Listening for speech. Background sound alone does not finish a turn."}
           </small>
         </div>
       )}

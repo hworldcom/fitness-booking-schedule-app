@@ -35,7 +35,13 @@ function createBrowserConversation(chat: AssistantChat) {
   };
   const voice = createAssistantVoice({
     capture: (signal, _limit, input) =>
-      captureBrowserVoice(signal, () => conversation.limit(), input),
+      captureBrowserVoice(
+        signal,
+        (reason) => {
+          if (!signal.aborted) conversation.limit(reason);
+        },
+        input,
+      ),
     transcribe: transcribeBrowserVoice,
   });
   const conversation = createVoiceConversation({

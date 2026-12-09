@@ -2,13 +2,20 @@
 // and local speech output. This is not real microphone/provider/Auth/SQL proof.
 import assert from "node:assert/strict";
 import path from "node:path";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
 
 export async function createVoiceFixture(output) {
-  const sampleRate = 48000,
-    samples = sampleRate * 2,
-    wav = Buffer.alloc(44 + samples * 2);
+  // Offline synthetic English plus uninterrupted hum/room noise. No real
+  // person's microphone or paid provider generated this fixture.
+  const speech = await readFile(
+    new URL("../../tests/fixtures/assistant-speech.wav", import.meta.url),
+  );
+  const sampleRate = 16000,
+    pad = sampleRate / 2;
+  const speechSamples = (speech.length - 44) / 2;
+  const samples = pad + speechSamples + sampleRate * 5;
+  const wav = Buffer.alloc(44 + samples * 2);
   wav.write("RIFF", 0);
   wav.writeUInt32LE(wav.length - 8, 4);
   wav.write("WAVEfmt ", 8);
@@ -21,12 +28,22 @@ export async function createVoiceFixture(output) {
   wav.writeUInt16LE(16, 34);
   wav.write("data", 36);
   wav.writeUInt32LE(samples * 2, 40);
-  for (let i = 0; i < samples; i++)
+  let seed = 1;
+  for (let i = 0; i < samples; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const noise =
+      0.03 * Math.sin((i * 2 * Math.PI * 220) / sampleRate) +
+      (seed / 4294967296 - 0.5) * 0.012;
+    const spoken =
+      i >= pad && i < pad + speechSamples
+        ? speech.readInt16LE(44 + (i - pad) * 2) / 32768
+        : 0;
     wav.writeInt16LE(
-      Math.round(Math.sin((i * 2 * Math.PI * 220) / sampleRate) * 3000),
+      Math.max(-32768, Math.min(32767, Math.round((spoken + noise) * 32767))),
       44 + i * 2,
     );
-  const file = path.join(output, "synthetic-tone.wav");
+  }
+  const file = path.join(output, "synthetic-speech-and-noise.wav");
   await writeFile(file, wav);
   return file;
 }
@@ -88,7 +105,15 @@ export async function instrumentVoicePage(page) {
         window.__voiceRequests++;
         if (window.__voiceDeny)
           throw new DOMException("Fictional denial", "NotAllowedError");
-        const stream = await original(options);
+        const stream = await original({
+          ...options,
+          audio: {
+            ...options.audio,
+            noiseSuppression: false,
+            echoCancellation: false,
+            autoGainControl: false,
+          },
+        });
         if (window.__voiceStartQuiet)
           stream.getAudioTracks().forEach((t) => {
             t.enabled = false;
@@ -166,15 +191,9 @@ export async function rehearseAssistantVoiceUI({
     ).toBeVisible({ timeout: 15000 });
   };
   const quiet = async () => {
-    await page.waitForTimeout(650);
-    await page.evaluate(() =>
-      window.__voiceStreams
-        .at(-1)
-        ?.getAudioTracks()
-        .forEach((t) => {
-          t.enabled = false;
-        }),
-    );
+    // The speech phrase ends over continuing background noise; no track mute
+    // supplies a fake silence boundary to the actual classifier.
+    await page.waitForTimeout(2700);
   };
   const localDone = () =>
     page.evaluate(() => window.__spokenUtterance?.onend?.(new Event("end")));
@@ -358,6 +377,81 @@ export async function rehearseAssistantVoiceUI({
   fixture.voiceMode("ready");
   pass(
     "Typing during an upload fences its late transcript and preserves the typed draft",
+  );
+
+  // Force manual completion without lying about the model's probabilities.
+  // Missing AudioWorklet support must not strand a noisy recording.
+  await page.evaluate(() => {
+    window.__savedWorkletNode = window.AudioWorkletNode;
+    window.AudioWorkletNode = undefined;
+  });
+  const manualPosts = fixture.posts(),
+    manualUploads = fixture.voicePosts();
+  await start();
+  await expect(dialog()).toContainText(
+    "Automatic speech detection is unavailable",
+  );
+  await composer().evaluate((el) => el.focus());
+  await expect(
+    dialog().getByRole("button", { name: "Send now", exact: true }),
+  ).toBeVisible();
+  await expect(dialog()).not.toContainText("Using typing");
+  await composer().press("Enter");
+  await expect(
+    dialog().getByRole("button", { name: "Send now", exact: true }),
+  ).toBeVisible();
+  assert.equal(fixture.posts(), manualPosts);
+  await page.waitForTimeout(700);
+  await dialog().getByRole("button", { name: "Send now", exact: true }).click();
+  await expect.poll(() => fixture.posts()).toBe(manualPosts + 1);
+  assert.equal(fixture.voicePosts(), manualUploads + 1);
+  await end();
+  pass(
+    "No detector: Send now completes noisy input once; programmatic composer focus does not choose typing",
+  );
+
+  await start();
+  const cappedPosts = fixture.posts(),
+    cappedUploads = fixture.voicePosts();
+  // Use real recorder time: its decoded WAV must also survive the actual cap.
+  await expect(composer()).toHaveValue("Show my working hours", {
+    timeout: 40000,
+  });
+  await expect(dialog()).toContainText("Speech may have been cut off");
+  await expect(dialog()).not.toContainText("Conversation is on");
+  assert.equal(fixture.posts(), cappedPosts);
+  assert.equal(fixture.voicePosts(), cappedUploads + 1);
+  assert.ok(fixture.audio().at(-1).duration >= 29);
+  assert.ok(fixture.audio().at(-1).duration <= 30);
+  await composer().evaluate((el) => el.focus());
+  await expect(dialog()).toContainText("Speech may have been cut off");
+  await expect(dialog()).not.toContainText("Using typing");
+  await page.screenshot({
+    path: path.join(output, "conversation-capped-review-320.png"),
+  });
+  await dialog()
+    .getByRole("button", { name: "Use typing", exact: true })
+    .click();
+  assert.equal(
+    fixture.posts(),
+    cappedPosts,
+    "Use typing must not submit the recovered draft",
+  );
+  await composer().fill("Show my session types");
+  await composer().press("Enter");
+  await expect.poll(() => fixture.posts()).toBe(cappedPosts + 1);
+  assert.equal(fixture.inputs().at(-1).channel, "voice");
+  assert.equal(
+    fixture.inputs().at(-1).messages.at(-1).text,
+    "Show my session types",
+  );
+  assert.equal(fixture.voicePosts(), cappedUploads + 1);
+  await end();
+  await page.evaluate(() => {
+    window.AudioWorkletNode = window.__savedWorkletNode;
+  });
+  pass(
+    "Actual30s cap recovers an editable unsent transcript; focus/Use typing preserve it and explicit Send submits exactly once",
   );
 
   fixture.mode("review");

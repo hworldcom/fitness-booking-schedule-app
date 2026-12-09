@@ -6,7 +6,11 @@ import {
   type AssistantChat,
   type ChatState,
 } from "./chat-controller";
-import type { createAssistantVoice, VoiceInput } from "./voice-controller";
+import type {
+  createAssistantVoice,
+  VoiceInput,
+  VoiceCaptureEnd,
+} from "./voice-controller";
 
 export type ConversationPhase =
   | "off"
@@ -24,31 +28,29 @@ export type VoiceConversationState = Readonly<{
   transcript: string;
 }>;
 
-// Signal detection is deliberately conservative. It is not speech recognition:
-// noise can keep the turn open, but quiet/unavailable/overlong input never sends.
+// Only fresh speech probabilities can end a turn automatically. Level is
+// visualization, never evidence of speech (a noisy room need not become quiet).
 export function createTurnEndpoint() {
   let previous = 0,
-    audible = 0,
-    lastSound = 0,
-    unavailable: number | null = null;
-  return (input: VoiceInput): "finish" | "quiet" | "meter" | "limit" | null => {
+    spoken = 0,
+    lastSpeech = 0;
+  return (input: VoiceInput): "finish" | "quiet" | "limit" | null => {
     const now = input.elapsedMillis;
-    if (!Number.isFinite(now) || now < previous) return "meter";
+    if (!Number.isFinite(now) || now < previous) return null;
     const delta = Math.min(200, now - previous);
     previous = now;
     if (now >= 30000) return "limit";
-    if (input.level === null || !Number.isFinite(input.level)) {
-      unavailable ??= now;
-      return now - unavailable >= 2500 ? "meter" : null;
-    }
-    unavailable = null;
-    if (input.level > 0.04) {
-      audible += delta;
-      lastSound = now;
-    }
-    if (audible >= 200 && now >= 500 && now - lastSound >= 1600)
+    if (
+      input.detector !== "ready" ||
+      input.speech == null ||
+      !Number.isFinite(input.speech)
+    )
+      return null;
+    if (input.speech >= 0.6) spoken += delta;
+    if (input.speech >= 0.35) lastSpeech = now;
+    if (spoken >= 200 && now >= 500 && now - lastSpeech >= 1600)
       return "finish";
-    return now >= 8000 && audible < 200 ? "quiet" : null;
+    return now >= 8000 && spoken < 200 ? "quiet" : null;
   };
 }
 
@@ -105,7 +107,8 @@ export function createVoiceConversation(ports: ConversationPorts) {
     waiting = false,
     beforeReply = "",
     proposal: string | null = null;
-  let endpoint = createTurnEndpoint();
+  let endpoint = createTurnEndpoint(),
+    holdForReview = false;
   const listeners = new Set<() => void>();
   const publish = (patch: Partial<VoiceConversationState>) => {
     if (
@@ -178,6 +181,7 @@ export function createVoiceConversation(ports: ConversationPorts) {
       return;
     }
     endpoint = createTurnEndpoint();
+    holdForReview = false;
     proposal = voiceProposal(chat);
     publish({
       phase: "permission",
@@ -268,21 +272,28 @@ export function createVoiceConversation(ports: ConversationPorts) {
         phase: voice.phase as ConversationPhase,
         notice:
           voice.phase === "listening"
-            ? "Listening. Pause when you’ve finished speaking."
+            ? voice.input?.detector === "manual"
+              ? "Automatic speech detection is unavailable. Use Send now when you finish."
+              : "Listening. Pause after speaking, or choose Send now."
             : voice.phase === "transcribing"
-              ? "Transcribing your message…"
-              : "Preparing your message…",
+              ? holdForReview
+                ? "Transcribing the capped recording for review. Nothing will be sent automatically."
+                : "Transcribing your message…"
+              : voice.phase === "permission"
+                ? voice.input?.detector === "loading"
+                  ? "Preparing speech detection on this device. The microphone is off."
+                  : "Waiting for microphone permission."
+                : "Preparing your message…",
       });
     if (voice.phase === "listening" && voice.input) {
       const result = endpoint(voice.input);
       if (result === "finish") void ports.voice.finish();
-      else if (result)
+      else if (result === "limit") {
+        holdForReview = true;
+        void ports.voice.finish();
+      } else if (result === "quiet")
         pause(
-          result === "quiet"
-            ? "No speech detected. Resume to try again, or use typing. Nothing was sent."
-            : result === "limit"
-              ? "That turn reached 30 seconds and was discarded. Resume with a shorter request, or use typing."
-              : "Pause detection is unavailable. Resume to try again, or use typing. Nothing was sent.",
+          "No speech detected. Resume to try again, use Send now while speaking, or type. Nothing was sent.",
         );
     }
     if (voice.phase !== "review") return;
@@ -292,6 +303,19 @@ export function createVoiceConversation(ports: ConversationPorts) {
       return;
     }
     publish({ transcript: text });
+    if (holdForReview) {
+      const staged = ports.chat.acceptVoiceDraft(scope, text, true);
+      if (!staged) {
+        pause(
+          "The 30-second capture is shown above. Resolve availability or any existing draft before using the captured text.",
+        );
+        return;
+      }
+      pause(
+        "The 30-second limit was reached. Speech may have been cut off. Review or edit the captured text below, then Send. Nothing was sent to the assistant.",
+      );
+      return;
+    }
     const chat = ports.chat.snapshot();
     beforeReply = replyKey(chat);
     if (explicitApply(text)) {
@@ -361,10 +385,39 @@ export function createVoiceConversation(ports: ConversationPorts) {
           "Microphone paused while this tab is hidden. Choose Resume when you return.",
         );
     },
-    limit() {
-      pause(
-        "That turn reached 30 seconds or the microphone stopped. Nothing from this turn was sent. Resume with a shorter request or use typing.",
-      );
+    sendNow() {
+      if (state.phase === "listening") void ports.voice.finish();
+    },
+    sendReviewed() {
+      const chat = ports.chat.snapshot();
+      if (
+        !current() ||
+        state.phase !== "paused" ||
+        chat.busy ||
+        chat.draftChannel !== "voice" ||
+        !chat.draft.trim()
+      )
+        return;
+      beforeReply = replyKey(chat);
+      waiting = true;
+      publish({ phase: "thinking", notice: "Sending the reviewed message…" });
+      void ports.chat.send(ports.context());
+    },
+    limit(reason: VoiceCaptureEnd = "limit") {
+      if (state.phase !== "listening") return;
+      if (reason === "device") {
+        pause(
+          "The microphone stopped unexpectedly. No message was sent. Check your input, then Resume or type.",
+        );
+        return;
+      }
+      holdForReview = true;
+      void ports.voice.finish();
+    },
+    typing() {
+      if (state.phase === "off" || state.phase === "paused") return;
+      ports.stopSpeech();
+      pause("Using typing. Resume to speak again.");
     },
     interrupt() {
       if (state.phase !== "speaking") return;

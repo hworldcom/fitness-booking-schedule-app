@@ -163,15 +163,6 @@ export async function rehearseVoiceIntegration({
   await expect(
     dialog.getByRole("meter", { name: "Microphone input level", exact: true }),
   ).toBeVisible({ timeout: 15000 });
-  await coach.page.waitForTimeout(650);
-  await coach.page.evaluate(() =>
-    window.__voiceStreams
-      .at(-1)
-      .getAudioTracks()
-      .forEach((t) => {
-        t.enabled = false;
-      }),
-  );
   await expect(
     dialog.getByText("Current information", { exact: true }).first(),
   ).toBeVisible({ timeout: 30000 });
