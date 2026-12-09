@@ -827,3 +827,19 @@ test("Send uses one combined preflight and missing or malformed recovery never a
     chat.clear();
   }
 });
+
+test("budget admission explains remaining reservation capacity without claiming the whole month is exhausted", async () => {
+  const f = fixture((input) =>
+    stream(input, [{ type: "start" }, { type: "error", code: "budget" }]),
+  );
+  f.chat.draft("Show my hours");
+  await f.chat.send("general");
+  assert.match(
+    f.chat.snapshot().notice,
+    /remaining shared monthly AI allowance/i,
+  );
+  assert.equal(f.chat.snapshot().readiness, "ready");
+  assert.equal(f.chat.snapshot().replyComplete, false);
+  assert.equal(f.sends, 1);
+  assert.equal(f.applies, 0);
+});

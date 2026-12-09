@@ -747,3 +747,12 @@ test("timing telemetry failure cannot turn verified speech into a failed respons
   assert.equal(response.status, 200);
   assert.equal(f.charges.length, 1);
 });
+
+test("insufficient shared speech allowance returns budget before synthesis and leaves accounting unchanged", async () => {
+  const f = fixture({ reserve: async () => "limit" });
+  const result = await http(request(), f.deps);
+  assert.equal(result.status, 429);
+  assert.deepEqual(await result.json(), { state: "budget" });
+  assert.ok(!f.events.includes("synthesize"));
+  assert.equal(f.charges.length, 0);
+});

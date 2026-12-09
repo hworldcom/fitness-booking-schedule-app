@@ -430,3 +430,36 @@ test("successful device fallback still reports the cloud rejection once", async 
   assert.equal(f.events.filter((e) => e === "local").length, 1);
   assert.ok(!f.events.includes("play"));
 });
+
+test("cloud budget, pressure and unknown outcomes retain their category through one device fallback", async () => {
+  for (const reason of ["budget", "limit", "unknown"] as const) {
+    const f = fixture({
+      cloud: async () => {
+        throw new SpeechPlaybackError(false, reason);
+      },
+    });
+    const notices: string[] = [];
+    await f.speech.play(
+      "scope",
+      "Hello",
+      true,
+      () => {},
+      () => {},
+      () => {},
+      (r) => notices.push(r),
+    );
+    assert.deepEqual(notices, [reason]);
+    assert.equal(f.events.filter((e) => e === "local").length, 1);
+    await assert.rejects(
+      cloudSpeech(
+        "scope",
+        "Hello",
+        "id",
+        new AbortController().signal,
+        async () => Response.json({ state: reason }, { status: 429 }),
+      ),
+      (error: unknown) =>
+        error instanceof SpeechPlaybackError && error.reason === reason,
+    );
+  }
+});

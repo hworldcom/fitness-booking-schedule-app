@@ -14,13 +14,14 @@ import {
 import { encodeVoiceWav } from "@/assistant/voice-audio";
 import type { AssistantToolResult } from "@/domain/assistant";
 import { spokenAssistantReply } from "@/assistant/spoken-reply";
+import { VOICE_GREETING, VOICE_NO_SPEECH } from "@/assistant/voice-prompts";
 
 const scope = "a".repeat(64);
 const flush = async () => {
   for (let i = 0; i < 15; i++)
     await new Promise((resolve) => setTimeout(resolve, 0));
 };
-async function fixture() {
+async function fixture(holdPrompts = false) {
   let input: (value: VoiceInput) => void = () => {},
     limit = () => {};
   let captures = 0,
@@ -39,6 +40,7 @@ async function fixture() {
   let transcribing: (() => Promise<string>) | null = null;
   const sends: Record<string, unknown>[] = [];
   const spoken: string[] = [];
+  const prompts: string[] = [];
   let finishSpeech = () => {},
     failSpeech = () => {};
   const chat = createAssistantChat(
@@ -119,7 +121,13 @@ async function fixture() {
     context: () => "general",
     stopSpeech: () => {},
     speak: (_id, text, done, failed) => {
-      spoken.push(text);
+      if (text === VOICE_GREETING || text === VOICE_NO_SPEECH) {
+        prompts.push(text);
+        if (!holdPrompts) {
+          queueMicrotask(done);
+          return;
+        }
+      } else spoken.push(text);
       finishSpeech = done;
       failSpeech = failed;
     },
@@ -131,6 +139,7 @@ async function fixture() {
     conversation,
     sends,
     spoken,
+    prompts,
     disconnect,
     errorResponse: () => {
       terminalError = true;
@@ -164,6 +173,7 @@ async function fixture() {
       visible = true;
     },
     done: () => finishSpeech(),
+    completion: () => finishSpeech,
     fail: () => failSpeech(),
     async utterance() {
       for (let ms = 100; ms <= 2300; ms += 100)
@@ -624,5 +634,123 @@ test("a capped Apply that is held for review and cannot confirm a pending change
   await flush();
   assert.equal(f.counts().applies, 0);
   assert.equal(f.sends.length, 1);
+  f.disconnect();
+});
+
+test("Start greets before capture once; Resume skips greeting and End fences a late cue", async () => {
+  const f = await fixture(true);
+  f.conversation.start();
+  assert.equal(f.conversation.snapshot().prompt, "greeting");
+  assert.deepEqual(f.prompts, [VOICE_GREETING]);
+  assert.equal(f.counts().captures, 0);
+  f.done();
+  f.done();
+  await flush();
+  assert.equal(f.counts().captures, 1);
+  f.conversation.mute();
+  f.conversation.resume();
+  await flush();
+  assert.equal(f.prompts.length, 1);
+  assert.equal(f.counts().captures, 2);
+  f.conversation.end();
+  f.conversation.start();
+  assert.equal(f.prompts.length, 2);
+  f.conversation.end();
+  f.done();
+  await flush();
+  assert.equal(f.counts().captures, 2);
+  f.disconnect();
+});
+test("a skipped or unavailable greeting still permits capture; stale cue callbacks cannot start twice", async () => {
+  for (const action of ["skip", "unavailable"]) {
+    const f = await fixture(true);
+    f.conversation.start();
+    if (action === "skip") f.conversation.interrupt();
+    else f.fail();
+    await flush();
+    assert.equal(f.counts().captures, 1);
+    f.done();
+    await flush();
+    assert.equal(f.counts().captures, 1);
+    f.disconnect();
+  }
+});
+test("quiet and empty transcription speak recovery with mic off, then wait for explicit Resume without a chat turn", async () => {
+  const f = await fixture(true);
+  f.conversation.start();
+  f.done();
+  await flush();
+  f.input(0, 8000);
+  assert.equal(f.conversation.snapshot().prompt, "no-speech");
+  assert.equal(f.voice.snapshot().phase, "idle");
+  assert.equal(f.counts().uploads, 0);
+  assert.equal(f.sends.length, 0);
+  f.done();
+  await flush();
+  assert.equal(f.conversation.snapshot().phase, "paused");
+  assert.equal(f.counts().captures, 1);
+  f.conversation.resume();
+  await flush();
+  f.transcript("");
+  f.conversation.sendNow();
+  await flush();
+  assert.equal(f.conversation.snapshot().prompt, "no-speech");
+  assert.deepEqual(f.prompts, [
+    VOICE_GREETING,
+    VOICE_NO_SPEECH,
+    VOICE_NO_SPEECH,
+  ]);
+  assert.equal(f.counts().uploads, 1);
+  f.done();
+  await flush();
+  assert.equal(f.conversation.snapshot().phase, "paused");
+  assert.equal(f.counts().captures, 2);
+  assert.equal(f.sends.length, 0);
+  f.disconnect();
+});
+test("typing and hidden tabs fence greeting completion; unknown transcription is not narrated as silence", async () => {
+  for (const action of ["typing", "hidden"]) {
+    const f = await fixture(true);
+    f.conversation.start();
+    if (action === "typing") {
+      f.conversation.typing();
+      f.chat.draft("Keep my correction");
+    } else f.hidden();
+    f.done();
+    await flush();
+    assert.equal(f.counts().captures, 0);
+    assert.equal(f.conversation.snapshot().phase, "paused");
+    if (action === "typing")
+      assert.equal(f.chat.snapshot().draft, "Keep my correction");
+    f.disconnect();
+  }
+  const f = await fixture();
+  f.transcribing(async () => {
+    throw new VoiceError("unknown");
+  });
+  f.conversation.start();
+  await flush();
+  await f.utterance();
+  assert.deepEqual(f.prompts, [VOICE_GREETING]);
+  assert.equal(f.conversation.snapshot().phase, "paused");
+  f.disconnect();
+});
+
+test("a new chat turn replaces the greeting label and a stale greeting completion cannot own its reply", async () => {
+  const f = await fixture(true);
+  f.conversation.start();
+  const oldGreeting = f.completion();
+  f.chat.draft("Show my hours");
+  await f.chat.send("general");
+  await flush();
+  assert.equal(f.conversation.snapshot().phase, "speaking");
+  assert.equal(f.conversation.snapshot().prompt, undefined);
+  oldGreeting();
+  await flush();
+  assert.equal(f.counts().captures, 0);
+  assert.equal(f.conversation.snapshot().phase, "speaking");
+  f.done();
+  await flush();
+  assert.equal(f.counts().captures, 1);
   f.disconnect();
 });

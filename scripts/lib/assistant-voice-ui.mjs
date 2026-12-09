@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { readFile, writeFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
+import {
+  VOICE_GREETING,
+  VOICE_NO_SPEECH,
+} from "../../src/assistant/voice-prompts.ts";
 
 export async function createVoiceFixture(output) {
   // Offline synthetic English plus uninterrupted hum/room noise. No real
@@ -48,110 +52,118 @@ export async function createVoiceFixture(output) {
   return file;
 }
 export async function instrumentVoicePage(page) {
-  await page.addInitScript(() => {
-    window.__speechPlaybackBlocked = false;
-    window.__speechPlayCalls = 0;
-    window.__speechStarted = 0;
-    window.__speechElements = [];
-    window.__localSpeechUnavailable = false;
-    const originalPlay = HTMLMediaElement.prototype.play;
-    HTMLMediaElement.prototype.play = function () {
-      if (this.tagName === "AUDIO" && this.src.startsWith("blob:")) {
-        window.__speechPlayCalls++;
-        if (!window.__speechElements.includes(this))
-          window.__speechElements.push(this);
-        if (window.__speechPlaybackBlocked)
-          return Promise.reject(
-            new DOMException(
-              "Fictional playback restriction",
-              "NotAllowedError",
-            ),
-          );
-        return originalPlay.call(this).then(() => {
-          window.__speechStarted++;
-        });
-      }
-      return originalPlay.call(this);
-    };
-    window.__voiceStreams = [];
-    window.__voiceRequests = 0;
-    window.__voiceDeny = false;
-    window.__voiceStartQuiet = false;
-    window.__spokenTexts = [];
-    window.__voiceContexts = [];
-    window.__voiceDecodeFail = false;
-    window.__voiceDecodeWait = 0;
-    const Audio = window.AudioContext;
-    window.AudioContext = class extends Audio {
-      constructor(options) {
-        super(options);
-        window.__voiceContexts.push(this);
-      }
-      async decodeAudioData(bytes) {
-        if (window.__voiceDecodeWait)
-          await new Promise((resolve) =>
-            setTimeout(resolve, window.__voiceDecodeWait),
-          );
-        if (window.__voiceDecodeFail)
-          throw new DOMException("Fictional codec failure", "EncodingError");
-        return super.decodeAudioData(bytes);
-      }
-    };
-    const original = navigator.mediaDevices?.getUserMedia.bind(
-      navigator.mediaDevices,
-    );
-    if (original)
-      navigator.mediaDevices.getUserMedia = async (options) => {
-        window.__voiceRequests++;
-        if (window.__voiceDeny)
-          throw new DOMException("Fictional denial", "NotAllowedError");
-        const stream = await original({
-          ...options,
-          audio: {
-            ...options.audio,
-            noiseSuppression: false,
-            echoCancellation: false,
-            autoGainControl: false,
-          },
-        });
-        if (window.__voiceStartQuiet)
-          stream.getAudioTracks().forEach((t) => {
-            t.enabled = false;
+  await page.addInitScript(
+    ({ greeting, noSpeech }) => {
+      window.__speechPlaybackBlocked = false;
+      window.__speechPlayCalls = 0;
+      window.__speechStarted = 0;
+      window.__speechElements = [];
+      window.__localSpeechUnavailable = false;
+      const originalPlay = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        if (this.tagName === "AUDIO" && this.src.startsWith("blob:")) {
+          window.__speechPlayCalls++;
+          if (!window.__speechElements.includes(this))
+            window.__speechElements.push(this);
+          if (window.__speechPlaybackBlocked)
+            return Promise.reject(
+              new DOMException(
+                "Fictional playback restriction",
+                "NotAllowedError",
+              ),
+            );
+          return originalPlay.call(this).then(() => {
+            window.__speechStarted++;
           });
-        window.__voiceStreams.push(stream);
-        return stream;
+        }
+        return originalPlay.call(this);
       };
-    const synthesis = new EventTarget();
-    synthesis.getVoices = () =>
-      window.__localSpeechUnavailable
-        ? []
-        : [
-            {
-              lang: "en-GB",
-              name: "Local fixture",
-              voiceURI: "fixture-local",
-              localService: true,
-              default: true,
+      window.__voiceStreams = [];
+      window.__voiceRequests = 0;
+      window.__voiceDeny = false;
+      window.__voiceStartQuiet = false;
+      window.__spokenTexts = [];
+      window.__voiceContexts = [];
+      window.__voiceDecodeFail = false;
+      window.__voiceDecodeWait = 0;
+      const Audio = window.AudioContext;
+      window.AudioContext = class extends Audio {
+        constructor(options) {
+          super(options);
+          window.__voiceContexts.push(this);
+        }
+        async decodeAudioData(bytes) {
+          if (window.__voiceDecodeWait)
+            await new Promise((resolve) =>
+              setTimeout(resolve, window.__voiceDecodeWait),
+            );
+          if (window.__voiceDecodeFail)
+            throw new DOMException("Fictional codec failure", "EncodingError");
+          return super.decodeAudioData(bytes);
+        }
+      };
+      const original = navigator.mediaDevices?.getUserMedia.bind(
+        navigator.mediaDevices,
+      );
+      if (original)
+        navigator.mediaDevices.getUserMedia = async (options) => {
+          window.__voiceRequests++;
+          if (window.__voiceDeny)
+            throw new DOMException("Fictional denial", "NotAllowedError");
+          const stream = await original({
+            ...options,
+            audio: {
+              ...options.audio,
+              noiseSuppression: false,
+              echoCancellation: false,
+              autoGainControl: false,
             },
-            { lang: "en-US", localService: false, default: false },
-          ];
-    synthesis.cancel = () => {};
-    synthesis.speak = (utterance) => {
-      if (!utterance.voice.localService) throw Error("Remote voice used");
-      window.__spokenTexts.push(utterance.text);
-      window.__spokenUtterance = utterance;
-      utterance.onstart?.(new Event("start"));
-    };
-    Object.defineProperty(window, "speechSynthesis", {
-      configurable: true,
-      value: synthesis,
-    });
-    window.SpeechSynthesisUtterance = class {
-      constructor(text) {
-        this.text = text;
-      }
-    };
-  });
+          });
+          if (window.__voiceStartQuiet)
+            stream.getAudioTracks().forEach((t) => {
+              t.enabled = false;
+            });
+          window.__voiceStreams.push(stream);
+          return stream;
+        };
+      const synthesis = new EventTarget();
+      synthesis.getVoices = () =>
+        window.__localSpeechUnavailable
+          ? []
+          : [
+              {
+                lang: "en-GB",
+                name: "Local fixture",
+                voiceURI: "fixture-local",
+                localService: true,
+                default: true,
+              },
+              { lang: "en-US", localService: false, default: false },
+            ];
+      synthesis.cancel = () => {};
+      synthesis.speak = (utterance) => {
+        if (!utterance.voice.localService) throw Error("Remote voice used");
+        window.__spokenTexts.push(utterance.text);
+        window.__spokenUtterance = utterance;
+        utterance.onstart?.(new Event("start"));
+        if (
+          [greeting, noSpeech].includes(utterance.text) &&
+          !window.__holdVoicePrompt
+        )
+          setTimeout(() => utterance.onend?.(new Event("end")), 40);
+      };
+      Object.defineProperty(window, "speechSynthesis", {
+        configurable: true,
+        value: synthesis,
+      });
+      window.SpeechSynthesisUtterance = class {
+        constructor(text) {
+          this.text = text;
+        }
+      };
+    },
+    { greeting: VOICE_GREETING, noSpeech: VOICE_NO_SPEECH },
+  );
 }
 
 export async function rehearseAssistantVoiceUI({
@@ -260,6 +272,66 @@ export async function rehearseAssistantVoiceUI({
     );
   }
   await entry().click();
+  await page.evaluate(() => {
+    window.__holdVoicePrompt = true;
+  });
+  const beforeGreeting = await page.evaluate(() => window.__voiceRequests);
+  const greetingPosts = fixture.posts(),
+    greetingUploads = fixture.voicePosts();
+  await startButton().click();
+  await expect(dialog()).toContainText(VOICE_GREETING);
+  await expect(
+    dialog().getByRole("button", { name: "Skip greeting", exact: true }),
+  ).toBeVisible();
+  assert.equal(
+    await page.evaluate(() => window.__voiceRequests),
+    beforeGreeting,
+  );
+  assert.equal(fixture.posts(), greetingPosts);
+  assert.equal(fixture.voicePosts(), greetingUploads);
+  await page.screenshot({ path: path.join(output, "voice-greeting-320.png") });
+  await dialog()
+    .getByRole("button", { name: "Skip greeting", exact: true })
+    .click();
+  await expect(dialog().getByRole("meter")).toBeVisible({ timeout: 15000 });
+  await end();
+  await localDone();
+  assert.equal(await allStopped(), true);
+  await page.evaluate(() => {
+    window.__holdVoicePrompt = false;
+  });
+  pass(
+    "Fixed greeting is visible/spoken with mic off; Skip begins capture and late End completion cannot restart it",
+  );
+
+  fixture.voiceText("");
+  const emptyPosts = fixture.posts(),
+    emptyUploads = fixture.voicePosts();
+  await start();
+  await quiet();
+  await expect(dialog()).toContainText(VOICE_NO_SPEECH);
+  await expect(
+    dialog().getByRole("button", { name: "Resume conversation", exact: true }),
+  ).toBeVisible();
+  assert.equal(fixture.posts(), emptyPosts);
+  assert.equal(fixture.voicePosts(), emptyUploads + 1);
+  assert.equal(await allStopped(), true);
+  assert.equal(
+    await page.evaluate(
+      (text) => window.__spokenTexts.includes(text),
+      VOICE_NO_SPEECH,
+    ),
+    true,
+  );
+  await page.screenshot({
+    path: path.join(output, "voice-empty-recovery-320.png"),
+  });
+  await end();
+  fixture.voiceText("Show my working hours");
+  pass(
+    "Empty transcript speaks recovery and stays paused without a chat send or automatic paid retry",
+  );
+
   await start();
   const uploads = fixture.voicePosts();
   await dialog()
@@ -324,7 +396,7 @@ export async function rehearseAssistantVoiceUI({
     window.__voiceStartQuiet = true;
   });
   await start();
-  await expect(dialog()).toContainText("No speech detected", {
+  await expect(dialog()).toContainText("Sorry, I didn’t catch that", {
     timeout: 12000,
   });
   assert.equal(fixture.voicePosts(), uploads);
@@ -333,7 +405,7 @@ export async function rehearseAssistantVoiceUI({
     window.__voiceStartQuiet = false;
   });
   pass(
-    "Eight seconds of actual muted browser input pauses silently without a transcription charge",
+    "Eight seconds of muted input speaks recovery, pauses and uses no transcription charge",
   );
 
   await page.evaluate(() => {
@@ -732,6 +804,23 @@ export async function rehearseAssistantVoiceUI({
     );
     pass(
       `${width}px narration rejection stays visible; explicit speech survives background preparation, playback and focus without regeneration; Stop releases it`,
+    );
+    fixture.speech("budget");
+    const budgetBefore = fixture.speechPosts();
+    await aloud().click();
+    await expect(dialog()).toContainText(
+      "remaining shared monthly AI allowance cannot cover OpenAI speech",
+    );
+    await expect(dialog()).toContainText(
+      "Speaking with this device's voice instead",
+    );
+    assert.equal(fixture.speechPosts(), budgetBefore + 1);
+    await localDone();
+    await page.screenshot({
+      path: path.join(output, `voice-budget-fallback-${width}.png`),
+    });
+    pass(
+      `${width}px budget-blocked cloud speech names the shared allowance and falls back once without a retry`,
     );
     await page.keyboard.press("Escape");
     await expect(entry()).toBeFocused();

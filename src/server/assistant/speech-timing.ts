@@ -40,6 +40,7 @@ const outcomes = [
   "invalid",
   "denied",
   "limit",
+  "budget",
   "unknown",
   "unavailable",
   "exhausted",

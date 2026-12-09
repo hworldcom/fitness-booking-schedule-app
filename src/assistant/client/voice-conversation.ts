@@ -1,6 +1,7 @@
 import { assistantRecord } from "@/domain/assistant";
 import type { AssistantRequest } from "@/domain/assistant";
 import { spokenAssistantReply } from "../spoken-reply";
+import { VOICE_GREETING, VOICE_NO_SPEECH } from "../voice-prompts";
 import {
   assistantAddressMapPoint,
   type AssistantChat,
@@ -26,6 +27,7 @@ export type VoiceConversationState = Readonly<{
   muted: boolean;
   notice: string;
   transcript: string;
+  prompt?: "greeting" | "no-speech";
 }>;
 
 // Only fresh speech probabilities can end a turn automatically. Level is
@@ -131,7 +133,7 @@ export function createVoiceConversation(ports: ConversationPorts) {
     if (state.phase === "off") return;
     generation++;
     waiting = false;
-    publish({ phase: "paused", muted, notice });
+    publish({ phase: "paused", muted, notice, prompt: undefined });
     ports.voice.cancel();
   };
   const end = () => {
@@ -141,6 +143,7 @@ export function createVoiceConversation(ports: ConversationPorts) {
     scope = "";
     publish({
       phase: "off",
+      prompt: undefined,
       muted: false,
       transcript: "",
       notice: wasOn
@@ -150,21 +153,21 @@ export function createVoiceConversation(ports: ConversationPorts) {
     ports.voice.cancel();
     ports.stopSpeech();
   };
-  const listen = () => {
+  const canListen = () => {
     const chat = ports.chat.snapshot();
     if (!current()) {
       end();
-      return;
+      return false;
     }
     if (!ports.visible()) {
       pause(
         "Microphone paused while this tab is hidden. Choose Resume when you return.",
       );
-      return;
+      return false;
     }
     if (state.muted) {
       pause("Microphone muted. Unmute when you’re ready.");
-      return;
+      return false;
     }
     if (
       !ports.ready() ||
@@ -178,16 +181,46 @@ export function createVoiceConversation(ports: ConversationPorts) {
           ? "Resolve the pending change in chat before continuing."
           : "Use typing or check availability, then Resume.",
       );
-      return;
+      return false;
     }
+    return true;
+  };
+  const listen = () => {
+    if (!canListen()) return;
+    const chat = ports.chat.snapshot();
     endpoint = createTurnEndpoint();
     holdForReview = false;
     proposal = voiceProposal(chat);
     publish({
       phase: "permission",
       notice: "Waiting for microphone permission.",
+      prompt: undefined,
     });
     void ports.voice.start(scope);
+  };
+  const prompt = (kind: "greeting" | "no-speech") => {
+    if (!current()) return;
+    const epoch = ++generation;
+    const text = kind === "greeting" ? VOICE_GREETING : VOICE_NO_SPEECH;
+    let completed = false;
+    publish({ phase: "speaking", prompt: kind, notice: text, transcript: "" });
+    ports.voice.cancel();
+    const complete = () => {
+      if (
+        completed ||
+        epoch !== generation ||
+        !current() ||
+        state.phase !== "speaking" ||
+        state.prompt !== kind
+      )
+        return;
+      completed = true;
+      if (kind === "greeting") listen();
+      else pause(`${text} Choose Resume when you’re ready.`);
+    };
+    // Fixed UI cues are never model advice or domain results. Failed cue audio
+    // cannot prevent typing or the explicit Start's requested new capture.
+    ports.speak(`voice-prompt:${kind}:${epoch}`, text, complete, complete);
   };
   const response = () => {
     waiting = false;
@@ -216,7 +249,11 @@ export function createVoiceConversation(ports: ConversationPorts) {
       return;
     }
     const epoch = generation;
-    publish({ phase: "speaking", notice: "Preparing the spoken reply…" });
+    publish({
+      phase: "speaking",
+      prompt: undefined,
+      notice: "Preparing the spoken reply…",
+    });
     ports.speak(
       item.id,
       text,
@@ -246,7 +283,7 @@ export function createVoiceConversation(ports: ConversationPorts) {
     if (chat.busy && !waiting && state.phase !== "paused") {
       beforeReply = replyKey(chat);
       waiting = true;
-      publish({ phase: "thinking", notice: "Thinking…" });
+      publish({ phase: "thinking", prompt: undefined, notice: "Thinking…" });
       ports.voice.cancel();
       ports.stopSpeech();
     } else if (!chat.busy && waiting) response();
@@ -260,7 +297,9 @@ export function createVoiceConversation(ports: ConversationPorts) {
         void ports.chat.readiness({ recover: false });
         return;
       }
-      pause(voice.notice);
+      if (["invalid", "too-short"].includes(voice.errorCode ?? ""))
+        prompt("no-speech");
+      else pause(voice.notice);
       return;
     }
     if (
@@ -291,10 +330,7 @@ export function createVoiceConversation(ports: ConversationPorts) {
       else if (result === "limit") {
         holdForReview = true;
         void ports.voice.finish();
-      } else if (result === "quiet")
-        pause(
-          "No speech detected. Resume to try again, use Send now while speaking, or type. Nothing was sent.",
-        );
+      } else if (result === "quiet") prompt("no-speech");
     }
     if (voice.phase !== "review") return;
     const text = ports.voice.takeTranscript(scope);
@@ -366,7 +402,7 @@ export function createVoiceConversation(ports: ConversationPorts) {
       generation++;
       ports.stopSpeech();
       publish({ phase: "permission", notice: "Opening microphone…" });
-      listen();
+      if (canListen()) prompt("greeting");
     },
     resume() {
       if (state.phase !== "paused") return;

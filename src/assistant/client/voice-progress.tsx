@@ -18,7 +18,9 @@ export function VoiceProgress({
   const phase = ["preparing", "transcribing"].includes(session.phase)
     ? "thinking"
     : session.phase;
-  const current = steps.findIndex((step) => step.phase === phase);
+  const current = session.prompt
+    ? -1
+    : steps.findIndex((step) => step.phase === phase);
   const input = recording.input;
   const listening =
     session.phase === "listening" && recording.phase === "listening";
@@ -28,19 +30,23 @@ export function VoiceProgress({
     <div className="assistant-voice-progress">
       <p role="status" aria-live="polite">
         <strong>
-          {session.phase === "listening"
-            ? "Listening"
-            : session.phase === "speaking"
-              ? "Reply"
-              : session.phase === "paused"
-                ? session.muted
-                  ? "Microphone muted"
-                  : "Conversation paused"
-                : session.phase === "permission"
-                  ? recording.input?.detector === "loading"
-                    ? "Preparing speech detection"
-                    : "Opening microphone"
-                  : "Thinking"}
+          {session.prompt === "greeting"
+            ? "Welcome"
+            : session.prompt === "no-speech"
+              ? "Try again"
+              : session.phase === "listening"
+                ? "Listening"
+                : session.phase === "speaking"
+                  ? "Reply"
+                  : session.phase === "paused"
+                    ? session.muted
+                      ? "Microphone muted"
+                      : "Conversation paused"
+                    : session.phase === "permission"
+                      ? recording.input?.detector === "loading"
+                        ? "Preparing speech detection"
+                        : "Opening microphone"
+                      : "Thinking"}
         </strong>
         {" · "}
         {session.notice}

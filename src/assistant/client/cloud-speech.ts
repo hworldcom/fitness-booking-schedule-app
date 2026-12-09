@@ -1,6 +1,6 @@
 import { assistantRecord } from "@/domain/assistant";
 import { SPEECH_MAX_WAV_BYTES } from "../speech-output";
-import { SpeechPlaybackError } from "./reply-speech";
+import { SpeechPlaybackError, type SpeechFailure } from "./reply-speech";
 export async function speechReadiness(
   scope: string,
   signal: AbortSignal,
@@ -51,7 +51,7 @@ export async function cloudSpeech(
     r.headers.get("x-assistant-scope") !== scope ||
     r.headers.get("x-assistant-request") !== id
   ) {
-    let reason: "transcript" | "incomplete" | "unavailable" = "unavailable";
+    let reason: SpeechFailure = "unavailable";
     if (
       !r.ok &&
       r.headers.get("content-type")?.startsWith("application/json")
@@ -62,6 +62,11 @@ export async function cloudSpeech(
         ["transcript", "incomplete"].includes(String(value.rejection))
       )
         reason = value.rejection as "transcript" | "incomplete";
+      else if (
+        assistantRecord(value) &&
+        ["budget", "limit", "unknown"].includes(String(value.state))
+      )
+        reason = value.state as "budget" | "limit" | "unknown";
     }
     void r.body?.cancel().catch(() => {});
     throw new SpeechPlaybackError(false, reason);

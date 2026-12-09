@@ -27,6 +27,7 @@ export type AssistantFailure =
   | "unavailable"
   | "invalid"
   | "limit"
+  | "budget"
   | "cancelled"
   | "conflict"
   | "unknown";

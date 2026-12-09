@@ -134,7 +134,7 @@ export async function assistantHttp(
           ? 400
           : code === "denied"
             ? 403
-            : code === "limit"
+            : code === "limit" || code === "budget"
               ? 429
               : 503,
       ),

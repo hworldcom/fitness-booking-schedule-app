@@ -932,7 +932,11 @@ function Conversation({
                     type="button"
                     onClick={() => audio.conversation.interrupt()}
                   >
-                    Interrupt reply
+                    {audio.session.prompt === "greeting"
+                      ? "Skip greeting"
+                      : audio.session.prompt === "no-speech"
+                        ? "Resume listening"
+                        : "Interrupt reply"}
                   </button>
                 )}
                 <button
@@ -969,10 +973,12 @@ function Conversation({
             className="assistant-voice-hint"
           >
             {sessionOn
-              ? audio.session.phase === "paused"
-                ? "Conversation paused. Resume to speak, or use the message box."
-                : "Speak, then pause or choose Send now · up to 30 seconds per turn."
-              : "Start to speak and send automatically after a pause. OpenAI transcribes your audio; spoken replies use the shared AI budget when available, with a device voice as fallback. Each turn is limited to 30 seconds."}
+              ? audio.session.prompt
+                ? "Microphone is off while the voice prompt plays. You can skip it or use the message box."
+                : audio.session.phase === "paused"
+                  ? "Conversation paused. Resume to speak, or use the message box."
+                  : "Speak, then pause or choose Send now · up to 30 seconds per turn."
+              : "Start with a greeting, then speak and send automatically after a pause. OpenAI transcribes your audio; greetings, prompts and spoken replies use the shared AI budget when available, with a device voice as fallback. Each turn is limited to 30 seconds."}
           </p>
           <VoiceProgress recording={audio.recording} session={audio.session} />
           {sessionOn && audio.session.transcript && (

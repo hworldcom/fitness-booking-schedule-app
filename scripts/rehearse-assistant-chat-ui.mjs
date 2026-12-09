@@ -310,6 +310,8 @@ try {
             rejection: "transcript",
           },
         });
+      if (selected === "budget")
+        return route.fulfill({ status: 429, json: { state: "budget" } });
       if (selected === "failure")
         return route.fulfill({ status: 503, json: { state: "unavailable" } });
       const wav = Buffer.alloc(44 + 24000 * 2 * 5);
@@ -1300,6 +1302,14 @@ try {
     await expect(
       dialog().getByRole("button", { name: "Mute microphone", exact: true }),
     ).toBeVisible();
+    // Greeting playback keeps the mic off. Revoke input only after actual
+    // capture begins, rather than assuming a fixed delay from Start.
+    await expect(
+      dialog().getByRole("meter", {
+        name: "Microphone input level",
+        exact: true,
+      }),
+    ).toBeVisible({ timeout: 20000 });
     await new Promise((resolve) => setTimeout(resolve, 2700));
     voiceReplyMode = "denied";
     mode = "unverified";

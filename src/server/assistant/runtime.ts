@@ -169,7 +169,7 @@ async function runAuthorizedAssistant(
         if (admitted !== "admitted")
           throw new AssistantError(
             admitted === "limit"
-              ? "limit"
+              ? "budget"
               : admitted === "recovered"
                 ? "conflict"
                 : "unavailable",

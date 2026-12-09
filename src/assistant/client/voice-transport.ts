@@ -82,13 +82,15 @@ export async function transcribeBrowserVoice(
       throw new VoiceError(
         value.state === "denied"
           ? "denied"
-          : value.state === "limit"
-            ? "limit"
-            : value.state === "invalid"
-              ? "invalid"
-              : value.state === "unknown"
-                ? "unknown"
-                : "unavailable",
+          : value.state === "budget"
+            ? "budget"
+            : value.state === "limit"
+              ? "limit"
+              : value.state === "invalid"
+                ? "invalid"
+                : value.state === "unknown"
+                  ? "unknown"
+                  : "unavailable",
       );
     if (
       value.state !== "ready" ||

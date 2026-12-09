@@ -16,6 +16,7 @@ import { browserDeviceSpeech } from "./device-speech";
 import {
   createReplySpeech,
   SpeechPlaybackError,
+  speechFailureNotice,
   type ReplySpeechMode,
 } from "./reply-speech";
 import { cloudSpeech, playCloudSpeech, speechReadiness } from "./cloud-speech";
@@ -185,22 +186,11 @@ export function useAssistantVoice(
             void chat.readiness({ recover: false });
           } else
             setNotice(
-              reason === "transcript"
-                ? "OpenAI's narration did not match the reply, so it was not played. The device voice could not play either. The reply is still in chat."
-                : reason === "incomplete"
-                  ? "OpenAI did not finish the narration. The device voice could not play either. The reply is still in chat."
-                  : "Audio could not be played through OpenAI or the device voice. The reply is still in chat.",
+              `${speechFailureNotice(reason ?? "unavailable")} The device voice could not play either. You can keep typing.`,
             );
           failed();
         },
-        (reason) =>
-          setNotice(
-            reason === "transcript"
-              ? "OpenAI's narration did not match the reply, so it was not played."
-              : reason === "incomplete"
-                ? "OpenAI did not finish the narration."
-                : "OpenAI speech could not play.",
-          ),
+        (reason) => setNotice(speechFailureNotice(reason)),
       )
       .then((started) => {
         if (!started) {

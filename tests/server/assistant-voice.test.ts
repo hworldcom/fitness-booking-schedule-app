@@ -366,3 +366,12 @@ test("audio cost terms and disabled routes do not reuse a text policy or enable 
     if (old !== undefined) process.env.MOVX_ASSISTANT_VOICE_ENABLED = old;
   }
 });
+
+test("insufficient shared audio allowance returns budget without provider work or resetting holds", async () => {
+  const f = fixture({ reserve: async () => "limit" });
+  const result = await f.run();
+  assert.equal(result.status, 429);
+  assert.deepEqual(await result.json(), { state: "budget" });
+  assert.ok(!f.events.includes("transcribe"));
+  assert.equal(f.charges.length, 0);
+});

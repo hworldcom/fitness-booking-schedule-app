@@ -1386,3 +1386,25 @@ test("pending recovery reuses the current actor and rejects revoked/foreign scop
   }
   assert.equal(reads, 1);
 });
+
+test("a rejected spending reservation is budget, distinct from process limits, and sends nothing to the provider", async () => {
+  let sends = 0;
+  const provider = scripted([]);
+  const f = fixture({
+    ...provider,
+    prepare(...args) {
+      const p = provider.prepare(...args);
+      return {
+        ...p,
+        stream(signal) {
+          sends++;
+          return p.stream(signal);
+        },
+      };
+    },
+  });
+  const events = await run({ ...f.deps, reserve: async () => "limit" });
+  assert.equal(events.at(-1)?.code, "budget");
+  assert.equal(sends, 0);
+  assert.equal(f.charges.length, 0);
+});

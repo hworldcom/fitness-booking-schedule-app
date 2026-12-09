@@ -104,7 +104,9 @@ export async function voiceHttp(
     timing.mark("readiness");
     const state = await assistantUntil(signal, deps.ready(principal));
     if (state !== "ready")
-      throw new AssistantError(state === "exhausted" ? "limit" : "unavailable");
+      throw new AssistantError(
+        state === "exhausted" ? "budget" : "unavailable",
+      );
     operation = deps.operation(principal, id);
     // Await admission itself to an unambiguous outcome before provider I/O.
     timing.mark("admission");
@@ -119,7 +121,7 @@ export async function voiceHttp(
         reservation === "recovered"
           ? "unknown"
           : reservation === "limit"
-            ? "limit"
+            ? "budget"
             : "unavailable",
       );
     admitted = true;
@@ -173,7 +175,7 @@ export async function voiceHttp(
           ? 400
           : state === "denied"
             ? 403
-            : state === "limit"
+            : state === "limit" || state === "budget"
               ? 429
               : state === "unknown"
                 ? 409

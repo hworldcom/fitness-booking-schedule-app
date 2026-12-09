@@ -158,6 +158,7 @@ function eventValue(
       "unavailable",
       "invalid",
       "limit",
+      "budget",
       "cancelled",
       "conflict",
       "unknown",
@@ -182,7 +183,9 @@ function eventValue(
 }
 const failures: Record<string, string> = {
   limit:
-    "The assistant has reached its current limit. Check availability before trying again.",
+    "This request reached an assistant processing or request-rate limit. Try a shorter request, or wait a minute before trying again.",
+  budget:
+    "The remaining shared monthly AI allowance cannot cover this request’s maximum reserved cost. You can still use the coach workspace. A shorter message or a new chat may require less allowance.",
   denied:
     "Your assistant access changed. Sign in again or use the coach workspace.",
   conflict:

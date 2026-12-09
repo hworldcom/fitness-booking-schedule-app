@@ -9,7 +9,21 @@ export type ReplySpeechMode =
   | "local"
   | "fallback-preparing"
   | "fallback";
-export type SpeechFailure = "transcript" | "incomplete" | "unavailable";
+export type SpeechFailure =
+  "transcript" | "incomplete" | "unavailable" | "budget" | "limit" | "unknown";
+export function speechFailureNotice(reason: SpeechFailure) {
+  return {
+    transcript:
+      "OpenAI's narration did not match the reply, so it was not played.",
+    incomplete: "OpenAI did not finish the narration.",
+    unavailable: "OpenAI speech could not play.",
+    budget:
+      "The remaining shared monthly AI allowance cannot cover OpenAI speech.",
+    limit: "OpenAI speech reached a request-rate or processing limit.",
+    unknown:
+      "The OpenAI speech attempt could not be verified. It will not be retried automatically.",
+  }[reason];
+}
 export type ReplySpeechPorts = {
   cloud(
     scope: string,

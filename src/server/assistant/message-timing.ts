@@ -21,6 +21,7 @@ type Outcome =
   | "invalid"
   | "denied"
   | "limit"
+  | "budget"
   | "unknown"
   | "conflict"
   | "cancelled"
@@ -39,6 +40,7 @@ const outcomes: readonly string[] = [
   "invalid",
   "denied",
   "limit",
+  "budget",
   "unknown",
   "conflict",
   "cancelled",

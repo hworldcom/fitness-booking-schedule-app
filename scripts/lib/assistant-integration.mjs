@@ -247,14 +247,14 @@ export async function rehearseAssistantIntegration({
       .map((line) => JSON.parse(line));
   };
   await control({ profile: coach.profileId });
-  assert.equal((await state(coach)).state, "denied");
+  assert.equal((await state(coach)).state, "premium-required");
   await database`select app.set_premium_ai_access(${coach.profileId}::uuid,${coach.runId}::uuid,${coach.authId}::uuid,${randomUUID()}::uuid,0,true,'Disposable assistant API pilot','fixture-operator')`;
   const ready = await state(coach);
   assert.equal(ready.state, "ready");
   assert.ok(Number.isFinite(Date.parse(ready.resetsAt)));
   assert.match(ready.scope, /^[a-f0-9]{64}$/);
-  assert.equal((await state(athlete)).state, "denied");
-  assert.equal((await state(stranger)).state, "denied");
+  assert.equal((await state(athlete)).state, "premium-required");
+  assert.equal((await state(stranger)).state, "premium-required");
   const input = {
     turnId: randomUUID(),
     scope: ready.scope,
@@ -354,7 +354,7 @@ export async function rehearseAssistantIntegration({
     await database`select count(*) n from app.ai_budget_unknowns`;
   assert.equal(unknown.n, "1");
   await database`select app.set_premium_ai_access(${coach.profileId}::uuid,${coach.runId}::uuid,${coach.authId}::uuid,${randomUUID()}::uuid,1,false,'Revoke disposable assistant pilot','fixture-operator')`;
-  assert.equal((await state(coach)).state, "denied");
+  assert.equal((await state(coach)).state, "premium-required");
   assert.equal(
     (await post(coach, { ...input, turnId: randomUUID() })).status(),
     403,
@@ -371,7 +371,7 @@ export async function rehearseAssistantIntegration({
   assert.equal(
     (await events(await post(coach, { ...input, turnId: randomUUID() }))).at(-1)
       .code,
-    "limit",
+    "budget",
   );
   assert.equal(
     (await post(coach, { ...input, turnId: randomUUID() })).status(),

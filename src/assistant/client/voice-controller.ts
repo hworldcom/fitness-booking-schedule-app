@@ -34,6 +34,7 @@ export class VoiceError extends Error {
       | "too-short"
       | "unavailable"
       | "limit"
+      | "budget"
       | "invalid"
       | "unknown"
       | "denied",
@@ -83,6 +84,8 @@ const notices = {
     "Transcription is unavailable. Use the keyboard or make a new recording later.",
   limit:
     "Voice has reached its current limit. You can still use ordinary app editing.",
+  budget:
+    "The remaining shared monthly AI allowance cannot cover transcription. You can still use the keyboard or ordinary app editing.",
   invalid: "No usable transcript was returned. Try again, or use the keyboard.",
   unknown:
     "Transcription was interrupted. It has not submitted an app change. A provider charge may still apply; it will not be retried automatically.",
