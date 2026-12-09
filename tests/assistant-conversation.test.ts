@@ -1,0 +1,507 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { randomUUID } from "node:crypto";
+import { createAssistantChat } from "@/assistant/client/chat-controller";
+import {
+  createAssistantVoice,
+  VoiceError,
+  type VoiceInput,
+} from "@/assistant/client/voice-controller";
+import {
+  createVoiceConversation,
+  createTurnEndpoint,
+} from "@/assistant/client/voice-conversation";
+import { encodeVoiceWav } from "@/assistant/voice-audio";
+import type { AssistantToolResult } from "@/domain/assistant";
+import { spokenAssistantReply } from "@/assistant/spoken-reply";
+
+const scope = "a".repeat(64);
+const flush = async () => {
+  for (let i = 0; i < 15; i++)
+    await new Promise((resolve) => setTimeout(resolve, 0));
+};
+async function fixture() {
+  let input: (value: VoiceInput) => void = () => {},
+    limit = () => {};
+  let captures = 0,
+    releases = 0,
+    uploads = 0,
+    applies = 0;
+  let interrupted = false,
+    terminalError = false;
+  let transcript = "Show my working hours",
+    visible = true;
+  let result: AssistantToolResult = {
+    state: "ready",
+    data: { message: "Tuesday: 14:00–18:00 at Studio." },
+  };
+  let pending: AssistantToolResult | null = null;
+  let transcribing: (() => Promise<string>) | null = null;
+  const sends: Record<string, unknown>[] = [];
+  const spoken: string[] = [];
+  let finishSpeech = () => {},
+    failSpeech = () => {};
+  const chat = createAssistantChat(
+    async (url, init) => {
+      if (String(url).startsWith("/api/assistant/commands")) {
+        if (init?.method !== "POST")
+          return Response.json({ state: "ready", scope, pending });
+        const request = JSON.parse(String(init.body));
+        if (request.action === "apply") {
+          applies++;
+          pending = {
+            state: "committed",
+            operationId: request.operationId,
+            target: "fixture",
+            revision: 1,
+            data: { message: "Working hours saved." },
+          };
+        }
+        if (request.action === "ack") {
+          const value = pending;
+          pending = null;
+          return Response.json(value);
+        }
+        return Response.json(pending);
+      }
+      if (init?.method !== "POST")
+        return Response.json({ state: "ready", scope, pending });
+      const request = JSON.parse(String(init.body));
+      sends.push(request);
+      if (result.operationId) pending = result;
+      return new Response(
+        [
+          { type: "start" },
+          { type: "tool", result },
+          ...(interrupted
+            ? []
+            : [
+                terminalError
+                  ? { type: "error", code: "provider" }
+                  : { type: "done" },
+              ]),
+        ]
+          .map(
+            (e) =>
+              JSON.stringify({ ...e, scope, turnId: request.turnId }) + "\n",
+          )
+          .join(""),
+        { headers: { "content-type": "application/x-ndjson" } },
+      );
+    },
+    () => {},
+    randomUUID,
+  );
+  chat.open();
+  await chat.readiness();
+  const voice = createAssistantVoice({
+    capture: async (_signal, _limit, meter) => {
+      input = meter;
+      limit = () => conversation.limit();
+      captures++;
+      return {
+        finish: async () => encodeVoiceWav([new Float32Array(16000)], 16000),
+        cancel: () => {
+          releases++;
+        },
+      };
+    },
+    transcribe: async () => {
+      uploads++;
+      return transcribing ? transcribing() : transcript;
+    },
+  });
+  const conversation = createVoiceConversation({
+    chat,
+    voice,
+    ready: () => true,
+    visible: () => visible,
+    context: () => "general",
+    stopSpeech: () => {},
+    speak: (_id, text, done, failed) => {
+      spoken.push(text);
+      finishSpeech = done;
+      failSpeech = failed;
+    },
+  });
+  const disconnect = conversation.connect();
+  return {
+    chat,
+    voice,
+    conversation,
+    sends,
+    spoken,
+    disconnect,
+    errorResponse: () => {
+      terminalError = true;
+    },
+    interruptResponse: () => {
+      interrupted = true;
+    },
+    counts: () => ({ captures, releases, uploads, applies }),
+    transcript: (text: string) => {
+      transcript = text;
+    },
+    result: (value: AssistantToolResult) => {
+      result = value;
+    },
+    transcribing: (value: () => Promise<string>) => {
+      transcribing = value;
+    },
+    input: (level: number | null, elapsedMillis: number) =>
+      input({ level, elapsedMillis }),
+    limit: () => limit(),
+    hidden: () => {
+      visible = false;
+      conversation.hidden();
+    },
+    visible: () => {
+      visible = true;
+    },
+    done: () => finishSpeech(),
+    fail: () => failSpeech(),
+    async utterance() {
+      for (let ms = 100; ms <= 2300; ms += 100)
+        input({ level: ms <= 400 ? 0.2 : 0, elapsedMillis: ms });
+      await flush();
+    },
+  };
+}
+
+test("endpoint waits for sustained signal and trailing quiet, never treats silence/unavailable noise/limit as a command", () => {
+  const endpoint = createTurnEndpoint();
+  assert.equal(endpoint({ level: 0, elapsedMillis: 1000 }), null);
+  assert.equal(endpoint({ level: 0.2, elapsedMillis: 1100 }), null);
+  assert.equal(endpoint({ level: 0.2, elapsedMillis: 1200 }), null);
+  assert.equal(endpoint({ level: 0, elapsedMillis: 2799 }), null);
+  assert.equal(endpoint({ level: 0, elapsedMillis: 2800 }), "finish");
+  assert.equal(
+    createTurnEndpoint()({ level: 0, elapsedMillis: 8000 }),
+    "quiet",
+  );
+  const missing = createTurnEndpoint();
+  assert.equal(missing({ level: null, elapsedMillis: 0 }), null);
+  assert.equal(missing({ level: null, elapsedMillis: 2500 }), "meter");
+  assert.equal(
+    createTurnEndpoint()({ level: 0.9, elapsedMillis: 30000 }),
+    "limit",
+  );
+  const click = createTurnEndpoint();
+  click({ level: 0.9, elapsedMillis: 50 });
+  assert.equal(click({ level: 0, elapsedMillis: 8000 }), "quiet");
+});
+
+test("one explicit Start submits two voice turns after pauses and resumes only after each spoken reply", async () => {
+  const f = await fixture();
+  assert.equal(f.counts().captures, 0);
+  f.conversation.start();
+  await flush();
+  assert.equal(f.conversation.snapshot().phase, "listening");
+  assert.equal(f.counts().uploads, 0);
+  await f.utterance();
+  assert.equal(f.sends.length, 1);
+  assert.equal(f.sends[0].channel, "voice");
+  assert.equal(f.conversation.snapshot().phase, "speaking");
+  assert.equal(f.counts().captures, 1);
+  f.done();
+  await flush();
+  assert.equal(f.counts().captures, 2);
+  f.transcript("only next week");
+  await f.utterance();
+  assert.equal(f.sends.length, 2);
+  assert.match(
+    JSON.stringify(f.sends[1].messages),
+    /Show my working hours.*only next week/,
+  );
+  assert.equal(f.counts().uploads, 2);
+  f.conversation.end();
+  f.done();
+  await flush();
+  assert.equal(f.counts().captures, 2);
+  f.disconnect();
+});
+
+test("silence, unavailable meter and the 30-second cap discard without a paid upload", async () => {
+  for (const kind of ["quiet", "meter", "limit"]) {
+    const f = await fixture();
+    f.conversation.start();
+    await flush();
+    if (kind === "quiet") f.input(0, 8000);
+    else if (kind === "meter") {
+      f.input(null, 0);
+      f.input(null, 2500);
+    } else f.limit();
+    await flush();
+    assert.equal(f.conversation.snapshot().phase, "paused");
+    assert.equal(f.counts().uploads, 0);
+    assert.equal(f.sends.length, 0);
+    assert.ok(f.counts().releases > 0);
+    f.disconnect();
+  }
+});
+
+test("muting and typing cancel input, keep the draft and require explicit Resume", async () => {
+  const f = await fixture();
+  f.conversation.start();
+  await flush();
+  f.conversation.mute();
+  await f.utterance();
+  assert.equal(f.counts().uploads, 0);
+  assert.equal(f.conversation.snapshot().muted, true);
+  f.conversation.resume();
+  await flush();
+  f.conversation.pause("Using typing");
+  f.chat.draft("Tuesday 2–6 at Studio");
+  await f.utterance();
+  assert.equal(f.chat.snapshot().draft, "Tuesday 2–6 at Studio");
+  assert.equal(f.sends.length, 0);
+  f.conversation.resume();
+  await flush();
+  assert.equal(f.conversation.snapshot().phase, "paused");
+  f.disconnect();
+});
+
+test("visibility pauses capture/transcription and late transcript cannot submit after Resume", async () => {
+  const f = await fixture();
+  let resolve!: (value: string) => void;
+  f.transcribing(
+    () =>
+      new Promise((r) => {
+        resolve = r;
+      }),
+  );
+  f.conversation.start();
+  await flush();
+  await f.utterance();
+  assert.equal(f.counts().uploads, 1);
+  f.hidden();
+  f.visible();
+  resolve("Archive Strength");
+  await flush();
+  assert.equal(f.sends.length, 0);
+  assert.equal(f.conversation.snapshot().phase, "paused");
+  f.disconnect();
+});
+
+test("background output can finish but never silently restarts the microphone", async () => {
+  const f = await fixture();
+  f.conversation.start();
+  await flush();
+  await f.utterance();
+  f.hidden();
+  f.done();
+  f.visible();
+  await flush();
+  assert.equal(f.counts().captures, 1);
+  assert.equal(f.conversation.snapshot().phase, "paused");
+  f.conversation.resume();
+  await flush();
+  assert.equal(f.counts().captures, 2);
+  f.disconnect();
+});
+
+test("voice Apply targets the exact already visible canonical proposal with no second model turn", async () => {
+  const f = await fixture();
+  f.result({
+    state: "needs-input",
+    operationId: randomUUID(),
+    data: {
+      applyMode: "review",
+      summary: "Replace Tuesday 14:00–18:00 at Studio.",
+    },
+  });
+  f.conversation.start();
+  await flush();
+  await f.utterance();
+  f.done();
+  await flush();
+  f.transcript("Apply that.");
+  await f.utterance();
+  assert.equal(f.counts().applies, 1);
+  assert.equal(f.sends.length, 1);
+  assert.match(f.spoken.at(-1)!, /saved/i);
+  f.disconnect();
+});
+
+test("bare/quoted agreement and reviewed map pins cannot voice Apply", async () => {
+  for (const text of ["yes", 'say "Apply that"', "Apply that"]) {
+    const f = await fixture();
+    f.result({
+      state: "needs-input",
+      operationId: randomUUID(),
+      data: {
+        applyMode: "review",
+        summary: "Address change",
+        mapPoint: { latitude: 52, longitude: 13 },
+      },
+    });
+    f.conversation.start();
+    await flush();
+    await f.utterance();
+    f.done();
+    await flush();
+    // A pin review pauses capture; even forcing an old callback cannot apply it.
+    f.transcript(text);
+    await f.utterance();
+    assert.equal(f.counts().applies, 0);
+    assert.equal(f.sends.length, 1);
+    f.disconnect();
+  }
+});
+
+test("unknown writes and failed/empty transcription pause without retry", async () => {
+  for (const kind of ["unknown", "empty", "failed"]) {
+    const f = await fixture();
+    if (kind === "unknown")
+      f.result({
+        state: "unknown",
+        operationId: randomUUID(),
+        data: { message: "Outcome not verified" },
+      });
+    if (kind === "empty") f.transcript(" ");
+    if (kind === "failed")
+      f.transcribing(async () => {
+        throw Error("offline");
+      });
+    f.conversation.start();
+    await flush();
+    await f.utterance();
+    if (kind === "unknown") {
+      assert.match(f.spoken.at(-1)!, /Verify its outcome/);
+      f.done();
+    }
+    await flush();
+    assert.equal(f.conversation.snapshot().phase, "paused");
+    assert.equal(f.counts().uploads, 1);
+    assert.equal(f.counts().captures, 1);
+    f.disconnect();
+  }
+});
+
+test("End, actor departure and stopped/failed playback fence late starts and never retry", async () => {
+  for (const stop of ["end", "actor", "output", "failure", "interrupt"]) {
+    const f = await fixture();
+    f.conversation.start();
+    await flush();
+    await f.utterance();
+    if (stop === "end") f.conversation.end();
+    if (stop === "actor") f.chat.clear();
+    if (stop === "output") f.conversation.stopPlayback();
+    if (stop === "failure") f.fail();
+    if (stop === "interrupt") f.conversation.interrupt();
+    f.done();
+    await flush();
+    assert.equal(f.counts().uploads, 1);
+    assert.equal(f.sends.length, 1);
+    assert.equal(f.counts().captures, stop === "interrupt" ? 2 : 1);
+    f.disconnect();
+  }
+});
+
+test("concise replies prioritize uncertain/review status, exact times and truthful results", () => {
+  const read = {
+    role: "assistant" as const,
+    text: "Saved!",
+    results: [
+      {
+        state: "ready" as const,
+        data: {
+          timezone: "Europe/Berlin",
+          items: [
+            {
+              weekday: "Tuesday",
+              hours: [{ location: "Studio", hours: ["14:00–18:00"] }],
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const spoken = spokenAssistantReply(read, { concise: true });
+  assert.match(spoken, /two p.m. to six p.m. at Studio/);
+  assert.doesNotMatch(spoken, /Saved/);
+  const unknown = spokenAssistantReply(
+    {
+      ...read,
+      results: [
+        ...read.results,
+        { state: "unknown", operationId: randomUUID() },
+      ],
+    },
+    { concise: true },
+  );
+  assert.match(unknown, /^A submitted change may have completed/);
+  assert.ok(unknown.length < 800);
+});
+
+test("ordinary agreement cannot apply a pending proposal, and clearing the task fences an old voice confirmation", async () => {
+  for (const text of ["yes", 'say "Apply that"', "Apply that"]) {
+    const f = await fixture();
+    f.result({
+      state: "needs-input",
+      operationId: randomUUID(),
+      data: { applyMode: "review", summary: "Replace Tuesday hours." },
+    });
+    f.conversation.start();
+    await flush();
+    await f.utterance();
+    f.done();
+    await flush();
+    if (text === "Apply that") f.chat.newChat();
+    f.transcript(text);
+    await f.utterance();
+    assert.equal(f.counts().applies, 0);
+    assert.equal(f.sends.length, 1);
+    assert.equal(f.conversation.snapshot().phase, "paused");
+    f.disconnect();
+  }
+});
+
+test("transcription access denial clears private scope and ends voice rather than hiding denial as a recording error", async () => {
+  const f = await fixture();
+  f.transcribing(async () => {
+    throw new VoiceError("denied");
+  });
+  f.conversation.start();
+  await flush();
+  await f.utterance();
+  assert.equal(f.conversation.snapshot().phase, "off");
+  assert.equal(f.conversation.snapshot().transcript, "");
+  assert.equal(f.sends.length, 0);
+  assert.equal(f.counts().captures, 1);
+  f.disconnect();
+});
+
+test("an interrupted reply with partial results never auto-plays or restarts capture", async () => {
+  const f = await fixture();
+  f.interruptResponse();
+  f.conversation.start();
+  await flush();
+  await f.utterance();
+  assert.equal(f.chat.snapshot().replyComplete, false);
+  assert.equal(f.conversation.snapshot().phase, "paused");
+  assert.equal(f.spoken.length, 0);
+  assert.equal(f.counts().captures, 1);
+  assert.equal(f.sends.length, 1);
+  f.disconnect();
+});
+
+test("a later provider error does not restart listening even after a verified direct-save result", async () => {
+  const f = await fixture();
+  f.errorResponse();
+  f.result({
+    state: "needs-input",
+    operationId: randomUUID(),
+    data: { applyMode: "direct", summary: "Replace Tuesday hours." },
+  });
+  f.conversation.start();
+  await flush();
+  await f.utterance();
+  assert.equal(f.counts().applies, 1);
+  assert.equal(f.chat.snapshot().replyComplete, false);
+  assert.equal(f.conversation.snapshot().phase, "paused");
+  assert.equal(f.spoken.length, 0);
+  assert.equal(f.counts().captures, 1);
+  assert.equal(f.sends.length, 1);
+  f.disconnect();
+});

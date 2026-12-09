@@ -152,28 +152,45 @@ export async function rehearseVoiceIntegration({
   const composer = dialog.getByRole("textbox", {
     name: "Message your assistant",
   });
-  await dialog
-    .getByRole("button", { name: "Record message", exact: true })
-    .click();
+  const startConversation = dialog.getByRole("button", {
+    name: "Start conversation",
+    exact: true,
+  });
+  await expect(startConversation).toHaveAccessibleDescription(
+    /OpenAI.*shared AI budget/,
+  );
+  await startConversation.click();
   await expect(
-    dialog.getByRole("button", { name: "Stop recording", exact: true }),
+    dialog.getByRole("meter", { name: "Microphone input level", exact: true }),
   ).toBeVisible({ timeout: 15000 });
   await coach.page.waitForTimeout(650);
-  await dialog
-    .getByRole("button", { name: "Stop recording", exact: true })
-    .click();
-  await expect(composer).toHaveValue("Show my working hours", {
-    timeout: 20000,
-  });
+  await coach.page.evaluate(() =>
+    window.__voiceStreams
+      .at(-1)
+      .getAudioTracks()
+      .forEach((t) => {
+        t.enabled = false;
+      }),
+  );
+  await expect(
+    dialog.getByText("Current information", { exact: true }).first(),
+  ).toBeVisible({ timeout: 30000 });
+  await expect(
+    dialog.getByRole("button", { name: "Stop reply", exact: true }),
+  ).toHaveCount(0);
+  await expect(composer).toHaveValue("");
   assert.deepEqual(
     await domain(),
     beforeDomain,
-    "Actual browser upload must not apply a domain command",
+    "Automatic read-only voice turn must not change domain records",
   );
+  await dialog
+    .getByRole("button", { name: "End conversation", exact: true })
+    .click();
   await composer.fill("Show my session types");
   await composer.press("Enter");
   await expect(
-    dialog.getByText("Current information", { exact: true }),
+    dialog.getByText("Current information", { exact: true }).last(),
   ).toBeVisible({ timeout: 20000 });
   await expect(
     dialog.getByRole("button", { name: "Stop reply", exact: true }),
@@ -189,7 +206,7 @@ export async function rehearseVoiceIntegration({
   );
   await coach.page.keyboard.press("Escape");
   pass(
-    "actual synthetic browser microphone→codec→authenticated audio API→SQL charge→edited explicit Send→shared Stage1 read; no domain write before Send",
+    "actual synthetic microphone→pause→codec→authenticated audio API→SQL charge→automatic voice-channel read→End→typed read; domain records unchanged",
   );
   return { transcribe, counters };
 }

@@ -1,38 +1,57 @@
+import type { VoiceConversationState } from "./voice-conversation";
 import type { VoiceState } from "./voice-controller";
 
 const steps = [
-  { phase: "listening", label: "Record" },
-  { phase: "preparing", label: "Prepare" },
-  { phase: "transcribing", label: "Transcribe" },
-  { phase: "review", label: "Review & send" },
+  { phase: "listening", label: "Listen" },
+  { phase: "thinking", label: "Think" },
+  { phase: "speaking", label: "Reply" },
 ] as const;
 
 export function VoiceProgress({
   recording,
-  review,
+  session,
 }: {
   recording: VoiceState;
-  review: boolean;
+  session: VoiceConversationState;
 }) {
-  const phase = review
-    ? "review"
-    : recording.phase === "error"
-      ? recording.failureAt
-      : recording.phase;
+  if (session.phase === "off") return null;
+  const phase = ["preparing", "transcribing"].includes(session.phase)
+    ? "thinking"
+    : session.phase;
   const current = steps.findIndex((step) => step.phase === phase);
   const input = recording.input;
-  const listening = recording.phase === "listening";
+  const listening =
+    session.phase === "listening" && recording.phase === "listening";
   const level = input?.level;
   const seconds = Math.floor((input?.elapsedMillis ?? 0) / 1000);
   return (
     <div className="assistant-voice-progress">
-      <ol aria-label="Voice message progress">
+      <p role="status" aria-live="polite">
+        <strong>
+          {session.phase === "listening"
+            ? "Listening"
+            : session.phase === "speaking"
+              ? "Reply"
+              : session.phase === "paused"
+                ? session.muted
+                  ? "Microphone muted"
+                  : "Conversation paused"
+                : session.phase === "permission"
+                  ? "Opening microphone"
+                  : "Thinking"}
+        </strong>
+        {" · "}
+        {session.phase === "listening"
+          ? "Pause when you’ve finished speaking."
+          : session.notice}
+      </p>
+      <ol aria-label="Conversation progress">
         {steps.map((step, index) => (
           <li
             key={step.phase}
             aria-current={index === current ? "step" : undefined}
             data-state={
-              index === current && recording.phase === "error"
+              index === current && session.phase === "paused"
                 ? "error"
                 : index === current
                   ? "current"
@@ -83,7 +102,9 @@ export function VoiceProgress({
               <i key={index} data-lit={level != null && level > index / 24} />
             ))}
           </div>
-          <small>Listening on this device. Press Stop to transcribe.</small>
+          <small>
+            Pause when you finish. Your message will be sent automatically.
+          </small>
         </div>
       )}
       {recording.phase === "error" && (

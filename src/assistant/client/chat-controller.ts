@@ -44,6 +44,7 @@ export type ChatState = Readonly<{
   busy: boolean;
   activity: "idle" | "reply" | "apply" | "verify" | "discard";
   notice: string;
+  replyComplete: boolean;
   pending: AssistantToolResult | null;
 }>;
 const initial = (): ChatState => ({
@@ -59,6 +60,7 @@ const initial = (): ChatState => ({
   busy: false,
   activity: "idle",
   notice: "",
+  replyComplete: false,
   pending: null,
 });
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -377,7 +379,7 @@ export function createAssistantChat(
       epoch = generation,
       abort = parent ?? new AbortController();
     if (!parent) turn = abort;
-    publish({ busy: true, activity: action, notice: "" });
+    publish({ busy: true, activity: action, notice: "", replyComplete: false });
     const active = () =>
       epoch === generation && !abort.signal.aborted && state.scope === scope;
     const previous = state.pending;
@@ -410,6 +412,7 @@ export function createAssistantChat(
       if (!active()) return;
       publish({
         pending: result,
+        replyComplete: true,
         notice:
           result.state === "committed"
             ? "Saved. " +
@@ -595,7 +598,12 @@ export function createAssistantChat(
       return;
     }
     // Fence a second submit while the independent current-eligibility read runs.
-    publish({ busy: true, activity: "reply", notice: "" });
+    publish({
+      busy: true,
+      activity: "reply",
+      notice: "",
+      replyComplete: false,
+    });
     const epoch = generation;
     if (!(await readiness()) || epoch !== generation || !state.scope) {
       if (epoch === generation)
@@ -717,6 +725,7 @@ export function createAssistantChat(
         }
         if (event.type === "error") {
           terminal = true;
+          publish({ replyComplete: false });
           if (event.code === "denied") {
             denyAccess();
             return;
@@ -730,6 +739,7 @@ export function createAssistantChat(
         }
         if (event.type === "done") {
           terminal = true;
+          publish({ replyComplete: true });
           if (!state.notice)
             publish({
               notice:
@@ -766,6 +776,7 @@ export function createAssistantChat(
     } catch {
       if (active())
         publish({
+          replyComplete: false,
           notice:
             "The reply was interrupted. A submitted change may still complete; review its outcome before requesting it again.",
         });
@@ -881,6 +892,7 @@ export function createAssistantChat(
       pendingGeneration++;
       publish({
         busy: false,
+        replyComplete: false,
         notice:
           "Reply stopped. This does not undo a submitted change; review its outcome before requesting it again.",
       });

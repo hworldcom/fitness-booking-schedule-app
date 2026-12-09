@@ -75,6 +75,7 @@ const spokenTitles = {
 // model prose. Read rows omit private/raw IDs and selected-choice proofs.
 export function spokenAssistantReply(
   item: Pick<ChatItem, "role" | "text" | "results">,
+  options: { concise?: boolean } = {},
 ) {
   if (item.role !== "assistant") return "";
   const parts: string[] = [];
@@ -124,7 +125,7 @@ export function spokenAssistantReply(
       if (assistantRecord(data.invitation))
         parts.push(`Invitation status: ${human(data.invitation.status)}`);
       if (Array.isArray(data.items))
-        for (const row of data.items.slice(0, 10)) {
+        for (const row of data.items.slice(0, options.concise ? 3 : 10)) {
           if (!assistantRecord(row)) continue;
           const spokenHours =
             result.state === "ready" ? availability(row) : null;
@@ -164,10 +165,18 @@ export function spokenAssistantReply(
           }
         }
       if (Array.isArray(data.choices))
-        data.choices.slice(0, 10).forEach((row, index) => {
-          if (assistantRecord(row))
-            parts.push(`Option ${index + 1}: ${prose(row.label)}`);
-        });
+        data.choices
+          .slice(0, options.concise ? 3 : 10)
+          .forEach((row, index) => {
+            if (assistantRecord(row))
+              parts.push(`Option ${index + 1}: ${prose(row.label)}`);
+          });
+      if (
+        options.concise &&
+        ((Array.isArray(data.items) && data.items.length > 3) ||
+          (Array.isArray(data.choices) && data.choices.length > 3))
+      )
+        parts.push("More details are shown in chat.");
     }
   }
   if (item.results.length > 8) parts.push("More results are shown in chat.");
@@ -183,8 +192,8 @@ export function spokenAssistantReply(
   let text = "";
   for (const part of parts.filter(Boolean)) {
     const sentence = /[.!?]$/.test(part) ? part : `${part}.`;
-    if (text.length + sentence.length + 1 > 1980)
-      return `${text} More details are shown in chat.`.trim();
+    if (text.length + sentence.length + 1 > (options.concise ? 720 : 1980))
+      return `${text || "The reply is ready."} More details are shown in chat.`.trim();
     text += `${text ? " " : ""}${sentence}`;
   }
   return text;

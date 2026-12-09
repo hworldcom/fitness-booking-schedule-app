@@ -6,6 +6,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { AssistantRequest } from "@/domain/assistant";
+import { createVoiceConversation } from "./voice-conversation";
 import type { AssistantChat, ChatState } from "./chat-controller";
 import { createAssistantVoice, VoiceError } from "./voice-controller";
 import { captureBrowserVoice } from "./browser-voice-capture";
@@ -18,17 +20,50 @@ import {
 } from "./reply-speech";
 import { cloudSpeech, playCloudSpeech, speechReadiness } from "./cloud-speech";
 
+type ConversationConfig = {
+  context: AssistantRequest["context"];
+  ready: boolean;
+  speak: Parameters<typeof createVoiceConversation>[0]["speak"];
+  stopSpeech(): void;
+};
+function createBrowserConversation(chat: AssistantChat) {
+  let config: ConversationConfig = {
+    context: "general",
+    ready: false,
+    speak: (_id, _text, _done, failed) => failed(),
+    stopSpeech: () => {},
+  };
+  const voice = createAssistantVoice({
+    capture: (signal, _limit, input) =>
+      captureBrowserVoice(signal, () => conversation.limit(), input),
+    transcribe: transcribeBrowserVoice,
+  });
+  const conversation = createVoiceConversation({
+    chat,
+    voice,
+    context: () => config.context,
+    ready: () => config.ready,
+    visible: () => !document.hidden,
+    speak: (...args) => config.speak(...args),
+    stopSpeech: () => config.stopSpeech(),
+  });
+  return {
+    voice,
+    conversation,
+    configure(value: ConversationConfig) {
+      config = value;
+    },
+  };
+}
+
 export function useAssistantVoice(
   chat: AssistantChat,
   state: ChatState,
   path: string,
+  context: AssistantRequest["context"],
 ) {
-  const [voice] = useState(() =>
-    createAssistantVoice({
-      capture: captureBrowserVoice,
-      transcribe: transcribeBrowserVoice,
-    }),
-  );
+  const [runtime] = useState(() => createBrowserConversation(chat));
+  const { voice, conversation } = runtime;
   const recording = useSyncExternalStore(
     voice.subscribe,
     voice.snapshot,
@@ -54,30 +89,16 @@ export function useAssistantVoice(
     : cloudStatus.identity === identity && cloudStatus.ready;
   const voiceReady = state.capabilities?.voiceInput ?? ready;
   const voiceChecking = state.capabilities ? false : checkingReady;
-  const blocked =
-    state.busy || !!state.pending || recording.errorCode === "denied";
   const [previousIdentity, setPreviousIdentity] = useState(identity);
-  const [previousBlocked, setPreviousBlocked] = useState(blocked);
   if (identity !== previousIdentity) {
     setPreviousIdentity(identity);
     setSpeaking(null);
     setReady(false);
     setChecking(true);
   }
-  if (blocked !== previousBlocked) {
-    setPreviousBlocked(blocked);
-    if (blocked) setSpeaking(null);
-  }
   const stopSpeech = () => {
     speech.current?.stop();
     setSpeaking(null);
-  };
-  const reset = () => {
-    checking.current?.abort();
-    setChecking(false);
-    voice.cancel();
-    stopSpeech();
-    setNotice("");
   };
   const checkReadiness = useCallback(async () => {
     checking.current?.abort();
@@ -121,6 +142,91 @@ export function useAssistantVoice(
       return chat.readiness({ recover: false }).then(() => checkReadiness());
     return checkReadiness();
   };
+  const playReply = (
+    id: string,
+    text: string,
+    done = () => {},
+    failed = () => {},
+  ) => {
+    const current = chat.snapshot();
+    if (!current.scope || current.busy) {
+      failed();
+      return;
+    }
+    setNotice("");
+    setSpeaking(id);
+    if (!speech.current) {
+      setSpeaking(null);
+      failed();
+      return;
+    }
+    void speech.current
+      .play(
+        current.scope,
+        text,
+        current.capabilities
+          ? current.capabilities.cloudSpeech
+          : cloudReady.current,
+        setSpeechMode,
+        () => {
+          setSpeaking(null);
+          done();
+        },
+        (denied, reason) => {
+          setSpeaking(null);
+          if (denied) {
+            chat.denyAccess();
+            void chat.readiness({ recover: false });
+          } else
+            setNotice(
+              reason === "transcript"
+                ? "OpenAI's narration did not match the reply, so it was not played. The device voice could not play either. The reply is still in chat."
+                : reason === "incomplete"
+                  ? "OpenAI did not finish the narration. The device voice could not play either. The reply is still in chat."
+                  : "Audio could not be played through OpenAI or the device voice. The reply is still in chat.",
+            );
+          failed();
+        },
+        (reason) =>
+          setNotice(
+            reason === "transcript"
+              ? "OpenAI's narration did not match the reply, so it was not played."
+              : reason === "incomplete"
+                ? "OpenAI did not finish the narration."
+                : "OpenAI speech could not play.",
+          ),
+      )
+      .then((started) => {
+        if (!started) {
+          setSpeaking(null);
+          failed();
+        }
+      });
+  };
+  useEffect(() => {
+    runtime.configure({
+      context,
+      ready: voiceReady && !voiceChecking,
+      speak: playReply,
+      stopSpeech,
+    });
+  });
+  const session = useSyncExternalStore(
+    conversation.subscribe,
+    conversation.snapshot,
+    conversation.snapshot,
+  );
+  useEffect(() => {
+    return conversation.connect();
+  }, [conversation]);
+  const reset = () => {
+    checking.current?.abort();
+    setChecking(false);
+    conversation.end();
+    voice.cancel();
+    stopSpeech();
+    setNotice("");
+  };
   useEffect(() => {
     localSpeech.current = browserDeviceSpeech();
     speech.current = createReplySpeech({
@@ -135,7 +241,10 @@ export function useAssistantVoice(
     const stopRecordingWhenHidden = () => {
       // Explicit Read aloud may continue in the background. Microphone input
       // must still be discarded; output has no recording or tool authority.
-      if (document.hidden) voice.cancel();
+      if (document.hidden) {
+        conversation.hidden();
+        voice.cancel();
+      }
     };
     update();
     window.speechSynthesis?.addEventListener("voiceschanged", update);
@@ -147,7 +256,7 @@ export function useAssistantVoice(
       window.speechSynthesis?.removeEventListener("voiceschanged", update);
       document.removeEventListener("visibilitychange", stopRecordingWhenHidden);
     };
-  }, [voice]);
+  }, [voice, conversation]);
   useEffect(() => {
     const c = new AbortController(),
       scope = state.scope;
@@ -185,6 +294,7 @@ export function useAssistantVoice(
   }, [state.scope, path, chat, identity, state.capabilities?.cloudSpeech]);
   useEffect(() => {
     checking.current?.abort();
+    conversation.end();
     voice.cancel();
     speech.current?.stop();
     void checkReadiness();
@@ -194,14 +304,15 @@ export function useAssistantVoice(
     path,
     voice,
     checkReadiness,
+    conversation,
     state.capabilities?.voiceInput,
   ]);
   useEffect(() => {
-    if (state.busy || state.pending) {
+    if (state.busy) {
       voice.cancel();
       speech.current?.stop();
     }
-  }, [state.busy, state.pending, voice]);
+  }, [state.busy, voice]);
   useEffect(() => {
     if (recording.errorCode === "denied") {
       voice.cancel();
@@ -210,22 +321,6 @@ export function useAssistantVoice(
       void chat.readiness({ recover: false });
     }
   }, [recording.errorCode, voice, chat]);
-  useEffect(() => {
-    if (
-      recording.phase === "review" &&
-      state.scope &&
-      chat.acceptVoiceDraft(state.scope, recording.transcript)
-    )
-      voice.takeTranscript(state.scope);
-  }, [
-    chat,
-    state.scope,
-    state.draft,
-    state.busy,
-    state.pending,
-    recording,
-    voice,
-  ]);
   const active = [
     "permission",
     "listening",
@@ -246,73 +341,20 @@ export function useAssistantVoice(
     stopSpeech,
     resumeSpeech: () => speech.current?.resume(),
     refresh,
-    cancel: () => {
-      const uploading = voice.snapshot().phase === "transcribing";
-      voice.cancel();
-      setNotice(
-        uploading
-          ? "Transcription stopped. Audio may already have been processed; no assistant command was sent."
-          : "Recording discarded. Nothing was sent to the assistant.",
-      );
-    },
-    finish: () => voice.finish(),
-    edit: (text: string) => voice.edit(text),
+    session,
+    conversation,
     async begin() {
-      if (voiceChecking || active || recording.phase === "review") return;
-      stopSpeech();
+      if (voiceChecking || !voiceReady) return;
       setNotice("");
-      if (!voiceReady) {
-        setNotice("Voice is unavailable right now. You can keep typing.");
-        return;
-      }
-      const current = chat.snapshot();
-      if (
-        !current.scope ||
-        current.readiness !== "ready" ||
-        current.busy ||
-        current.pending ||
-        current.draft.trim()
-      )
-        return;
-      await voice.start(current.scope);
+      conversation.start();
     },
     say(id: string, text: string) {
       const current = chat.snapshot();
-      if (active || current.busy || current.pending || !current.scope) return;
-      setNotice("");
-      setSpeaking(id);
-      void speech.current?.play(
-        current.scope,
-        text,
-        current.capabilities
-          ? current.capabilities.cloudSpeech
-          : cloudAvailable && cloudReady.current,
-        setSpeechMode,
-        () => setSpeaking(null),
-        (denied, reason) => {
-          setSpeaking(null);
-          if (denied) {
-            chat.denyAccess();
-            void chat.readiness({ recover: false });
-            return;
-          }
-          setNotice(
-            reason === "transcript"
-              ? "OpenAI's narration did not match the reply, so it was not played. The device voice could not play either. The reply is still in chat."
-              : reason === "incomplete"
-                ? "OpenAI did not finish the narration. The device voice could not play either. The reply is still in chat."
-                : "Audio could not be played through OpenAI or the device voice. The reply is still in chat.",
-          );
-        },
-        (reason) =>
-          setNotice(
-            reason === "transcript"
-              ? "OpenAI's narration did not match the reply, so it was not played."
-              : reason === "incomplete"
-                ? "OpenAI did not finish the narration."
-                : "OpenAI speech could not play.",
-          ),
-      );
+      if (current.busy || current.pending || !current.scope) return;
+      if (session.phase !== "off")
+        conversation.pause("Playback selected. Resume to speak again.");
+      voice.cancel();
+      playReply(id, text);
     },
   };
 }

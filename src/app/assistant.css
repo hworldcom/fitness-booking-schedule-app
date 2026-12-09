@@ -381,7 +381,7 @@ body:has(.assistant-dialog[open]) {
 .assistant-voice {
   flex-shrink: 1;
   min-height: 53px;
-  max-height: 240px;
+  max-height: 300px;
   overflow: auto;
   border-top: 1px solid #dbe6df;
   padding-top: 8px;
@@ -393,7 +393,7 @@ body:has(.assistant-dialog[open]) {
 }
 .assistant-voice-progress ol {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   list-style: none;
   padding: 0;
   margin: 10px 0;

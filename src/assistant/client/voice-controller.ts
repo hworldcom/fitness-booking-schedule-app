@@ -75,7 +75,7 @@ const notices = {
   decode:
     "Your browser could not read the recorded audio. No audio was sent. If using an IDE preview, open the app in Chrome or Safari, or use the keyboard.",
   "too-short":
-    "The recording was too short to read. No audio was sent. Speak for a moment before pressing Stop, or use the keyboard.",
+    "The recording was too short to read. No audio was sent. Speak for a moment, or use the keyboard.",
   unavailable:
     "Transcription is unavailable. Use the keyboard or make a new recording later.",
   limit:
@@ -85,8 +85,8 @@ const notices = {
     "Transcription was interrupted. It has not submitted an app change. A provider charge may still apply; it will not be retried automatically.",
 };
 
-// Capture/transcription has no domain-action port. Only explicit transcript
-// acceptance can hand text back to the existing editable chat composer.
+// Capture/transcription has no domain-action port. The explicitly started
+// conversation consumes completed transcripts through the existing chat API.
 export function createAssistantVoice(ports: VoicePorts) {
   let state = initial(),
     generation = 0,
@@ -138,8 +138,7 @@ export function createAssistantVoice(ports: VoicePorts) {
       capture = undefined;
       publish({
         phase: "transcribing",
-        notice:
-          "Transcribing: sending audio for transcription. Review the text before Send.",
+        notice: "Transcribing: sending audio for transcription.",
       });
       const text = (await ports.transcribe(audio, scope, id, signal)).trim();
       if (epoch !== generation || signal.aborted) return;
@@ -147,8 +146,7 @@ export function createAssistantVoice(ports: VoicePorts) {
       publish({
         phase: "review",
         transcript: text,
-        notice:
-          "Review the transcript before sending. Nothing has been changed.",
+        notice: "Transcript ready. No app change is verified by transcription.",
       });
     } catch (error) {
       if (epoch === generation && !signal.aborted) fail(error);
@@ -214,7 +212,7 @@ export function createAssistantVoice(ports: VoicePorts) {
           phase: "listening",
           input: { level: null, elapsedMillis: 0 },
           notice:
-            "Recording, up to 30 seconds. Stop to transcribe, or cancel to discard.",
+            "Listening, up to 30 seconds. Pause when you finish speaking.",
         });
       } catch (error) {
         if (epoch === generation && !controller.signal.aborted) fail(error);

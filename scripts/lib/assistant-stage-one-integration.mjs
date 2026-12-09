@@ -762,6 +762,11 @@ export async function rehearseAssistantStageOne({
     .filter({ hasText: original.name });
   await choice.focus();
   await coach.page.keyboard.press("Enter");
+  // The choice submits an authenticated read/preparation. Wait for its bounded
+  // lifecycle before asserting the proposal, rather than assuming a5s reply.
+  await expect(
+    availabilityDialog.getByRole("button", { name: "Stop reply", exact: true }),
+  ).toHaveCount(0, { timeout: 65000 });
   await expect(
     availabilityDialog.getByRole("button", { name: "Apply this change" }),
   ).toBeVisible();

@@ -202,6 +202,7 @@ try {
     voiceStatusDelay = 0,
     voiceStatusReads = 0,
     voiceReplyMode = "ready",
+    voiceReplyText = "Show my working hours",
     speechMode = "unavailable",
     speechPosts = 0,
     speechReads = 0;
@@ -360,7 +361,7 @@ try {
           state: "ready",
           scope,
           requestId: route.request().headers()["x-assistant-request"],
-          text: "Show my working hours",
+          text: voiceReplyText,
         },
       });
     }
@@ -554,6 +555,9 @@ try {
           voiceStatusDelay = value;
         },
         statusReads: () => voiceStatusReads,
+        voiceText: (value) => {
+          voiceReplyText = value;
+        },
         voiceMode: (value) => {
           voiceReplyMode = value;
         },
@@ -682,7 +686,10 @@ try {
         );
       await expect(composer()).toHaveCount(0);
       await expect(
-        pageObject.getByRole("button", { name: "Record message", exact: true }),
+        pageObject.getByRole("button", {
+          name: "Start conversation",
+          exact: true,
+        }),
       ).toHaveCount(0);
       const bounds = await accessDialog().boundingBox();
       assert.ok(
@@ -747,6 +754,7 @@ try {
       await expect(pageObject.locator("html")).toHaveAttribute(
         "data-assistant-fixture-hydrated",
         "true",
+        { timeout: 20000 },
       );
       await pageObject.evaluate(() =>
         window.dispatchEvent(new Event("movx-auth-session")),
@@ -1017,7 +1025,7 @@ try {
     })
     .toBe(true);
   await expect(
-    dialog().getByRole("button", { name: "Record message", exact: true }),
+    dialog().getByRole("button", { name: "Start conversation", exact: true }),
   ).toBeInViewport({ ratio: 1 });
   await pageObject.screenshot({
     path: path.join(output, "short-viewport-composer.png"),
@@ -1191,7 +1199,7 @@ try {
     );
     if (voiceMode) {
       const record = dialog().getByRole("button", {
-        name: "Record message",
+        name: "Start conversation",
         exact: true,
       });
       const uploads = voicePosts;
@@ -1205,7 +1213,7 @@ try {
         })
         .toBe(1);
       await expect(
-        dialog().getByRole("button", { name: "Stop recording", exact: true }),
+        dialog().getByRole("button", { name: "Mute microphone", exact: true }),
       ).toBeVisible();
       assert.equal(
         voiceStatusReads,
@@ -1214,7 +1222,7 @@ try {
       );
       assert.equal(voicePosts, uploads, "Listening never uploads");
       await dialog()
-        .getByRole("button", { name: "Cancel recording", exact: true })
+        .getByRole("button", { name: "End conversation", exact: true })
         .click();
     }
     await pageObject.keyboard.press("Escape");
@@ -1270,18 +1278,23 @@ try {
     await entry().click();
     await expect(dialog()).toBeVisible();
     await dialog()
-      .getByRole("button", { name: "Record message", exact: true })
+      .getByRole("button", { name: "Start conversation", exact: true })
       .click();
     await expect(
-      dialog().getByRole("button", { name: "Stop recording", exact: true }),
+      dialog().getByRole("button", { name: "Mute microphone", exact: true }),
     ).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, 400));
     voiceReplyMode = "denied";
     mode = "unverified";
     readinessDelay = 800;
-    await dialog()
-      .getByRole("button", { name: "Stop recording", exact: true })
-      .click();
+    await pageObject.evaluate(() =>
+      window.__voiceStreams
+        .at(-1)
+        .getAudioTracks()
+        .forEach((t) => {
+          t.enabled = false;
+        }),
+    );
     await expect(dialog()).toHaveCount(0);
     await expect
       .poll(() =>
