@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import { assistantConfig } from "@/server/assistant/config";
+import { requestBudgetAccess } from "@/server/assistant/request-access";
+import { AssistantError } from "@/server/assistant/contracts";
+import type { AuthorizedActor } from "@/server/authorization/contracts";
+
+const actor: AuthorizedActor = {
+  authUserId: randomUUID(),
+  profileId: randomUUID(),
+  runId: randomUUID(),
+  runRole: "member" as const,
+};
+const env = {
+  MOVX_ASSISTANT_ENABLED: "true",
+  MOVX_ASSISTANT_PROFILES: actor.profileId,
+  MOVX_ASSISTANT_SCOPE_KEY: Buffer.alloc(32, 8).toString("base64"),
+  MOVX_ASSISTANT_ENVIRONMENT: "uat-shared",
+  MOVX_ASSISTANT_AUTHORITY_ID: randomUUID(),
+  MOVX_ASSISTANT_POLICY_ID: randomUUID(),
+  MOVX_ASSISTANT_ACTIVATION_REVIEW: "fixture-shared-review",
+  MOVX_ASSISTANT_DATA_REVIEW: "fixture-private-data",
+  OPENAI_API_KEY: "fixture-key-never-used",
+  MOVX_HOSTED_ENVIRONMENT: "prod",
+  NEXT_PUBLIC_SITE_URL: "https://movx.club",
+  NEXT_PUBLIC_SUPABASE_URL: "https://yltijwebedkraypgkqmc.supabase.co",
+  MOVX_ASSISTANT_BUDGET_TOPOLOGY: "shared-dev",
+  DATABASE_URL:
+    "postgresql://movx_prod_runtime_login.yltijwebedkraypgkqmc:fixture@aws-prod.pooler.supabase.com:6543/postgres",
+  AI_BUDGET_WORKER_DATABASE_URL:
+    "postgresql://movx_prod_shared_ai_login.mdzidiqosxbghmfyxphb:fixture@aws-dev.pooler.supabase.com:6543/postgres",
+};
+test("shared financial topology is explicit and pins prod domain runtime and dev financial login", () => {
+  const c = assistantConfig(env);
+  assert.equal(c?.sharedBudget, true);
+  assert.equal(
+    new URL(c!.workerUrl).username,
+    "movx_prod_shared_ai_login.mdzidiqosxbghmfyxphb",
+  );
+  for (const patch of [
+    { MOVX_ASSISTANT_BUDGET_TOPOLOGY: "unknown" },
+    { MOVX_ASSISTANT_BUDGET_TOPOLOGY: "same-dataset" },
+    { MOVX_HOSTED_ENVIRONMENT: "dev" },
+    { NEXT_PUBLIC_SITE_URL: "https://uat.movx.club" },
+    { NEXT_PUBLIC_SUPABASE_URL: "https://mdzidiqosxbghmfyxphb.supabase.co" },
+    {
+      DATABASE_URL: env.DATABASE_URL.replace(
+        "movx_prod_runtime_login",
+        "postgres",
+      ),
+    },
+    {
+      DATABASE_URL: env.DATABASE_URL.replace(
+        "yltijwebedkraypgkqmc",
+        "mdzidiqosxbghmfyxphb",
+      ),
+    },
+    ...["movx_prod_shared_ai_login", "postgres", "movx_dev_runtime_login"].map(
+      (name) => ({
+        AI_BUDGET_WORKER_DATABASE_URL:
+          env.AI_BUDGET_WORKER_DATABASE_URL.replace(
+            "movx_prod_shared_ai_login.mdzidiqosxbghmfyxphb",
+            name,
+          ),
+      }),
+    ),
+    {
+      AI_BUDGET_WORKER_DATABASE_URL: env.AI_BUDGET_WORKER_DATABASE_URL.replace(
+        "mdzidiqosxbghmfyxphb",
+        "yltijwebedkraypgkqmc",
+      ),
+    },
+    {
+      AI_BUDGET_WORKER_DATABASE_URL: env.AI_BUDGET_WORKER_DATABASE_URL.replace(
+        "6543",
+        "5432",
+      ),
+    },
+    {
+      AI_BUDGET_WORKER_DATABASE_URL: env.AI_BUDGET_WORKER_DATABASE_URL.replace(
+        "aws-dev.pooler.supabase.com",
+        "other.invalid",
+      ),
+    },
+    {
+      AI_BUDGET_WORKER_DATABASE_URL:
+        env.AI_BUDGET_WORKER_DATABASE_URL + "?sslmode=disable",
+    },
+  ])
+    assert.equal(
+      assistantConfig({ ...env, ...patch }),
+      null,
+      JSON.stringify(Object.keys(patch)),
+    );
+});
+test("same-dataset default keeps the local connection contract without a shared flag", () => {
+  const c = assistantConfig({
+    ...env,
+    MOVX_ASSISTANT_BUDGET_TOPOLOGY: undefined,
+    DATABASE_URL: "postgresql://runtime:fixture@127.0.0.1:55322/fixture",
+    AI_BUDGET_WORKER_DATABASE_URL:
+      "postgresql://budget:fixture@127.0.0.1:55322/fixture",
+  });
+  assert.ok(c);
+  assert.equal(c.sharedBudget, undefined);
+});
+test("remote readiness follows current local coach/Premium/pilot checks and never substitutes an actor", async () => {
+  const c = assistantConfig(env)!,
+    access = { coachStatus: "approved" as const, premium: true };
+  let reads = 0;
+  const remote = async (config: typeof c, value: typeof actor) => {
+    reads++;
+    assert.equal(config, c);
+    assert.equal(value, actor);
+    return { state: "ready", resetsAt: "2027-01-01T00:00:00Z" };
+  };
+  assert.deepEqual(await requestBudgetAccess(c, actor, access, true, remote), {
+    ...access,
+    budgetState: "ready",
+  });
+  assert.equal(reads, 1);
+  for (const denied of [
+    { ...access, premium: false },
+    { ...access, coachStatus: "pending" as const },
+    { ...access, coachStatus: "not-applied" as const },
+  ])
+    assert.equal(
+      await requestBudgetAccess(c, actor, denied, true, remote),
+      denied,
+    );
+  const foreign = { ...actor, profileId: randomUUID() };
+  assert.equal(
+    await requestBudgetAccess(c, foreign, access, true, remote),
+    access,
+  );
+  assert.equal(
+    await requestBudgetAccess(c, actor, access, false, remote),
+    access,
+  );
+  assert.equal(
+    await requestBudgetAccess(
+      { ...c, sharedBudget: undefined },
+      actor,
+      access,
+      true,
+      remote,
+    ),
+    access,
+  );
+  assert.equal(reads, 1);
+});
+test("central exhaustion is propagated and remote failure cannot become ready", async () => {
+  const c = assistantConfig(env)!,
+    access = { coachStatus: "approved" as const, premium: true };
+  assert.equal(
+    (
+      await requestBudgetAccess(c, actor, access, true, async () => ({
+        state: "exhausted",
+      }))
+    ).budgetState,
+    "exhausted",
+  );
+  const unavailable = new AssistantError("unavailable");
+  await assert.rejects(
+    requestBudgetAccess(c, actor, access, true, async () => {
+      throw unavailable;
+    }),
+    (error) => error === unavailable,
+  );
+});

@@ -1,6 +1,7 @@
 import "server-only";
 import { assistantUuid } from "@/domain/assistant";
 import { parseDatabaseUrl } from "@/server/db/config";
+import environments from "../../../config/supabase-environments.json";
 export type AssistantConfig = Readonly<{
   provider: "openai";
   model: "gpt-6-luna";
@@ -11,6 +12,7 @@ export type AssistantConfig = Readonly<{
   authority: string;
   policy: string;
   workerUrl: string;
+  sharedBudget?: true;
 }>;
 export function assistantConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -50,10 +52,38 @@ export function assistantConfig(
       worker = parseDatabaseUrl(env.AI_BUDGET_WORKER_DATABASE_URL);
     const a = new URL(ordinary.connectionString),
       b = new URL(worker.connectionString);
+    const topology = env.MOVX_ASSISTANT_BUDGET_TOPOLOGY ?? "same-dataset";
+    if (!["same-dataset", "shared-dev"].includes(topology)) return null;
+    const sharedBudget = topology === "shared-dev";
+    if (sharedBudget) {
+      // Only the explicitly selected prod -> central-dev financial topology.
+      // The ordinary actor/domain connection remains production-only.
+      if (
+        env.MOVX_HOSTED_ENVIRONMENT !== "prod" ||
+        env.NEXT_PUBLIC_SITE_URL !== "https://movx.club" ||
+        new URL(env.NEXT_PUBLIC_SUPABASE_URL ?? "").hostname !==
+          environments.prod.projectRef + ".supabase.co" ||
+        a.username !==
+          environments.prod.runtimeUser + "." + environments.prod.projectRef ||
+        b.username !==
+          "movx_prod_shared_ai_login." + environments.dev.projectRef ||
+        ![a, b].every(
+          (url) =>
+            url.port === "6543" &&
+            !!url.password &&
+            url.pathname === "/postgres" &&
+            url.hostname.endsWith(".pooler.supabase.com") &&
+            !url.search &&
+            !url.hash,
+        )
+      )
+        return null;
+    }
     if (
-      a.hostname !== b.hostname ||
-      a.port !== b.port ||
-      a.pathname !== b.pathname ||
+      (!sharedBudget &&
+        (a.hostname !== b.hostname ||
+          a.port !== b.port ||
+          a.pathname !== b.pathname)) ||
       a.username === b.username
     )
       return null;
@@ -67,6 +97,7 @@ export function assistantConfig(
       authority,
       policy,
       workerUrl: worker.connectionString,
+      ...(sharedBudget ? { sharedBudget: true as const } : {}),
     };
   } catch {
     return null;

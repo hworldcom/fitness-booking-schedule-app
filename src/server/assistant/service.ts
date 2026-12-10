@@ -19,6 +19,7 @@ import { assistantSpeechConfig } from "./speech-config";
 import { openAIProvider } from "./providers/openai";
 import type { AuthorizedActor } from "@/server/authorization/contracts";
 import { stageOneTools, stageOnePending } from "./stage-one";
+import { assistantSharedBudgetStatus } from "@/server/db/assistant/shared-budget-repository";
 
 export function assistantPrincipal(
   config: AssistantConfig,
@@ -157,7 +158,10 @@ export async function assistantStatus(recover = false) {
           actor,
           projection.coachAccess.status,
           await assistantPremium(tx),
-          () => assistantBudgetStatus(tx),
+          () =>
+            config.sharedBudget
+              ? assistantSharedBudgetStatus(config, actor)
+              : assistantBudgetStatus(tx),
           recover ? (principal) => stageOnePending(tx, principal) : undefined,
         );
       },

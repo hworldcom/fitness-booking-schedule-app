@@ -63,6 +63,9 @@ export function createAssistantBudgetConnection(config: AssistantConfig) {
     onnotice() {},
   });
 }
+export type AssistantBudgetConnection = ReturnType<
+  typeof createAssistantBudgetConnection
+>;
 export async function withAssistantBudget<T>(
   config: AssistantConfig,
   work: (db: postgres.Sql) => Promise<T>,

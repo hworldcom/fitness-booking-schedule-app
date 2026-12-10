@@ -45,6 +45,7 @@ export async function withSpeechDependencies(
     budget = worker;
     const access = createRequestAccess(config.assistant, runtime, {
       measure: timing.measure,
+      budgetConnection: worker,
     });
     response = await work(
       {
