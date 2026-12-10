@@ -152,6 +152,9 @@ export async function rehearseVoiceIntegration({
   const composer = dialog.getByRole("textbox", {
     name: "Message your assistant",
   });
+  await dialog
+    .getByRole("button", { name: "More options", exact: true })
+    .click();
   const startConversation = dialog.getByRole("button", {
     name: "Start conversation",
     exact: true,
@@ -178,6 +181,37 @@ export async function rehearseVoiceIntegration({
   await dialog
     .getByRole("button", { name: "End conversation", exact: true })
     .click();
+  const [beforeManual] =
+    await database`select count(*)::int n from app.ai_budget_reservations`;
+  await dialog
+    .getByRole("button", { name: "Record a voice message", exact: true })
+    .click();
+  await expect(
+    dialog.getByRole("meter", { name: "Microphone input level", exact: true }),
+  ).toBeVisible();
+  await coach.page.waitForTimeout(1200);
+  await dialog
+    .getByRole("button", { name: "Stop recording and edit", exact: true })
+    .click();
+  await expect(composer).not.toHaveValue("", { timeout: 20000 });
+  const [afterStop] =
+    await database`select count(*)::int n from app.ai_budget_reservations`;
+  assert.equal(
+    afterStop.n,
+    beforeManual.n,
+    "Stop must not admit a chat request",
+  );
+  assert.deepEqual(await domain(), beforeDomain);
+  await composer.fill("Show my working hours");
+  await composer.press("Enter");
+  await expect(
+    dialog.getByRole("button", { name: "Stop reply", exact: true }),
+  ).toHaveCount(0, { timeout: 20000 });
+  await expect(composer).toHaveValue("");
+  assert.deepEqual(await domain(), beforeDomain);
+  pass(
+    "manual mic Stop→actual codec/ASR/settlement→editable draft admits zero chat attempts; explicit edited Send performs one read only",
+  );
   await composer.fill("Show my session types");
   await composer.press("Enter");
   await expect(

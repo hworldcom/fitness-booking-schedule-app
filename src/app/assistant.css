@@ -496,3 +496,96 @@ body:has(.assistant-dialog[open]) {
 .assistant-speech-button {
   margin-top: 8px;
 }
+
+/* MOV-368: one text/voice composer; advanced conversation stays in More. */
+.assistant-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.assistant-voice[hidden] {
+  display: none;
+}
+.assistant-composer > .assistant-composer-box {
+  display: block;
+  border: 1px solid #cedbd3;
+  border-radius: 24px;
+  padding: 12px;
+  box-shadow: 0 4px 18px #183f2910;
+}
+.assistant-composer-box:focus-within {
+  border-color: #749a87;
+  outline: 2px solid #20a082;
+  outline-offset: 2px;
+}
+.assistant-composer textarea:focus-visible {
+  outline: none;
+}
+.assistant-composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.assistant-composer-spacer {
+  flex: 1;
+}
+.assistant-composer button.assistant-composer-secondary {
+  background: #f0f4f1;
+  color: #244e3a;
+}
+.assistant-recording {
+  min-height: 66px;
+}
+.assistant-recording-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #3c5b4b;
+  padding: 2px 2px 6px;
+}
+.assistant-recording-label > span:first-child {
+  font-weight: 650;
+}
+.assistant-recording-wave {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+}
+.assistant-recording-wave i {
+  display: block;
+  width: 4px;
+  border-radius: 4px;
+  background: #b4c8bc;
+  transition: height 100ms ease;
+}
+.assistant-recording-wave i[data-active="true"] {
+  background: #28735a;
+}
+.assistant-composer-notice {
+  margin: 8px 3px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #37584b;
+}
+.assistant-composer .assistant-voice-failure {
+  display: block;
+  margin: 8px 3px 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistant-recording-wave i {
+    transition: none;
+  }
+}

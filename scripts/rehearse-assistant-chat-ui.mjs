@@ -1038,7 +1038,10 @@ try {
     })
     .toBe(true);
   await expect(
-    dialog().getByRole("button", { name: "Start conversation", exact: true }),
+    dialog().getByRole("button", {
+      name: "Record a voice message",
+      exact: true,
+    }),
   ).toBeInViewport({ ratio: 1 });
   await pageObject.screenshot({
     path: path.join(output, "short-viewport-composer.png"),
@@ -1212,7 +1215,7 @@ try {
     );
     if (voiceMode) {
       const record = dialog().getByRole("button", {
-        name: "Start conversation",
+        name: "Record a voice message",
         exact: true,
       });
       const uploads = voicePosts;
@@ -1221,7 +1224,10 @@ try {
       await record.focus();
       await pageObject.keyboard.press("Enter");
       await expect(
-        dialog().getByRole("button", { name: "Mute microphone", exact: true }),
+        dialog().getByRole("button", {
+          name: "Stop recording and edit",
+          exact: true,
+        }),
       ).toBeVisible({ timeout: 1500 });
       assert.equal(voiceStatusReads, voiceChecks);
       // Public local model initialization precedes mic acquisition. It is not
@@ -1232,7 +1238,10 @@ try {
         })
         .toBe(1);
       await expect(
-        dialog().getByRole("button", { name: "Mute microphone", exact: true }),
+        dialog().getByRole("button", {
+          name: "Stop recording and edit",
+          exact: true,
+        }),
       ).toBeVisible();
       assert.equal(
         voiceStatusReads,
@@ -1241,7 +1250,7 @@ try {
       );
       assert.equal(voicePosts, uploads, "Listening never uploads");
       await dialog()
-        .getByRole("button", { name: "End conversation", exact: true })
+        .getByRole("button", { name: "Cancel voice message", exact: true })
         .click();
     }
     await pageObject.keyboard.press("Escape");
@@ -1296,6 +1305,9 @@ try {
   if (voiceMode) {
     await entry().click();
     await expect(dialog()).toBeVisible();
+    await dialog()
+      .getByRole("button", { name: "More options", exact: true })
+      .click();
     await dialog()
       .getByRole("button", { name: "Start conversation", exact: true })
       .click();

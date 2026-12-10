@@ -19,6 +19,7 @@ export async function captureBrowserVoice(
   signal: AbortSignal,
   limit: (reason?: VoiceCaptureEnd) => void,
   input: (value: VoiceInput) => void,
+  detectSpeech = true,
 ): Promise<VoiceCapture> {
   if (
     !globalThis.isSecureContext ||
@@ -54,8 +55,15 @@ export async function captureBrowserVoice(
     // Create/resume within the explicit Start gesture, with the mic still off.
     context = new AudioContext();
     void context.resume().catch(() => {});
-    input({ level: null, elapsedMillis: 0, detector: "loading", speech: null });
-    detector = await prepareSpeechDetector(signal);
+    if (detectSpeech) {
+      input({
+        level: null,
+        elapsedMillis: 0,
+        detector: "loading",
+        speech: null,
+      });
+      detector = await prepareSpeechDetector(signal);
+    }
     if (signal.aborted) {
       release();
       throw new VoiceError("recording");

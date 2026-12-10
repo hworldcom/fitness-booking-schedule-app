@@ -191,7 +191,14 @@ export async function rehearseAssistantVoiceUI({
     });
     if (await button.count()) await button.click();
   };
+  const revealConversation = async () => {
+    if (!(await startButton().isVisible()))
+      await dialog()
+        .getByRole("button", { name: "More options", exact: true })
+        .click();
+  };
   const start = async () => {
+    await revealConversation();
     await expect(startButton()).toBeEnabled();
     await startButton().focus();
     await page.keyboard.press("Enter");
@@ -212,6 +219,7 @@ export async function rehearseAssistantVoiceUI({
   fixture.mode("spoken-hours");
   fixture.available(true);
   fixture.voiceMode("ready");
+  // Main mic is deliberately manual and does not download a classifier.
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: 852 });
     await page.goto(base + "/coach", {
@@ -219,6 +227,196 @@ export async function rehearseAssistantVoiceUI({
       timeout: 90000,
     });
     await entry().click();
+    await expect(startButton()).toHaveCount(0);
+    const sends = fixture.posts(),
+      uploads = fixture.voicePosts();
+    fixture.voiceText("Show my working hours");
+    await composer().fill("Please");
+    await page.screenshot({
+      path: path.join(output, `composer-typing-${width}.png`),
+    });
+    let detectorRequests = 0;
+    const request = (r) => {
+      if (r.url().includes("/voice-vad/")) detectorRequests++;
+    };
+    page.on("request", request);
+    await dialog()
+      .getByRole("button", { name: "Record a voice message", exact: true })
+      .evaluate((button) => {
+        button.click();
+        button.click();
+      });
+    await expect(
+      dialog().getByRole("meter", {
+        name: "Microphone input level",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.waitForTimeout(3000);
+    assert.equal(fixture.posts(), sends);
+    assert.equal(fixture.voicePosts(), uploads);
+    assert.equal(
+      detectorRequests,
+      0,
+      "Manual capture skips classifier preparation",
+    );
+    page.off("request", request);
+    await page.screenshot({
+      path: path.join(output, `composer-recording-${width}.png`),
+    });
+    for (const name of [
+      "Stop recording and edit",
+      "Send voice message",
+      "Cancel voice message",
+    ]) {
+      const box = await dialog()
+        .getByRole("button", { name, exact: true })
+        .boundingBox();
+      assert.ok(
+        box &&
+          box.width >= 44 &&
+          box.height >= 44 &&
+          box.x >= 0 &&
+          box.x + box.width <= width + 1,
+      );
+    }
+    await dialog()
+      .getByRole("button", { name: "Stop recording and edit", exact: true })
+      .click();
+    await expect(composer()).toHaveValue("Please Show my working hours");
+    assert.equal(fixture.posts(), sends);
+    assert.equal(fixture.voicePosts(), uploads + 1);
+    assert.equal(await allStopped(), true);
+    await composer().fill("Show my working hours on Tuesday");
+    await expect(composer()).toBeFocused();
+    await page.screenshot({
+      path: path.join(output, `composer-review-${width}.png`),
+    });
+    await composer().press("Enter");
+    await expect.poll(() => fixture.posts()).toBe(sends + 1);
+    await expect(
+      dialog().getByRole("button", { name: "Stop reply", exact: true }),
+    ).toHaveCount(0);
+    assert.equal(fixture.inputs().at(-1).channel, "voice");
+    await expect(composer()).toHaveValue("");
+    assert.equal(await allStopped(), true);
+    await dialog().getByRole("button", { name: "Close dialog" }).click();
+    pass(
+      `${width}px unified mic Stop→editable appended draft→edited voice Send; no pause send/classifier/greeting, real meter/44px controls`,
+    );
+  }
+  await entry().click();
+  const immediatePosts = fixture.posts(),
+    immediateUploads = fixture.voicePosts();
+  await dialog()
+    .getByRole("button", { name: "Record a voice message", exact: true })
+    .click();
+  await expect(
+    dialog().getByRole("meter", {
+      name: "Microphone input level",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.waitForTimeout(1200);
+  await dialog()
+    .getByRole("button", { name: "Send voice message", exact: true })
+    .click();
+  await expect.poll(() => fixture.posts()).toBe(immediatePosts + 1);
+  await expect(
+    dialog().getByRole("button", { name: "Stop reply", exact: true }),
+  ).toHaveCount(0);
+  assert.equal(fixture.voicePosts(), immediateUploads + 1);
+  await dialog()
+    .getByRole("button", { name: "Record a voice message", exact: true })
+    .click();
+  await expect(
+    dialog().getByRole("meter", {
+      name: "Microphone input level",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await dialog()
+    .getByRole("button", { name: "Cancel voice message", exact: true })
+    .click();
+  assert.equal(fixture.voicePosts(), immediateUploads + 1);
+  assert.equal(fixture.posts(), immediatePosts + 1);
+  assert.equal(await allStopped(), true);
+  await expect(composer()).toBeFocused();
+  const failurePosts = fixture.posts(),
+    failureUploads = fixture.voicePosts();
+  await composer().fill("Keep this draft");
+  await page.evaluate(() => {
+    window.__voiceDeny = true;
+  });
+  await dialog()
+    .getByRole("button", { name: "Record a voice message", exact: true })
+    .click();
+  await expect(dialog()).toContainText("Microphone access was denied");
+  await expect(composer()).toHaveValue("Keep this draft");
+  await expect(composer()).toBeFocused();
+  assert.equal(fixture.voicePosts(), failureUploads);
+  await page.evaluate(() => {
+    window.__voiceDeny = false;
+  });
+  fixture.voiceMode("unknown");
+  await dialog()
+    .getByRole("button", { name: "Record a voice message", exact: true })
+    .click();
+  await expect(
+    dialog().getByRole("meter", {
+      name: "Microphone input level",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.waitForTimeout(1200);
+  await dialog()
+    .getByRole("button", { name: "Send voice message", exact: true })
+    .click();
+  await expect(dialog()).toContainText("Transcription was interrupted");
+  await expect(composer()).toHaveValue("Keep this draft");
+  await expect(composer()).toBeFocused();
+  assert.equal(fixture.posts(), failurePosts);
+  assert.equal(fixture.voicePosts(), failureUploads + 1);
+  await page.screenshot({ path: path.join(output, "composer-error-320.png") });
+  fixture.voiceMode("ready");
+  await composer().fill("");
+  pass(
+    "Manual permission and unknown transcription errors retain the draft, restore keyboard focus and never submit or retry",
+  );
+  const capPosts = fixture.posts(),
+    capUploads = fixture.voicePosts();
+  await dialog()
+    .getByRole("button", { name: "Record a voice message", exact: true })
+    .click();
+  await expect(
+    dialog().getByRole("meter", {
+      name: "Microphone input level",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(composer()).toHaveValue("Show my working hours", {
+    timeout: 40000,
+  });
+  await expect(dialog()).toContainText("30-second limit reached");
+  assert.equal(fixture.posts(), capPosts);
+  assert.equal(fixture.voicePosts(), capUploads + 1);
+  await expect(composer()).toBeFocused();
+  await page.screenshot({
+    path: path.join(output, "composer-capped-review-320.png"),
+  });
+  await dialog().getByRole("button", { name: "Close dialog" }).click();
+  pass(
+    "Recording Send submits once; Cancel restores keyboard focus without upload; actual manual30s cap stages warned review with zero chat posts",
+  );
+
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: 852 });
+    await page.goto(base + "/coach", {
+      waitUntil: "networkidle",
+      timeout: 90000,
+    });
+    await entry().click();
+    await revealConversation();
     await expect(startButton()).toBeEnabled();
     assert.equal(await page.evaluate(() => window.__voiceRequests), 0);
     await expect(
@@ -278,6 +476,7 @@ export async function rehearseAssistantVoiceUI({
   const beforeGreeting = await page.evaluate(() => window.__voiceRequests);
   const greetingPosts = fixture.posts(),
     greetingUploads = fixture.voicePosts();
+  await revealConversation();
   await startButton().click();
   await expect(dialog()).toContainText(VOICE_GREETING);
   await expect(
@@ -384,6 +583,7 @@ export async function rehearseAssistantVoiceUI({
   await page.evaluate(() => {
     window.__voiceDeny = true;
   });
+  await revealConversation();
   await startButton().click();
   await expect(dialog()).toContainText("Microphone access was denied");
   await end();

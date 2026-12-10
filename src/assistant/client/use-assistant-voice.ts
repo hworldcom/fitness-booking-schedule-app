@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { AssistantRequest } from "@/domain/assistant";
 import { createVoiceConversation } from "./voice-conversation";
+import { createVoiceMessage } from "./voice-message";
 import type { AssistantChat, ChatState } from "./chat-controller";
 import { createAssistantVoice, VoiceError } from "./voice-controller";
 import { captureBrowserVoice } from "./browser-voice-capture";
@@ -39,9 +40,13 @@ function createBrowserConversation(chat: AssistantChat) {
       captureBrowserVoice(
         signal,
         (reason) => {
-          if (!signal.aborted) conversation.limit(reason);
+          if (!signal.aborted) {
+            if (message.active()) message.limit(reason);
+            else conversation.limit(reason);
+          }
         },
         input,
+        !message.active(),
       ),
     transcribe: transcribeBrowserVoice,
   });
@@ -54,9 +59,18 @@ function createBrowserConversation(chat: AssistantChat) {
     speak: (...args) => config.speak(...args),
     stopSpeech: () => config.stopSpeech(),
   });
+  const message = createVoiceMessage({
+    chat,
+    voice,
+    context: () => config.context,
+    ready: () => config.ready,
+    visible: () => !document.hidden,
+    stopSpeech: () => config.stopSpeech(),
+  });
   return {
     voice,
     conversation,
+    message,
     configure(value: ConversationConfig) {
       config = value;
     },
@@ -70,7 +84,7 @@ export function useAssistantVoice(
   context: AssistantRequest["context"],
 ) {
   const [runtime] = useState(() => createBrowserConversation(chat));
-  const { voice, conversation } = runtime;
+  const { voice, conversation, message } = runtime;
   const recording = useSyncExternalStore(
     voice.subscribe,
     voice.snapshot,
@@ -212,13 +226,20 @@ export function useAssistantVoice(
     conversation.snapshot,
     conversation.snapshot,
   );
+  const messageSession = useSyncExternalStore(
+    message.subscribe,
+    message.snapshot,
+    message.snapshot,
+  );
   useEffect(() => {
     return conversation.connect();
   }, [conversation]);
+  useEffect(() => message.connect(), [message]);
   const reset = () => {
     checking.current?.abort();
     setChecking(false);
     conversation.end();
+    message.cancel();
     voice.cancel();
     stopSpeech();
     setNotice("");
@@ -239,6 +260,7 @@ export function useAssistantVoice(
       // must still be discarded; output has no recording or tool authority.
       if (document.hidden) {
         conversation.hidden();
+        message.cancel();
         voice.cancel();
       }
     };
@@ -252,7 +274,7 @@ export function useAssistantVoice(
       window.speechSynthesis?.removeEventListener("voiceschanged", update);
       document.removeEventListener("visibilitychange", stopRecordingWhenHidden);
     };
-  }, [voice, conversation]);
+  }, [voice, conversation, message]);
   useEffect(() => {
     const c = new AbortController(),
       scope = state.scope;
@@ -291,6 +313,7 @@ export function useAssistantVoice(
   useEffect(() => {
     checking.current?.abort();
     conversation.end();
+    message.cancel();
     voice.cancel();
     speech.current?.stop();
     void checkReadiness();
@@ -301,6 +324,7 @@ export function useAssistantVoice(
     voice,
     checkReadiness,
     conversation,
+    message,
     state.capabilities?.voiceInput,
   ]);
   useEffect(() => {
@@ -338,17 +362,32 @@ export function useAssistantVoice(
     resumeSpeech: () => speech.current?.resume(),
     refresh,
     session,
+    messageSession,
+    message,
     conversation,
     async begin() {
-      if (voiceChecking || !voiceReady) return;
+      if (
+        voiceChecking ||
+        !voiceReady ||
+        conversation.snapshot().phase !== "off"
+      )
+        return;
       setNotice("");
+      message.cancel();
       conversation.start();
+    },
+    record() {
+      if (voiceChecking || !voiceReady || message.active()) return;
+      setNotice("");
+      conversation.end();
+      message.start();
     },
     say(id: string, text: string) {
       const current = chat.snapshot();
       if (current.busy || current.pending || !current.scope) return;
       if (session.phase !== "off")
         conversation.pause("Playback selected. Resume to speak again.");
+      message.cancel();
       voice.cancel();
       playReply(id, text);
     },

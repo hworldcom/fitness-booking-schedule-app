@@ -872,20 +872,30 @@ export function createAssistantChat(
       publish({ draft, draftChannel: draft ? state.draftChannel : "chat" }),
     // A capped turn can stage text alongside a pending command for review.
     // This never bypasses Send's fresh recovery/authority or pending-write gate.
-    acceptVoiceDraft: (scope: string, text: string, forReview = false) => {
+    acceptVoiceDraft: (
+      scope: string,
+      text: string,
+      forReview = false,
+      baseline?: string,
+    ) => {
+      const combined = baseline?.trim()
+        ? `${baseline.trimEnd()} ${text.trim()}`
+        : text;
       if (
         state.scope !== scope ||
         state.readiness !== "ready" ||
         !state.open ||
         state.busy ||
         (state.pending && !forReview) ||
-        state.draft.trim() ||
+        (baseline === undefined
+          ? state.draft.trim()
+          : state.draft !== baseline) ||
         !text.trim() ||
-        text.length > 4000 ||
-        bytes(text) > 12000
+        combined.length > 4000 ||
+        bytes(combined) > 12000
       )
         return false;
-      publish({ draft: text, draftChannel: "voice" });
+      publish({ draft: combined, draftChannel: "voice" });
       return true;
     },
     stop: () => {
