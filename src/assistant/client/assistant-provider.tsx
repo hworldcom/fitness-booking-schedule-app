@@ -13,7 +13,15 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { ArrowUp, Bot, Square, Mic, Volume2, Ellipsis, X } from "lucide-react";
+import {
+  ArrowUp,
+  Bot,
+  Square,
+  Mic,
+  Volume2,
+  AudioLines,
+  X,
+} from "lucide-react";
 import { useActor } from "@/auth/client/actor-provider";
 import { useAuthSession } from "@/auth/client/session-provider";
 import { useWorkspaceView } from "@/auth/client/use-workspace-view";
@@ -677,7 +685,7 @@ function Conversation({
     end = useRef<HTMLDivElement>(null);
   const audio = useAssistantVoice(chat, state, path, assistantContext(path));
   const sessionOn = audio.session.phase !== "off";
-  const [moreOpen, setMoreOpen] = useState(false);
+  const showComposer = !sessionOn || audio.session.phase === "paused";
   const messageActive = !["idle", "error"].includes(audio.messageSession.phase);
   const wasRecording = useRef(false);
   const sendDraft = () => {
@@ -700,12 +708,12 @@ function Conversation({
     wasRecording.current = messageActive;
   }, [messageActive]);
   useEffect(() => {
-    if (sessionOn)
+    if (sessionOn && !showComposer)
       voiceControls.current
         ?.querySelector("button")
         ?.focus({ preventScroll: true });
     else composer.current?.focus({ preventScroll: true });
-  }, [sessionOn]);
+  }, [sessionOn, showComposer]);
   useEffect(() => {
     composer.current?.focus({ preventScroll: true });
     const viewport = window.visualViewport;
@@ -886,147 +894,42 @@ function Conversation({
             </button>
           </div>
         )}
+        {sessionOn && (
+          <VoiceProgress
+            recording={audio.recording}
+            session={audio.session}
+            actions={audio.conversation}
+            busy={state.busy}
+            draft={!!state.draft.trim()}
+            playing={!!audio.speaking}
+            playReady={audio.speechMode === "ready"}
+            onPlay={audio.resumeSpeech}
+            controlsRef={voiceControls}
+            onStopReply={() => chat.stop()}
+            onTyping={() => {
+              audio.conversation.pause("Using typing. Resume to speak again.");
+              audio.stopSpeech();
+              composer.current?.focus();
+            }}
+            onCorrection={() => {
+              audio.conversation.pause(
+                "Type a correction. Submitted changes are not undone.",
+              );
+              audio.stopSpeech();
+              if (!chat.snapshot().draft) chat.draft("Actually, ");
+              composer.current?.focus();
+            }}
+          />
+        )}
         <section
-          className="assistant-voice"
-          id="coach-assistant-more"
-          hidden={!moreOpen && !sessionOn && !audio.speaking && !audio.notice}
-          aria-label="Voice conversation controls"
+          className="assistant-audio-feedback"
+          hidden={!audio.speaking && !audio.notice}
+          aria-label="Speech playback"
         >
-          <div className="assistant-voice-controls" ref={voiceControls}>
-            {!sessionOn ? (
-              moreOpen ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => void audio.begin()}
-                    aria-describedby="coach-assistant-voice-disclosure"
-                    disabled={
-                      !audio.ready ||
-                      audio.checkingReady ||
-                      state.readiness !== "ready" ||
-                      state.busy ||
-                      !!state.draft.trim()
-                    }
-                  >
-                    <Mic size={17} aria-hidden="true" /> Start conversation
-                  </button>
-                  {!audio.ready && (
-                    <button
-                      type="button"
-                      disabled={audio.checkingReady}
-                      onClick={() => void audio.refresh()}
-                    >
-                      {audio.checkingReady
-                        ? "Checking voice…"
-                        : "Check voice availability"}
-                    </button>
-                  )}
-                </>
-              ) : null
-            ) : (
-              <>
-                {audio.recording.phase === "listening" && (
-                  <button
-                    type="button"
-                    onClick={() => audio.conversation.sendNow()}
-                  >
-                    Send now
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    audio.session.muted
-                      ? audio.conversation.resume()
-                      : audio.conversation.mute()
-                  }
-                >
-                  {audio.session.muted
-                    ? "Unmute microphone"
-                    : "Mute microphone"}
-                </button>
-                {audio.session.phase === "paused" && !audio.session.muted && (
-                  <button
-                    type="button"
-                    onClick={() => audio.conversation.resume()}
-                    disabled={state.busy || !!state.draft.trim()}
-                  >
-                    Resume conversation
-                  </button>
-                )}
-                {audio.session.phase === "speaking" && (
-                  <button
-                    type="button"
-                    onClick={() => audio.conversation.interrupt()}
-                  >
-                    {audio.session.prompt === "greeting"
-                      ? "Skip greeting"
-                      : audio.session.prompt === "no-speech"
-                        ? "Resume listening"
-                        : "Interrupt reply"}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    audio.conversation.pause(
-                      "Using typing. Resume to speak again.",
-                    );
-                    audio.stopSpeech();
-                    composer.current?.focus();
-                  }}
-                >
-                  Use typing
-                </button>
-                <button type="button" onClick={() => audio.conversation.end()}>
-                  End conversation
-                </button>
-              </>
-            )}
-            {audio.speaking && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (sessionOn) audio.conversation.stopPlayback();
-                  else audio.stopSpeech();
-                }}
-              >
-                Stop playback
-              </button>
-            )}
-          </div>
-          <p
-            hidden={!moreOpen && !sessionOn}
-            id="coach-assistant-voice-disclosure"
-            className="assistant-voice-hint"
-          >
-            {sessionOn
-              ? audio.session.prompt
-                ? "Microphone is off while the voice prompt plays. You can skip it or use the message box."
-                : audio.session.phase === "paused"
-                  ? "Conversation paused. Resume to speak, or use the message box."
-                  : "Speak, then pause or choose Send now · up to 30 seconds per turn."
-              : "Start with a greeting, then speak and send automatically after a pause. OpenAI transcribes your audio; greetings, prompts and spoken replies use the shared AI budget when available, with a device voice as fallback. Each turn is limited to 30 seconds."}
-          </p>
-          <VoiceProgress recording={audio.recording} session={audio.session} />
-          {sessionOn && audio.session.transcript && (
-            <div className="assistant-voice-transcript">
-              <p>I heard: “{audio.session.transcript}”</p>
-              <button
-                type="button"
-                disabled={state.busy}
-                onClick={() => {
-                  audio.conversation.pause(
-                    "Type a correction. Submitted changes are not undone.",
-                  );
-                  audio.stopSpeech();
-                  if (!chat.snapshot().draft) chat.draft("Actually, ");
-                  composer.current?.focus();
-                }}
-              >
-                Type a correction
-              </button>
-            </div>
+          {!sessionOn && audio.speaking && (
+            <button type="button" onClick={audio.stopSpeech}>
+              Stop playback
+            </button>
           )}
           <p role="status" aria-live="polite">
             {audio.speaking
@@ -1049,15 +952,19 @@ function Conversation({
                 ? ""
                 : audio.checkingReady
                   ? "Checking voice availability…"
-                  : audio.notice ||
-                    audio.session.notice ||
-                    (moreOpen && !audio.ready
-                      ? "Voice is unavailable right now. You can keep typing."
-                      : "")}
+                  : audio.notice || audio.session.notice || ""}
           </p>
         </section>
+        <p id="coach-assistant-voice-disclosure" className="assistant-sr-only">
+          Start with a greeting, then speak and send automatically after a
+          pause. OpenAI transcribes your audio; greetings, prompts and spoken
+          replies use the shared AI budget when available, with a device voice
+          as fallback. Each turn is limited to 30 seconds. The microphone stays
+          off while replies play.
+        </p>
         <form
           className="assistant-composer"
+          hidden={!showComposer}
           onSubmit={(event) => {
             event.preventDefault();
             sendDraft();
@@ -1069,128 +976,153 @@ function Conversation({
           >
             Message your assistant
           </label>
-          <div className="assistant-composer-box">
-            {messageActive ? (
-              <VoiceMessageProgress recording={audio.recording} />
-            ) : (
-              <textarea
-                ref={composer}
-                id="coach-assistant-message"
-                rows={2}
-                maxLength={4000}
-                value={state.draft}
-                placeholder="Ask your assistant…"
-                onPointerDown={() => audio.conversation.typing()}
-                onChange={(event) => {
-                  audio.conversation.typing();
-                  chat.draft(event.target.value);
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    event.key === "Enter" &&
-                    !event.shiftKey &&
-                    !event.nativeEvent.isComposing
-                  ) {
-                    event.preventDefault();
-                    if (!state.busy && state.readiness === "ready") sendDraft();
-                  }
-                }}
-              />
-            )}
-            <div className="assistant-composer-actions">
+          <div className="assistant-composer-row">
+            <div className="assistant-composer-box">
               {messageActive ? (
-                <>
-                  <button
-                    type="button"
-                    className="assistant-composer-secondary"
-                    aria-label="Cancel voice message"
-                    title="Cancel"
-                    onClick={() => audio.message.cancel()}
-                  >
-                    <X size={19} aria-hidden="true" />
-                  </button>
-                  <span className="assistant-composer-spacer" />
-                  <button
-                    type="button"
-                    className="assistant-composer-secondary"
-                    aria-label="Stop recording and edit"
-                    title="Stop and edit"
-                    disabled={audio.messageSession.phase !== "listening"}
-                    onClick={() => audio.message.stop()}
-                  >
-                    <Square size={17} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Send voice message"
-                    title="Send"
-                    disabled={
-                      audio.messageSession.phase !== "listening" ||
-                      state.readiness !== "ready"
-                    }
-                    onClick={() => audio.message.send()}
-                  >
-                    <ArrowUp size={21} aria-hidden="true" />
-                  </button>
-                </>
+                <VoiceMessageProgress recording={audio.recording} />
               ) : (
-                <>
-                  <button
-                    type="button"
-                    className="assistant-composer-secondary"
-                    aria-label="More options"
-                    disabled={sessionOn}
-                    title="More options"
-                    aria-expanded={moreOpen || sessionOn}
-                    aria-controls="coach-assistant-more"
-                    onClick={() => setMoreOpen(!moreOpen)}
-                  >
-                    <Ellipsis size={21} aria-hidden="true" />
-                  </button>
-                  <span className="assistant-composer-spacer" />
-                  <button
-                    type="button"
-                    className="assistant-composer-secondary"
-                    aria-label="Record a voice message"
-                    title="Record a voice message"
-                    aria-describedby="coach-assistant-recording-disclosure"
-                    disabled={
-                      !audio.ready ||
-                      audio.checkingReady ||
-                      state.readiness !== "ready" ||
-                      state.busy ||
-                      !!state.pending
+                <textarea
+                  ref={composer}
+                  id="coach-assistant-message"
+                  rows={sessionOn ? 1 : 2}
+                  maxLength={4000}
+                  value={state.draft}
+                  placeholder="Ask your assistant…"
+                  onPointerDown={() => audio.conversation.typing()}
+                  onChange={(event) => {
+                    audio.conversation.typing();
+                    chat.draft(event.target.value);
+                  }}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === "Enter" &&
+                      !event.shiftKey &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      if (!state.busy && state.readiness === "ready")
+                        sendDraft();
                     }
-                    onClick={() => {
-                      setMoreOpen(false);
-                      audio.record();
-                    }}
-                  >
-                    <Mic size={20} aria-hidden="true" />
-                  </button>
-                  {state.busy ? (
+                  }}
+                />
+              )}
+              <div className="assistant-composer-actions">
+                {messageActive ? (
+                  <>
                     <button
                       type="button"
-                      onClick={() => chat.stop()}
-                      aria-label="Stop reply"
+                      className="assistant-composer-secondary"
+                      aria-label="Cancel voice message"
+                      title="Cancel"
+                      onClick={() => audio.message.cancel()}
                     >
-                      <Square size={19} aria-hidden="true" />
+                      <X size={19} aria-hidden="true" />
                     </button>
-                  ) : (
+                    <span className="assistant-composer-spacer" />
                     <button
-                      type="submit"
+                      type="button"
+                      className="assistant-composer-secondary"
+                      aria-label="Stop recording and edit"
+                      title="Stop and edit"
+                      disabled={audio.messageSession.phase !== "listening"}
+                      onClick={() => audio.message.stop()}
+                    >
+                      <Square size={17} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Send voice message"
+                      title="Send"
                       disabled={
-                        !state.draft.trim() || state.readiness !== "ready"
+                        audio.messageSession.phase !== "listening" ||
+                        state.readiness !== "ready"
                       }
-                      aria-label="Send message"
+                      onClick={() => audio.message.send()}
                     >
                       <ArrowUp size={21} aria-hidden="true" />
                     </button>
-                  )}
-                </>
-              )}
+                  </>
+                ) : (
+                  <>
+                    <span className="assistant-composer-spacer" />
+                    <button
+                      type="button"
+                      className="assistant-composer-secondary"
+                      aria-label="Record a voice message"
+                      title="Record a voice message"
+                      aria-describedby="coach-assistant-recording-disclosure"
+                      disabled={
+                        !audio.ready ||
+                        audio.checkingReady ||
+                        state.readiness !== "ready" ||
+                        state.busy ||
+                        !!state.pending
+                      }
+                      onClick={() => {
+                        audio.record();
+                      }}
+                    >
+                      <Mic size={20} aria-hidden="true" />
+                    </button>
+                    {state.busy ? (
+                      <button
+                        type="button"
+                        onClick={() => chat.stop()}
+                        aria-label="Stop reply"
+                      >
+                        <Square size={19} aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={
+                          !state.draft.trim() || state.readiness !== "ready"
+                        }
+                        aria-label="Send message"
+                      >
+                        <ArrowUp size={21} aria-hidden="true" />
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
+            {!sessionOn && !messageActive && (
+              <button
+                type="button"
+                className="assistant-conversation-entry"
+                aria-label="Start conversation"
+                title={
+                  state.draft.trim()
+                    ? "Send or clear your draft before starting a conversation"
+                    : "Start conversation"
+                }
+                aria-describedby="coach-assistant-voice-disclosure"
+                disabled={
+                  !audio.ready ||
+                  audio.checkingReady ||
+                  state.readiness !== "ready" ||
+                  state.busy ||
+                  !!state.draft.trim()
+                }
+                onClick={() => void audio.begin()}
+              >
+                <AudioLines size={25} aria-hidden="true" />
+              </button>
+            )}
           </div>
+          {sessionOn &&
+            audio.session.phase === "paused" &&
+            audio.session.notice && (
+              <p
+                className="assistant-composer-notice assistant-conversation-notice"
+                role="status"
+              >
+                {/30-second/.test(audio.session.notice)
+                  ? "30-second limit reached. Speech may have been cut off. Review or edit, then Send."
+                  : audio.session.notice}
+              </p>
+            )}
           {audio.messageSession.notice && (
             <p
               className={
@@ -1204,9 +1136,22 @@ function Conversation({
             </p>
           )}
           <small id="coach-assistant-recording-disclosure">
-            Voice uses OpenAI and the shared AI allowance. Stop to edit · Send
-            to submit.
+            {sessionOn
+              ? "Review your message, then Send. Conversation is paused."
+              : "Mic: Stop to edit · Send to submit. Conversation sends after a pause. Voice uses OpenAI and the shared AI allowance."}
           </small>
+          {!sessionOn && !!state.draft.trim() && (
+            <small>Send or clear your draft to start a conversation.</small>
+          )}
+          {!audio.ready && !audio.checkingReady && (
+            <button
+              type="button"
+              className="assistant-voice-refresh"
+              onClick={() => void audio.refresh()}
+            >
+              Check voice availability
+            </button>
+          )}
           <span className="assistant-sr-only">
             Recording is limited to 30 seconds. Look for a Saved card to confirm
             a change. Reloading clears this chat.

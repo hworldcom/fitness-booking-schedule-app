@@ -1306,9 +1306,6 @@ try {
     await entry().click();
     await expect(dialog()).toBeVisible();
     await dialog()
-      .getByRole("button", { name: "More options", exact: true })
-      .click();
-    await dialog()
       .getByRole("button", { name: "Start conversation", exact: true })
       .click();
     await expect(

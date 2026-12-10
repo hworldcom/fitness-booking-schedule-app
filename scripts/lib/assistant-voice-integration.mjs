@@ -152,9 +152,6 @@ export async function rehearseVoiceIntegration({
   const composer = dialog.getByRole("textbox", {
     name: "Message your assistant",
   });
-  await dialog
-    .getByRole("button", { name: "More options", exact: true })
-    .click();
   const startConversation = dialog.getByRole("button", {
     name: "Start conversation",
     exact: true,
@@ -172,7 +169,7 @@ export async function rehearseVoiceIntegration({
   await expect(
     dialog.getByRole("button", { name: "Stop reply", exact: true }),
   ).toHaveCount(0);
-  await expect(composer).toHaveValue("");
+  await expect(composer).not.toBeVisible();
   assert.deepEqual(
     await domain(),
     beforeDomain,
@@ -181,6 +178,7 @@ export async function rehearseVoiceIntegration({
   await dialog
     .getByRole("button", { name: "End conversation", exact: true })
     .click();
+  await expect(composer).toHaveValue("");
   const [beforeManual] =
     await database`select count(*)::int n from app.ai_budget_reservations`;
   await dialog

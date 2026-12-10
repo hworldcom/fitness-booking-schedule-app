@@ -192,10 +192,7 @@ export async function rehearseAssistantVoiceUI({
     if (await button.count()) await button.click();
   };
   const revealConversation = async () => {
-    if (!(await startButton().isVisible()))
-      await dialog()
-        .getByRole("button", { name: "More options", exact: true })
-        .click();
+    await expect(startButton()).toBeVisible();
   };
   const start = async () => {
     await revealConversation();
@@ -227,11 +224,27 @@ export async function rehearseAssistantVoiceUI({
       timeout: 90000,
     });
     await entry().click();
-    await expect(startButton()).toHaveCount(0);
+    await expect(startButton()).toBeVisible();
+    await expect(
+      dialog().getByRole("button", { name: "More options", exact: true }),
+    ).toHaveCount(0);
+    const entryBounds = await startButton().boundingBox();
+    const micBounds = await dialog()
+      .getByRole("button", { name: "Record a voice message", exact: true })
+      .boundingBox();
+    assert.ok(
+      entryBounds &&
+        micBounds &&
+        entryBounds.width >= 44 &&
+        entryBounds.height >= 44 &&
+        entryBounds.x > micBounds.x &&
+        entryBounds.x + entryBounds.width <= width + 1,
+    );
     const sends = fixture.posts(),
       uploads = fixture.voicePosts();
     fixture.voiceText("Show my working hours");
     await composer().fill("Please");
+    await expect(startButton()).toBeDisabled();
     await page.screenshot({
       path: path.join(output, `composer-typing-${width}.png`),
     });
@@ -425,6 +438,20 @@ export async function rehearseAssistantVoiceUI({
     const sends = fixture.posts(),
       uploads = fixture.voicePosts();
     await start();
+    await expect(composer()).not.toBeVisible();
+    await expect(
+      dialog().getByRole("log", { name: "Assistant conversation" }),
+    ).toBeVisible();
+    const endBounds = await dialog()
+      .getByRole("button", { name: "End conversation", exact: true })
+      .boundingBox();
+    assert.ok(
+      endBounds &&
+        endBounds.width >= 44 &&
+        endBounds.height >= 44 &&
+        endBounds.x + endBounds.width <= width + 1 &&
+        endBounds.y + endBounds.height <= 852,
+    );
     await expect(dialog()).toContainText("Sound reaching microphone");
     assert.equal(fixture.voicePosts(), uploads);
     await page.screenshot({
@@ -443,7 +470,9 @@ export async function rehearseAssistantVoiceUI({
       /five p\.m\. to seven p\.m\./,
     );
     await expect(dialog()).toContainText("17:00–19:00");
-    await localDone();
+    await dialog()
+      .getByRole("button", { name: "Interrupt reply", exact: true })
+      .click();
     await expect(dialog().getByRole("meter")).toBeVisible();
     fixture.voiceText("only next week");
     await quiet();
@@ -663,12 +692,14 @@ export async function rehearseAssistantVoiceUI({
   await expect(dialog()).toContainText(
     "Automatic speech detection is unavailable",
   );
-  await composer().evaluate((el) => el.focus());
+  await dialog()
+    .getByRole("button", { name: "Mute microphone", exact: true })
+    .focus();
   await expect(
     dialog().getByRole("button", { name: "Send now", exact: true }),
   ).toBeVisible();
   await expect(dialog()).not.toContainText("Using typing");
-  await composer().press("Enter");
+  await expect(composer()).not.toBeVisible();
   await expect(
     dialog().getByRole("button", { name: "Send now", exact: true }),
   ).toBeVisible();
@@ -701,6 +732,23 @@ export async function rehearseAssistantVoiceUI({
   await page.screenshot({
     path: path.join(output, "conversation-capped-review-320.png"),
   });
+  await page.setViewportSize({ width: 320, height: 420 });
+  await page.screenshot({
+    path: path.join(output, "conversation-capped-review-short-320.png"),
+  });
+  await expect(
+    dialog().getByRole("button", { name: "End conversation", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    dialog().getByRole("button", { name: "Send message", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    dialog().getByText(
+      "30-second limit reached. Speech may have been cut off. Review or edit, then Send.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 852 });
   await dialog()
     .getByRole("button", { name: "Use typing", exact: true })
     .click();
