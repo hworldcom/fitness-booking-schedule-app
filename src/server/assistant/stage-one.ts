@@ -1,4 +1,5 @@
 import "server-only";
+import { COACH_ASSISTANT_HELP } from "@/assistant/capabilities";
 import { createHash } from "node:crypto";
 import {
   searchLocationAddress,
@@ -2661,8 +2662,7 @@ export function stageOneTools({
             : {
                 state: "ready",
                 data: {
-                  message:
-                    'I can show or change working hours, days off and date-specific hours; create, edit, archive or restore session types; manage training locations and the primary location; look up saved-pin addresses or add/edit location addresses through verified map selection and Apply; add or edit external athletes; and send, resend or revoke their invitations. For example, reply "Help me create a session type" or "Show my working hours." Which area would you like help with? Bookings, cancellations, rescheduling and voice are not available in this chat release. Nothing has been changed.',
+                  message: COACH_ASSISTANT_HELP,
                   href: "/coach",
                 },
               };
