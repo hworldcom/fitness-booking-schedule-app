@@ -606,6 +606,65 @@ try {
       "The assistant requires Premium access",
     );
     await expect(dialog()).toBeVisible({ timeout: 20000 });
+    await expect(
+      dialog().getByRole("heading", { name: "What would you like to set up?" }),
+    ).toBeInViewport({ ratio: 1 });
+    const guide = dialog().getByRole("list", {
+      name: "Available coach assistant actions",
+    });
+    await expect(guide.getByRole("listitem")).toHaveCount(5);
+    for (const action of [
+      "View, add or replace weekly hours",
+      "View or add days off",
+      "create, edit, archive or restore",
+      "look up or change addresses",
+      "send, resend or revoke their invitations",
+    ])
+      await expect(guide).toContainText(action);
+    await pageObject.screenshot({
+      path: path.join(output, `available-actions-${width}.png`),
+    });
+    if (width === 320) {
+      await pageObject.setViewportSize({ width, height: 420 });
+      await dialog()
+        .getByRole("button", { name: "Show my working hours", exact: true })
+        .click();
+      await expect(composer()).toHaveValue("Show my working hours");
+      await expect(composer()).toBeInViewport({ ratio: 1 });
+      await expect(
+        dialog().getByRole("button", { name: "Send message", exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+      assert.equal(posts, before, "Short-screen example never auto-sends");
+      await pageObject.screenshot({
+        path: path.join(output, "available-actions-short-320.png"),
+      });
+      await pageObject.setViewportSize({ width, height: 852 });
+      pass("320×420 welcome scrolls to examples without hiding the composer");
+    }
+    await dialog()
+      .getByRole("button", { name: "Add working hours", exact: true })
+      .focus();
+    await pageObject.keyboard.press("Enter");
+    await expect(composer()).toHaveValue("Help me add working hours.");
+    await expect(composer()).toBeFocused();
+    assert.equal(posts, before, "An add-hours example never submits a command");
+    await composer().fill("Help me add hours on Tuesday.");
+    await expect(composer()).toHaveValue("Help me add hours on Tuesday.");
+    await dialog()
+      .getByRole("button", { name: "Create a session type", exact: true })
+      .click();
+    await expect(composer()).toHaveValue("Help me create a session type.");
+    await expect(composer()).toBeFocused();
+    await dialog()
+      .getByRole("button", { name: "Show all I can do", exact: true })
+      .click();
+    await expect(composer()).toHaveValue(
+      "What can you help me view, add or change?",
+    );
+    assert.equal(posts, before, "Capability examples remain editable drafts");
+    pass(
+      `${width}px current read/write actions and draft-only keyboard examples`,
+    );
     await composer().fill("Show my hours");
     await expect(
       dialog().getByRole("button", { name: "Send message", exact: true }),

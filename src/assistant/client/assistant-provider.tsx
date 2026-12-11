@@ -32,6 +32,11 @@ import { VoiceProgress } from "./voice-progress";
 import { VoiceMessageProgress } from "./voice-message-progress";
 import { assistantResultTitle, spokenAssistantReply } from "../spoken-reply";
 import {
+  COACH_ASSISTANT_CAPABILITIES,
+  COACH_ASSISTANT_EXAMPLES,
+  COACH_ASSISTANT_LIMITS,
+} from "../capabilities";
+import {
   assistantRecord,
   type AssistantRequest,
   type AssistantToolResult,
@@ -682,6 +687,7 @@ function Conversation({
     composer = useRef<HTMLTextAreaElement>(null),
     voiceControls = useRef<HTMLDivElement>(null),
     dialogBody = useRef<HTMLDivElement>(null),
+    conversationHistory = useRef<HTMLDivElement>(null),
     end = useRef<HTMLDivElement>(null);
   const audio = useAssistantVoice(chat, state, path, assistantContext(path));
   const sessionOn = audio.session.phase !== "off";
@@ -733,7 +739,9 @@ function Conversation({
     };
   }, []);
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
+    if (state.items.length === 0)
+      conversationHistory.current?.scrollTo({ top: 0 });
+    else end.current?.scrollIntoView({ block: "nearest" });
   }, [state.items, state.busy]);
   return (
     <Modal
@@ -766,6 +774,7 @@ function Conversation({
         </div>
         <div
           className="assistant-history"
+          ref={conversationHistory}
           role="log"
           aria-label="Assistant conversation"
           aria-live="off"
@@ -775,25 +784,32 @@ function Conversation({
               <Bot size={30} aria-hidden="true" />
               <h3>What would you like to set up?</h3>
               <p>
-                Ask about working hours, days off, session types, locations or
-                external athletes.
+                Ask me to show information or make changes to your coach setup.
               </p>
+              <ul
+                className="assistant-capabilities"
+                aria-label="Available coach assistant actions"
+              >
+                {COACH_ASSISTANT_CAPABILITIES.map(({ name, description }) => (
+                  <li key={name}>
+                    <strong>{name}</strong>
+                    <span>{description}</span>
+                  </li>
+                ))}
+              </ul>
+              <p>{COACH_ASSISTANT_LIMITS}</p>
               <div className="assistant-suggestions">
-                {[
-                  "Show my working hours",
-                  "Show my session types",
-                  "Show my external athletes",
-                ].map((text) => (
+                {COACH_ASSISTANT_EXAMPLES.map(({ label, prompt }) => (
                   <button
                     type="button"
-                    key={text}
+                    key={label}
                     onClick={() => {
                       audio.conversation.typing();
-                      chat.draft(text);
+                      chat.draft(prompt);
                       composer.current?.focus();
                     }}
                   >
-                    {text}
+                    {label}
                   </button>
                 ))}
               </div>

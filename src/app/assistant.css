@@ -143,6 +143,19 @@ body:has(.assistant-dialog[open]) {
   line-height: 1.6;
   font-size: 14px;
 }
+.assistant-capabilities {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  margin: 20px 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.assistant-capabilities strong,
+.assistant-capabilities span {
+  display: block;
+}
 .assistant-suggestions {
   display: grid;
   gap: 8px;
