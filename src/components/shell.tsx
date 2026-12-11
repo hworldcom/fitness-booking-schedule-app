@@ -34,6 +34,7 @@ import { AccountMenu } from "./account-menu";
 import { NotificationBell } from "./notification-bell";
 import { HeaderAccountControl } from "./header-account-control";
 import { AccountShell } from "@/components/account-shell";
+import { AssistantEntry } from "@/assistant/client/assistant-provider";
 import { WorkspaceNavigation } from "./workspace-navigation";
 import { WorkspaceViewSwitch } from "./workspace-view-switch";
 import { COACH_WORKSPACE_DESTINATIONS } from "./coach-workspace-destinations";
@@ -285,6 +286,7 @@ export function MessageShell({
           <Brand compact />
         </Link>
         <nav aria-label="Messaging navigation">
+          <AssistantEntry />
           {profile ? (
             <>
               <Link
@@ -431,6 +433,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 ))}
               </nav>
               <div className="public-header-actions">
+                <AssistantEntry />
                 {!hasCoachWorkspaceNavigation(actor) && (
                   <Link
                     href={
@@ -478,6 +481,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <span>Berlin, Germany</span>
             </span>
             <div className="header-right">
+              <AssistantEntry />
               {currentProfile && (
                 <Link
                   href="/messages"

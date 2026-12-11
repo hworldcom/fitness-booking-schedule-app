@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useAssistantCommit } from "@/components/use-assistant-commit";
 import Link from "next/link";
 import type {
   ExternalClient,
@@ -147,6 +148,10 @@ function Workspace({
   }
   const invitationLock = useRef(false);
   const [clientDirty, setClientDirty] = useState(false);
+  useAssistantCommit(
+    () => setVersion((v) => v + 1),
+    !clientDirty && !clientPending && !busy && !pendingAction && !unknown,
+  );
   function sendInvitation(action: string) {
     if (
       !detail ||

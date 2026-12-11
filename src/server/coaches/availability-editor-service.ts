@@ -33,7 +33,7 @@ export async function loadAvailabilityEditor(
     const coach = await currentOwnedCoachProfileRecord(tx, actor);
     if (
       !["approved", "demo"].includes(owner.coachAccess.status) ||
-      coach?.visibility !== "visible" ||
+      !coach ||
       coach.timezone !== "Europe/Berlin"
     )
       return null;
@@ -75,10 +75,7 @@ export async function changeAvailabilityEditor(
           return null;
         const owner = await currentActorProjection(tx, actor);
         const coach = await currentOwnedCoachProfileRecord(tx, actor);
-        if (
-          !["approved", "demo"].includes(owner.coachAccess.status) ||
-          coach?.visibility !== "visible"
-        )
+        if (!["approved", "demo"].includes(owner.coachAccess.status) || !coach)
           return null;
         // Let the typed validation error trigger rollback before translating it.
         return saveOwnedEffectiveAvailabilityRecord(tx, command, preview);

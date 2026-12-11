@@ -67,7 +67,7 @@ function EmptyPickerFields() {
 }
 
 function LocationFields({
-  location,
+  location: currentLocation,
   gyms,
   searchConfiguration,
 }: {
@@ -75,6 +75,7 @@ function LocationFields({
   gyms: readonly CoachGymOption[];
   searchConfiguration: LocationSearchConfiguration;
 }) {
+  const [location] = useState(currentLocation);
   const [kind, setKind] = useState<"gym" | "independent">(
     location?.location.kind ?? (gyms.length > 0 ? "gym" : "independent"),
   );
@@ -85,6 +86,19 @@ function LocationFields({
 
   return (
     <>
+      {location && (
+        <input
+          type="hidden"
+          name="expectedUpdatedAt"
+          value={location.updatedAt}
+        />
+      )}
+      {location && currentLocation?.updatedAt !== location.updatedAt && (
+        <p role="status">
+          This location changed. Your draft was kept. Close and reopen Edit to
+          load the latest version.
+        </p>
+      )}
       <input type="hidden" name="kind" value={kind} />
       <div
         className="coach-location-mode"
@@ -305,11 +319,6 @@ function ActiveLocationCard({
           {editOpen && (
             <form action={updateAction} className="coach-location-edit-form">
               <input type="hidden" name="locationId" value={location.id} />
-              <input
-                type="hidden"
-                name="expectedUpdatedAt"
-                value={location.updatedAt}
-              />
               <LocationFields
                 location={location}
                 gyms={gyms}

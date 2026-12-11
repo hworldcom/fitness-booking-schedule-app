@@ -36,15 +36,13 @@ export async function loadCoachCalendar(
       actorIdentity: [owner.profileSlug, owner.runSlug, owner.role].join(":"),
       locations: coach.locations,
       sessionTypes: await ownedSessionTypes(tx, actor, true),
-      mayEditAvailability:
-        coach.visibility === "visible" &&
-        ["approved", "demo"].includes(owner.coachAccess.status),
+      mayEditAvailability: ["approved", "demo"].includes(
+        owner.coachAccess.status,
+      ),
       availabilityPausedReason:
         owner.coachAccess.status === "suspended"
           ? ("coach-suspended" as const)
-          : coach.visibility === "hidden"
-            ? ("profile-hidden" as const)
-            : null,
+          : null,
       query,
       page,
     };

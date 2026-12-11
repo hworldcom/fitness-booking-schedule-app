@@ -5,6 +5,7 @@ import type { ActorSnapshot } from "@/auth/actor-contracts";
 import { AccountMenu } from "@/components/account-menu";
 import { Brand } from "@/components/ui";
 import { NotificationBell } from "@/components/notification-bell";
+import { AssistantEntry } from "@/assistant/client/assistant-provider";
 
 export function AccountShell({
   actor,
@@ -31,6 +32,7 @@ export function AccountShell({
           <Brand />
         </Link>
         <div className="account-shell-actions">
+          <AssistantEntry />
           {actor.status === "authorized" ? (
             <>
               <Link

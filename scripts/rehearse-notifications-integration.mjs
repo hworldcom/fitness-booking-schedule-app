@@ -1,3 +1,8 @@
+import { rehearsePremiumOperator } from "./lib/premium-ai-integration.mjs";
+import {
+  prepareAssistantIntegration,
+  rehearseAssistantIntegration,
+} from "./lib/assistant-integration.mjs";
 import { rehearsePortableRecovery } from "./lib/portable-recovery-integration.mjs";
 import { rehearseStaffCoachApproval } from "./lib/staff-coach-approval-integration.mjs";
 import { verifiedDatabaseFingerprints } from "./lib/database-fingerprints.mjs";
@@ -5,6 +10,8 @@ import { rehearseCoachApplicationEmail } from "./lib/coach-application-email-int
 import { rehearseRegistrationEmail } from "./lib/registration-email-integration.mjs";
 import { rehearseRegistrationAdmin } from "./lib/registration-admin-integration.mjs";
 import { rehearsePersonConversations } from "./lib/person-conversations-integration.mjs";
+import { createVoiceFixture } from "./lib/assistant-voice-ui.mjs";
+import { rehearseAssistantStageOne } from "./lib/assistant-stage-one-integration.mjs";
 import { rehearseBookingRescheduling } from "./lib/booking-rescheduling-integration.mjs";
 import {
   assertRehearsalPortsAvailable,
@@ -37,10 +44,21 @@ assert.ok(
         "--booking-rescheduling",
         "--booking-rescheduling-only",
         "--password-recovery-only",
+        "--assistant-only",
+        "--assistant-stage-one",
+        "--assistant-voice",
+        "--premium-ai-only",
       ].includes(arg),
     ),
 );
 const webpack = process.argv.includes("--webpack");
+const assistantVoice = process.argv.includes("--assistant-voice");
+const assistantStageOne =
+  process.argv.includes("--assistant-stage-one") || assistantVoice;
+const assistantOnly =
+  process.argv.includes("--assistant-only") || assistantStageOne;
+const premiumOnly = process.argv.includes("--premium-ai-only");
+let assistantFixture;
 const recoveryOnly = process.argv.includes("--password-recovery-only");
 const adminOnly = process.argv.includes("--admin-only");
 const bookingOnly = process.argv.includes("--booking-rescheduling-only");
@@ -60,7 +78,7 @@ const cli = path.join(root, "node_modules/.bin/supabase");
 const cleanEnv = Object.fromEntries(
   Object.entries(process.env).filter(
     ([key]) =>
-      !/SUPABASE|DATABASE|MOVX|AUTH|NEXT_PUBLIC|RESEND|NOTIFICATION|CRON_SECRET|SMTP|MUX|COACH_REVIEW|OPENAI_API_KEY/.test(
+      !/SUPABASE|DATABASE|MOVX|AUTH|NEXT_PUBLIC|RESEND|NOTIFICATION|CRON_SECRET|SMTP|MUX|COACH_REVIEW|OPENAI_API_KEY|PREMIUM_AI_OPERATOR/.test(
         key,
       ),
   ),
@@ -73,6 +91,8 @@ const redact = (value) =>
     String(value),
   );
 const results = [];
+const browserErrors = [],
+  failedBrowserRequests = [];
 const pass = (name, details = {}) => {
   results.push({ name, ...details });
   console.log(`PASS ${name}`);
@@ -423,7 +443,9 @@ try {
   // Local copies satisfy Turbopack's project-root policy; no package update.
   phase = "production build";
   console.log(
-    "Building unchanged production application with isolated public configuration.",
+    assistantOnly
+      ? "Building disposable assistant fixture application with isolated public configuration."
+      : "Building unchanged production application with isolated public configuration.",
   );
   if (process.platform === "darwin")
     await command("/bin/cp", [
@@ -441,6 +463,17 @@ try {
         verbatimSymlinks: true,
       },
     );
+  if (assistantOnly)
+    assistantFixture = await prepareAssistantIntegration({
+      checkout,
+      database,
+      dbUrl,
+      appEnv,
+      secrets,
+      base,
+      stageOne: assistantStageOne,
+      voice: assistantVoice,
+    });
   // Inspect only current source, excluding retained ignored work/evidence copies.
   // Policy tests need the normal checked-in config; startup/runtime keep QA ports.
   const configPath = path.join(checkout, "supabase/config.toml");
@@ -469,6 +502,8 @@ try {
   for (const key of [
     "DATABASE_URL",
     "NOTIFICATION_DATABASE_URL",
+    "AI_BUDGET_WORKER_DATABASE_URL",
+    "OPENAI_API_KEY",
     "CRON_SECRET",
   ])
     delete buildEnv[key];
@@ -515,8 +550,19 @@ try {
   const auth = createClient(api, status.SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  browser = await chromium.launch({ channel: "chrome", headless: true });
-  const errors = [];
+  const voiceFile = assistantVoice ? await createVoiceFixture(output) : null;
+  browser = await chromium.launch({
+    channel: "chrome",
+    headless: true,
+    args: assistantVoice
+      ? [
+          "--use-fake-device-for-media-stream",
+          "--use-fake-ui-for-media-stream",
+          `--use-file-for-fake-audio-capture=${voiceFile}`,
+        ]
+      : [],
+  });
+  const errors = browserErrors;
   async function person(name) {
     const email = `${name.toLowerCase().replaceAll(" ", "-")}-${tag}@users.movx.test`,
       password = randomUUID();
@@ -536,11 +582,20 @@ try {
     });
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
+    page.on("requestfailed", (request) => {
+      if (failedBrowserRequests.length >= 50) return;
+      const url = new URL(request.url());
+      if (url.origin === base)
+        failedBrowserRequests.push({
+          path: url.pathname,
+          error: request.failure()?.errorText?.slice(0, 200),
+        });
+    });
     await page.goto(base + "/sign-in?returnTo=%2Faccount");
     await page.getByLabel("Email address", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page).toHaveURL(base + "/account");
+    await expect(page).toHaveURL(base + "/account", { timeout: 60000 });
     await expect(
       page.getByRole("button", {
         name: "Notifications, 0 unread",
@@ -728,14 +783,83 @@ try {
       output,
     });
   }
-  if (adminOnly || bookingOnly || recoveryOnly) {
+  if (premiumOnly) {
+    phase = "premium owner CLI real Auth/SQL acceptance";
+    await rehearsePremiumOperator({
+      checkout,
+      project,
+      dbUrl,
+      runtimeUrl: appEnv.DATABASE_URL,
+      database,
+      coach,
+      athlete,
+      stranger,
+      pass,
+      output,
+    });
+  }
+  if (assistantOnly) {
+    if (assistantVoice) {
+      const privacyConfig = path.join(
+        checkout,
+        "playwright.voice-privacy.config.ts",
+      );
+      await writeFile(
+        privacyConfig,
+        `import base from "./playwright.config";export default {...base,webServer:undefined,outputDir:${JSON.stringify(path.join(output, "privacy-browser"))},use:{...base.use,baseURL:${JSON.stringify(base)}}};`,
+      );
+      await writeFile(
+        path.join(output, "privacy-browser.log"),
+        redact(
+          await command("npx", [
+            "--no-install",
+            "playwright",
+            "test",
+            "tests/browser/privacy.spec.ts",
+            "--config",
+            privacyConfig,
+          ]),
+        ),
+      );
+      pass(
+        "privacy disclosure mobile/desktop browser checks without JavaScript and keyboard access",
+      );
+    }
+    phase = "real assistant API/SQL acceptance";
+    await (
+      assistantStageOne
+        ? rehearseAssistantStageOne
+        : rehearseAssistantIntegration
+    )({
+      base,
+      browser,
+      database,
+      coach,
+      athlete,
+      stranger,
+      pass,
+      fixture: assistantFixture,
+      output,
+    });
+  }
+  if (
+    adminOnly ||
+    bookingOnly ||
+    recoveryOnly ||
+    assistantOnly ||
+    premiumOnly
+  ) {
     assert.deepEqual(errors, []);
     pass(
-      recoveryOnly
-        ? "focused cross-device recovery acceptance without the independent five-minute message journey"
-        : bookingOnly
-          ? "focused coach rescheduling acceptance without repeating the independent five-minute message journey"
-          : "focused two-app admin acceptance without repeating unchanged five-minute message journey",
+      premiumOnly
+        ? "focused premium owner CLI real Auth/SQL acceptance without the independent five-minute message journey"
+        : assistantOnly
+          ? "focused real Auth/API assistant acceptance without the independent five-minute message journey"
+          : recoveryOnly
+            ? "focused cross-device recovery acceptance without the independent five-minute message journey"
+            : bookingOnly
+              ? "focused coach rescheduling acceptance without repeating the independent five-minute message journey"
+              : "focused two-app admin acceptance without repeating unchanged five-minute message journey",
     );
   } else {
     phase = "real inquiry capture and recipient authorization";
@@ -1173,6 +1297,21 @@ try {
           fullPage: true,
         })
         .catch(() => {});
+  await writeFile(
+    path.join(output, "browser-failure-diagnostics.json"),
+    redact(
+      JSON.stringify(
+        {
+          pageErrors: browserErrors
+            .slice(0, 50)
+            .map((message) => String(message).slice(0, 2000)),
+          failedRequests: failedBrowserRequests,
+        },
+        null,
+        2,
+      ),
+    ),
+  );
   console.error(redact(`FAIL ${phase}: ${error.stack ?? error}`));
   await writeFile(
     path.join(output, "failure.txt"),

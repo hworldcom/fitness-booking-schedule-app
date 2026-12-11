@@ -7,6 +7,7 @@ import type {
 } from "@/auth/identity-contracts";
 import { registrationProfileInput } from "@/auth/registration-profile";
 import type { AuthSessionSnapshot } from "@/auth/contracts";
+import type { DatabaseConnection } from "@/server/db/client";
 import {
   currentApplicationProfile,
   completeApplicationRegistration,
@@ -66,6 +67,7 @@ export async function enrollApplicationIdentity(
 
 export async function currentApplicationIdentity(
   session: AuthSessionSnapshot,
+  connection?: DatabaseConnection,
 ): Promise<ApplicationIdentitySnapshot> {
   if (session.status !== "signed-in") {
     return Object.freeze({
@@ -78,7 +80,10 @@ export async function currentApplicationIdentity(
   }
 
   try {
-    const identity = await currentApplicationProfile(session.subject);
+    const identity = await currentApplicationProfile(
+      session.subject,
+      connection,
+    );
     return identity
       ? enrolledSnapshot(identity)
       : Object.freeze({ status: "profile-required" });

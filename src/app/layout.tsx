@@ -27,6 +27,8 @@ import "./explore-discovery.css";
 import { ActorProvider } from "@/auth/client/actor-provider";
 import { AuthSessionProvider } from "@/auth/client/session-provider";
 import { Shell } from "@/components/shell";
+import { AssistantProvider } from "@/assistant/client/assistant-provider";
+import "@/app/assistant.css";
 import { initialAuthorizationState } from "@/server/authorization/service";
 
 export const metadata: Metadata = {
@@ -51,7 +53,9 @@ export default async function RootLayout({
       <body>
         <AuthSessionProvider initialSession={initialSession}>
           <ActorProvider initialActor={initialActor}>
-            <Shell>{children}</Shell>
+            <AssistantProvider>
+              <Shell>{children}</Shell>
+            </AssistantProvider>
           </ActorProvider>
         </AuthSessionProvider>
       </body>

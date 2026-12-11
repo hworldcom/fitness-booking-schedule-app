@@ -390,9 +390,21 @@ test("application repositories own database connections per request", () => {
   ]) {
     assert.match(
       readFileSync(path.join(root, relative), "utf8"),
-      /withDatabaseConnection/,
+      relative === "src/server/db/authorization/repository.ts"
+        ? /usingDatabaseConnection/
+        : /withDatabaseConnection/,
     );
   }
+  assert.match(
+    client,
+    /return connection \? work\(connection\) : withDatabaseConnection\(work\)/,
+  );
+  const speechOwner = readFileSync(
+    path.join(root, "src/server/assistant/speech-service.ts"),
+    "utf8",
+  );
+  assert.match(speechOwner, /finally[\s\S]*runtime\.queryClient\.end/);
+  assert.match(speechOwner, /budget\?\.end/);
 });
 
 test("blockchain, wallet, legacy funding and social runtime surfaces are absent", () => {
@@ -432,5 +444,23 @@ test("blockchain, wallet, legacy funding and social runtime surfaces are absent"
         `${path.relative(root, file)} -> ${specifier}`,
       );
     }
+  }
+});
+
+test("AI vendor SDKs and network details stay in server provider adapters", () => {
+  for (const file of sourceFiles(src)) {
+    const relative = path.relative(root, file);
+    if (relative.startsWith("src/server/assistant/providers/")) continue;
+    for (const specifier of imports(file))
+      assert.doesNotMatch(
+        specifier,
+        /^(openai(?:\/|$)|@anthropic-ai\/sdk|@google\/genai)/,
+        relative,
+      );
+    assert.doesNotMatch(
+      readFileSync(file, "utf8"),
+      /https:\/\/api\.(?:openai\.com|anthropic\.com)|\.responses\.create\s*\(/,
+      relative,
+    );
   }
 });

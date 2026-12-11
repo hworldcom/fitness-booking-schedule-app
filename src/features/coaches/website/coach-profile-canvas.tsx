@@ -60,11 +60,30 @@ type Props = {
 };
 type Details = Pick<
   CoachProjection,
-  "displayName" | "bio" | "disciplines" | "timezone" | "visibility"
+  | "displayName"
+  | "bio"
+  | "disciplines"
+  | "timezone"
+  | "visibility"
+  | "marketplaceListed"
 >;
 function detailsOf(coach: CoachProjection): Details {
-  const { displayName, bio, disciplines, timezone, visibility } = coach;
-  return { displayName, bio, disciplines, timezone, visibility };
+  const {
+    displayName,
+    bio,
+    disciplines,
+    timezone,
+    visibility,
+    marketplaceListed,
+  } = coach;
+  return {
+    displayName,
+    bio,
+    disciplines,
+    timezone,
+    visibility,
+    marketplaceListed,
+  };
 }
 const INITIAL: CoachProfileActionState = {
   status: "idle",
@@ -350,22 +369,43 @@ function ScopedCanvas({
         />
       </label>
       <label className="coach-field">
-        <span>Discovery visibility</span>
+        <span>Profile access</span>
         <select
           name="visibility"
-          value={details.draft.visibility}
+          value={
+            details.draft.visibility === "hidden"
+              ? "hidden"
+              : details.draft.marketplaceListed === false
+                ? "unlisted"
+                : "marketplace"
+          }
           onChange={(event) =>
-            change("visibility", event.target.value as Details["visibility"])
+            setDetails((current) => ({
+              ...current,
+              editing: true,
+              draft: {
+                ...current.draft,
+                visibility:
+                  event.target.value === "hidden" ? "hidden" : "visible",
+                marketplaceListed: event.target.value === "marketplace",
+              },
+            }))
           }
         >
-          <option value="hidden">Hidden — only you can see your profile</option>
-          <option value="visible">
-            Visible — publish your approved profile
+          <option value="hidden">
+            Private — only you can see your profile
+          </option>
+          <option value="unlisted">
+            Link only — public profile and booking via your link
+          </option>
+          <option value="marketplace">
+            Marketplace — also appear in Home and Explore
           </option>
         </select>
         <small>
-          Public URL confirmation is separate. Saving visibility may publish
-          your saved profile content.
+          Link only and Marketplace make your saved profile public and allow
+          normal booking. Confirm your alias separately below. Availability
+          editing is available with every choice.
         </small>
       </label>
     </>
@@ -429,8 +469,10 @@ function ScopedCanvas({
         <div className="profile-canvas-status" role="status">
           <span>
             {savedCoach.visibility === "visible"
-              ? "Visible profile"
-              : "Hidden profile · private preview"}
+              ? savedCoach.marketplaceListed === false
+                ? "Link only · not on marketplace"
+                : "Listed on marketplace"
+              : "Private profile · owner preview"}
           </span>
           <span>
             {unsaved

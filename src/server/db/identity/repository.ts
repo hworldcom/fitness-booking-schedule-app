@@ -1,6 +1,7 @@
 import "server-only";
 
 import { withDatabaseConnection } from "../client";
+import { usingDatabaseConnection, type DatabaseConnection } from "../client";
 import type { RegistrationProfileInput } from "@/auth/registration-profile";
 
 type ApplicationIdentityRow = Readonly<{
@@ -110,13 +111,18 @@ export function enrollApplicationProfile(
   );
 }
 
-export function currentApplicationProfile(authUserId: string) {
-  return withDatabaseConnection(({ queryClient }) =>
-    oneIdentity(
-      () => queryClient<ApplicationIdentityRow[]>`
+export function currentApplicationProfile(
+  authUserId: string,
+  connection?: DatabaseConnection,
+) {
+  return usingDatabaseConnection(
+    ({ queryClient }) =>
+      oneIdentity(
+        () => queryClient<ApplicationIdentityRow[]>`
         select *
         from app.current_application_identity(${authUserId}::uuid)
       `,
-    ),
+      ),
+    connection,
   );
 }

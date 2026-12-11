@@ -438,9 +438,12 @@ export function CoachProfileEditor({
                     tabIndex={-1}
                     style={{ scrollMarginTop: 110 }}
                   >
-                    Discovery visibility
+                    Profile access
                   </h2>
-                  <p>Hidden profiles remain available only to their owner.</p>
+                  <p>
+                    Choose who can find your profile. You can manage
+                    availability with any choice.
+                  </p>
                 </div>
               </div>
               {publicationAllowed ? (
@@ -449,14 +452,36 @@ export function CoachProfileEditor({
                     <input
                       type="radio"
                       name="visibility"
-                      value="visible"
-                      defaultChecked={coach?.visibility === "visible"}
+                      value="marketplace"
+                      defaultChecked={
+                        coach?.visibility === "visible" &&
+                        coach.marketplaceListed !== false
+                      }
                     />
                     <span>
                       <Eye size={18} aria-hidden="true" />
-                      <strong>Visible</strong>
+                      <strong>Marketplace</strong>
                       <small>
-                        Show the completed profile in public discovery.
+                        Public profile and booking, listed in Home and Explore.
+                      </small>
+                    </span>
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="visibility"
+                      value="unlisted"
+                      defaultChecked={
+                        coach?.visibility === "visible" &&
+                        coach.marketplaceListed === false
+                      }
+                    />
+                    <span>
+                      <Eye size={18} aria-hidden="true" />
+                      <strong>Link only</strong>
+                      <small>
+                        Public profile and normal booking through your link,
+                        without marketplace listing.
                       </small>
                     </span>
                   </label>
@@ -469,8 +494,11 @@ export function CoachProfileEditor({
                     />
                     <span>
                       <EyeOff size={18} aria-hidden="true" />
-                      <strong>Hidden</strong>
-                      <small>Save the profile without publishing it.</small>
+                      <strong>Private</strong>
+                      <small>
+                        Only you can view the profile. Your saved hours are
+                        retained.
+                      </small>
                     </span>
                   </label>
                 </div>

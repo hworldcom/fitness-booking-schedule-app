@@ -8,6 +8,8 @@ export type AuthSessionSnapshot =
       subject: string;
       email: string;
       expiresAt: number | null;
+      // Opaque presentation binding; never accepted as authentication proof.
+      loginContext?: string;
     }>;
 
 export const DISABLED_AUTH_SESSION: AuthSessionSnapshot = Object.freeze({
@@ -46,6 +48,9 @@ export function isAuthSessionSnapshot(
     session.email.length > 3 &&
     session.email.length <= 254 &&
     session.email.includes("@") &&
-    (typeof session.expiresAt === "number" || session.expiresAt === null)
+    (typeof session.expiresAt === "number" || session.expiresAt === null) &&
+    (session.loginContext === undefined ||
+      (typeof session.loginContext === "string" &&
+        /^[a-f0-9]{64}$/.test(session.loginContext)))
   );
 }

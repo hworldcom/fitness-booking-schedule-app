@@ -217,9 +217,7 @@ export default async function Page({
 
   const month = availabilityMonth(date);
   const availability =
-    view === "schedule" &&
-    section === "availability" &&
-    state.coach?.visibility === "visible"
+    view === "schedule" && section === "availability" && state.coach
       ? await loadAvailabilityEditor(
           month.from,
           month.through,

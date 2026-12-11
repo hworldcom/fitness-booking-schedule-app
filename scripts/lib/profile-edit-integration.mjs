@@ -80,8 +80,7 @@ export async function rehearseProfileEditing({
   const accountPanel = page.locator(".account-menu-panel:not([hidden])");
   async function openAccountMenu() {
     if ((await accountTrigger.getAttribute("aria-expanded")) !== "true") {
-      await accountTrigger.focus();
-      await page.keyboard.press("Enter");
+      await accountTrigger.press("Enter");
     }
     await expect(accountTrigger).toHaveAttribute("aria-expanded", "true");
   }
@@ -89,8 +88,7 @@ export async function rehearseProfileEditing({
     await openAccountMenu();
     const link = accountPanel.getByRole("link", { name: label, exact: true });
     assert.equal(await link.getAttribute("href"), href);
-    await link.focus();
-    await page.keyboard.press("Enter");
+    await link.press("Enter");
     await expect(page).toHaveURL(base + href);
   }
   async function checkAccountHeader() {
@@ -578,9 +576,9 @@ export async function rehearseProfileEditing({
   await locationCard
     .getByRole("button", { name: "Save location", exact: true })
     .click();
-  await expect(locationCard.getByRole("status")).toContainText(
-    "Training location updated.",
-  );
+  await expect(
+    locationCard.locator(".coach-location-action-result.saved"),
+  ).toContainText("Training location updated.");
   await close();
   const [venue] =
     await database`select id,to_jsonb(updated_at)#>>'{}' stamp from app.coach_training_locations where profile_id=${coach.profileId}::uuid and is_primary`;
@@ -629,7 +627,7 @@ export async function rehearseProfileEditing({
   await canvas
     .getByRole("button", { name: "Profile settings", exact: true })
     .click();
-  await drawer.getByLabel("Discovery visibility").selectOption("hidden");
+  await drawer.getByLabel("Profile access").selectOption("hidden");
   await drawer
     .getByRole("button", { name: "Save profile details", exact: true })
     .click();
@@ -638,7 +636,7 @@ export async function rehearseProfileEditing({
   ).toBeVisible();
   await close();
   await expect(
-    canvas.getByText("Hidden profile · private preview", { exact: true }),
+    canvas.getByText("Private profile · owner preview", { exact: true }),
   ).toBeVisible();
   await expect(
     canvas.getByRole("heading", {
@@ -651,20 +649,122 @@ export async function rehearseProfileEditing({
   // Separate portraits retain the established immutable public Storage URL.
   // Publication gates remove their discovery/page; they cannot recall public bytes.
   assert.equal((await guest.request.get(portraitHref)).status(), 200);
+  const availabilityPage = await coach.context.newPage();
+  await availabilityPage.goto(
+    base + "/coach?view=schedule&section=availability",
+  );
+  await expect(
+    availabilityPage.getByRole("region", {
+      name: "Availability editor",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    availabilityPage.getByText(/Your profile is private/),
+  ).toBeVisible();
+  await availabilityPage
+    .getByRole("switch", { name: "Friday available", exact: true })
+    .uncheck();
+  await availabilityPage
+    .getByRole("button", { name: "Save availability", exact: true })
+    .click();
+  await expect(
+    availabilityPage.getByRole("heading", {
+      name: "Saved change",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await availabilityPage.reload();
+  await expect(
+    availabilityPage.getByRole("switch", {
+      name: "Friday available",
+      exact: true,
+    }),
+  ).not.toBeChecked();
+  assert.equal(
+    (
+      await database`select visibility from app.coach_profiles where profile_id=${coach.profileId}::uuid`
+    )[0].visibility,
+    "hidden",
+  );
+  for (const width of [1440, 375, 320]) {
+    await availabilityPage.setViewportSize({ width, height: 1000 });
+    assert.ok(
+      await availabilityPage.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    );
+    await availabilityPage.screenshot({
+      path: path.join(output, `private-owner-availability-${width}.png`),
+    });
+  }
+  await availabilityPage.close();
+  pass(
+    "approved private coach saves actual availability through the browser without public alias access; persisted reload and desktop/mobile widths pass",
+  );
+
   await canvas
     .getByRole("button", { name: "Profile settings", exact: true })
     .click();
-  await drawer.getByLabel("Discovery visibility").selectOption("visible");
+  await drawer.getByLabel("Profile access").selectOption("unlisted");
   await drawer
     .getByRole("button", { name: "Save profile details", exact: true })
     .click();
   await expect(
-    canvas.getByText("Visible profile", { exact: true }),
+    canvas.getByText("Link only · not on marketplace", { exact: true }),
+  ).toBeVisible();
+  await close();
+  await page.reload();
+  await expect(
+    canvas.getByText("Link only · not on marketplace", { exact: true }),
+  ).toBeVisible();
+  await publicPage.goto(base + publicPath);
+  await expect(publicPage.locator(".coach-website-name h1")).toHaveText(
+    publicName,
+  );
+  assert.equal((await guest.request.get(base + bannerUrl)).status(), 200);
+  for (const url of [
+    "/",
+    "/explore?q=" + encodeURIComponent(publicName),
+    "/explore?mode=map&q=" + encodeURIComponent(publicName),
+  ]) {
+    const response = await guest.request.get(base + url);
+    assert.equal(response.status(), 200);
+    assert.ok(
+      !(await response.text()).includes(publicPath),
+      "Unlisted alias leaked into marketplace " + url,
+    );
+  }
+  assert.equal(
+    (
+      await database`select marketplace_listed from app.coach_profiles where profile_id=${coach.profileId}::uuid`
+    )[0].marketplace_listed,
+    false,
+  );
+  pass(
+    "explicit Link only opt-in persists after reload; confirmed alias/banner stay public while Home and Explore exclude the coach",
+  );
+  await canvas
+    .getByRole("button", { name: "Profile settings", exact: true })
+    .click();
+  await drawer.getByLabel("Profile access").selectOption("marketplace");
+  await drawer
+    .getByRole("button", { name: "Save profile details", exact: true })
+    .click();
+  await expect(
+    canvas.getByText("Listed on marketplace", { exact: true }),
   ).toBeVisible();
   await close();
   await publicPage.reload();
   await expect(publicPage.locator(".coach-website-name h1")).toHaveText(
     publicName,
+  );
+  const marketplace = await guest.request.get(
+    base + "/explore?q=" + encodeURIComponent(publicName),
+  );
+  assert.ok(
+    (await marketplace.text()).includes(publicPath),
+    "Marketplace opt-in must restore directory link",
   );
   pass(
     "real public URL requires explicit consent; hiding revokes the canonical page/banner while preserving the existing public portrait URL contract",

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { withDatabaseConnection } from "../client";
+import { usingDatabaseConnection, type DatabaseConnection } from "../client";
 
 export type EmailAuthPurpose = "confirmation" | "login" | "recovery";
 export type ApplicationAuthPurpose = "ordinary" | "recovery";
@@ -94,14 +95,15 @@ export function currentApplicationAuthContinuation(
 export function currentApplicationAuthPurpose(
   subject: string,
   sessionId: string,
+  connection?: DatabaseConnection,
 ) {
-  return withDatabaseConnection(async ({ queryClient }) => {
+  return usingDatabaseConnection(async ({ queryClient }) => {
     const [row] = await queryClient<
       { result: ApplicationAuthPurpose | null }[]
     >`
       select app.current_application_auth_purpose(${subject}::uuid, ${sessionId}::uuid) as result`;
     return row.result;
-  });
+  }, connection);
 }
 
 export function revokeApplicationAuthSessions(

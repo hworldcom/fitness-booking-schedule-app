@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Eye, Settings2 } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import type { CoachProjection } from "@/domain/coaches";
 import type { CoachWorkspaceView } from "./coach-workspace-view";
 import { CoachWorkspaceFrame } from "./coach-workspace-frame";
@@ -37,21 +37,16 @@ export function CoachAvailabilityPanel({
             Set up coach profile
           </Link>
         </section>
-      ) : coach.visibility !== "visible" && !allowScheduleHistory ? (
-        <section className="coach-workspace-gate">
-          <Eye size={27} aria-hidden="true" />
-          <span className="eyebrow">PROFILE HIDDEN</span>
-          <h2>Publish your profile before offering times.</h2>
-          <p>
-            Hidden coaches cannot create public availability. Existing sessions
-            remain stored.
-          </p>
-          <Link className="button dark" href="/profile/coach">
-            Review profile visibility
-          </Link>
-        </section>
       ) : (
-        scheduleContent
+        <>
+          {coach.visibility === "hidden" && !allowScheduleHistory && (
+            <p className="coach-calendar-feedback" role="status">
+              Your profile is private. You can save working hours and days off
+              here. Your profile visibility stays unchanged.
+            </p>
+          )}
+          {scheduleContent}
+        </>
       )}
     </CoachWorkspaceFrame>
   );

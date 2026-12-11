@@ -254,6 +254,14 @@ const sections = [
     content: (
       <>
         <p>
+          Coaches choose Private, Link only or Marketplace access. Private
+          profiles are available only to their owner. Link-only profiles are
+          public through their shared link and support normal booking, but are
+          excluded from Home and Explore. Marketplace profiles also appear in
+          those discovery pages. Saving working hours does not change this
+          choice.
+        </p>
+        <p>
           Published coach pages, services, locations, portraits and selected
           media are public. Your private full name, account contact details and
           private training logs are not part of a public coach profile. Other
@@ -305,12 +313,41 @@ const sections = [
             </dd>
           </div>
           <div>
+            <dt>Coach assistant and voice</dt>
+            <dd>
+              Eligible coaches can send chat messages and the minimum authorized
+              app information needed for their request to OpenAI. Voice
+              recording starts only after you choose Record and permit
+              microphone access. When you stop recording, or reach the 30-second
+              limit, the recording is sent to OpenAI for transcription. Review
+              and edit the transcript before Send; recording or transcription
+              alone does not change app records. Cancelling cannot recall audio
+              that has already been sent. Our app keeps raw recordings and the
+              conversation in temporary memory, without saving them as audio
+              files or chat history. Minimal billing and command-outcome records
+              remain for spending controls and recovery. Optional playback uses
+              a local device voice; we do not select remote browser voice
+              services. OpenAI’s separate processing and retention rules are
+              described in its{" "}
+              <a href="https://developers.openai.com/api/docs/guides/your-data">
+                API data controls
+              </a>
+              .
+            </dd>
+          </div>
+          <div>
             <dt>Maps and place search</dt>
             <dd>
               Maps request resources from OpenFreeMap. Place search sends search
-              text and lookup parameters to Geoapify when used. These providers
-              receive technical request information such as an IP address.
-              Manual location entry remains available. See the{" "}
+              text and lookup parameters to Geoapify when used. If you ask the
+              coach assistant for a saved training location’s address, it sends
+              that saved map pin’s coordinates to Geoapify to look up an
+              approximate address. Adding or changing a training address through
+              the assistant sends the address text you provide to Geoapify to
+              find matching map points. Opening a pin’s external map link sends
+              that selected point to OpenStreetMap. These providers receive
+              technical request information such as an IP address. Manual
+              location entry remains available. See the{" "}
               <a href="https://openfreemap.org/privacy/">
                 OpenFreeMap privacy policy
               </a>{" "}
@@ -553,13 +590,16 @@ const sections = [
           in-product notice or email where appropriate.
         </p>
         <p>
-          This version takes effect on 26 November 2026 and adds Explore’s
-          browser-local saved coaches, view preference and optional Home and
-          Work locations. It retains combined Calendar connection and booking
-          sync setup, explicit Google calendar deletion and test-environment
-          naming. It includes optional Google sign-in, purpose-based retention,
-          manual privacy requests and the intended audience of people aged 16
-          and older.
+          This version takes effect on 5 December 2026 and explains
+          coach-assistant voice recording, transcript review and local playback,
+          alongside coach-assistant address lookup from saved training pins and
+          verified training-address changes. It retains Private, Link-only and
+          Marketplace coach profiles. It retains Explore’s browser-local saved
+          coaches, view preference and optional Home and Work locations. It
+          retains combined Calendar connection and booking sync setup, explicit
+          Google calendar deletion and test-environment naming. It includes
+          optional Google sign-in, purpose-based retention, manual privacy
+          requests and the intended audience of people aged 16 and older.
         </p>
       </>
     ),
@@ -580,7 +620,7 @@ export function PrivacyNotice() {
         </p>
         <p className="privacy-date">
           Effective and last updated{" "}
-          <time dateTime="2026-11-26">26 November 2026</time>
+          <time dateTime="2026-12-05">5 December 2026</time>
         </p>
       </header>
 

@@ -10,7 +10,7 @@ import {
   type CoachPortraitReference,
 } from "@/profile-images/contracts";
 import type { AuthorizedActor } from "@/server/authorization/contracts";
-import { withDatabaseConnection, type DatabaseConnection } from "../client";
+import { usingDatabaseConnection, type DatabaseConnection } from "../client";
 import {
   coachApplications,
   coachProfiles,
@@ -85,12 +85,14 @@ function isRetryableSchedulingContention(error: unknown) {
 export async function withActorDatabaseContext<T>(
   actor: AuthorizedActor,
   work: (transaction: ActorDatabaseTransaction) => Promise<T>,
+  connection?: DatabaseConnection,
 ) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await withDatabaseConnection(({ db }) =>
-        db.transaction(async (transaction) => {
-          await transaction.execute(sql`
+      return await usingDatabaseConnection(
+        ({ db }) =>
+          db.transaction(async (transaction) => {
+            await transaction.execute(sql`
         select
           set_config('app.current_auth_user_id', ${actor.authUserId}, true),
           set_config('app.current_profile_id', ${actor.profileId}, true),
@@ -98,21 +100,22 @@ export async function withActorDatabaseContext<T>(
           set_config('app.current_run_role', ${actor.runRole}, true)
       `);
 
-          const validation = await transaction.execute<{
-            is_valid: boolean;
-          }>(sql`
+            const validation = await transaction.execute<{
+              is_valid: boolean;
+            }>(sql`
         select app.authorized_actor_context_valid(
           ${actor.profileId}::uuid,
           ${actor.runId}::uuid,
           ${actor.runRole}::text
         ) as is_valid
       `);
-          if (validation[0]?.is_valid !== true) {
-            throw new ActorContextRejectedError();
-          }
+            if (validation[0]?.is_valid !== true) {
+              throw new ActorContextRejectedError();
+            }
 
-          return work(transaction);
-        }),
+            return work(transaction);
+          }),
+        connection,
       );
     } catch (error) {
       if (attempt >= 3 || !isRetryableSchedulingContention(error)) throw error;

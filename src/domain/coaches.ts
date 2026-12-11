@@ -52,6 +52,8 @@ export type CoachProfileInput = Readonly<{
   disciplines: readonly CoachDiscipline[];
   timezone: string;
   visibility: CoachVisibility;
+  /** Omitted by older clients so an existing listing choice is retained. */
+  marketplaceListed?: boolean;
   selectedGymId: string | null;
   independentLocation: Readonly<{
     label: string;
@@ -126,6 +128,7 @@ export type CoachProjection = Readonly<{
     confirmedAt: string;
   }>;
   visibility: "visible" | "hidden";
+  marketplaceListed?: boolean;
   recordSource: "fixture" | "user";
   trustKind: CoachTrustKind | null;
   portraitUrl: string | null;
@@ -428,7 +431,10 @@ export function validateCoachProfileInput(input: {
   const displayName = normalizeSingleLine(input.displayName);
   const bio = normalizeParagraph(input.bio);
   const timezone = normalizeSingleLine(input.timezone);
-  const visibility = input.visibility;
+  const visibility =
+    input.visibility === "unlisted" || input.visibility === "marketplace"
+      ? "visible"
+      : input.visibility;
   const selectedGymId = normalizeSingleLine(input.selectedGymId) || null;
   const requestedDisciplines = input.disciplines ?? [];
   const disciplines = Array.from(
@@ -529,6 +535,11 @@ export function validateCoachProfileInput(input: {
       disciplines: Object.freeze(disciplines),
       timezone,
       visibility: visibility as CoachVisibility,
+      ...(input.visibility === "unlisted"
+        ? { marketplaceListed: false }
+        : input.visibility === "marketplace"
+          ? { marketplaceListed: true }
+          : {}),
       selectedGymId,
       independentLocation,
     }),
