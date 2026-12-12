@@ -31,6 +31,8 @@ export type AssistantUsage = Readonly<{
   reference: string;
   inputTokens: number;
   outputTokens: number;
+  cachedInputTokens?: number;
+  cacheWriteInputTokens?: number;
 }>;
 export type AssistantProviderEvent =
   | Readonly<{ type: "text"; text: string }>

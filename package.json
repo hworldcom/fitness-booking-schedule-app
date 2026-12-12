@@ -36,6 +36,8 @@
     "test:assistant-db": "node scripts/rehearse-assistant-runtime-database.mjs",
     "test:ai-budget-terms-db": "node scripts/rehearse-ai-budget-terms-database.mjs",
     "test:ai-budget-db": "node scripts/rehearse-ai-budget-database.mjs",
+    "test:ai-usd-budget-db": "node scripts/rehearse-usd-ai-budget-database.mjs",
+    "assistant:usage": "node scripts/inspect-ai-usage.mjs",
     "test:premium-ai-access-db": "node scripts/rehearse-premium-ai-access-database.mjs",
     "test:db": "DATABASE_TEST_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres tsx --conditions=react-server --test --test-concurrency=1 tests/database/*.test.ts",
     "test:auth": "node scripts/rehearse-local-email-auth.mjs",
