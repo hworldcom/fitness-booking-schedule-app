@@ -321,6 +321,66 @@ function countedWire(transport: typeof fetch): typeof fetch {
       ? Response.json({ object: "response.input_tokens", input_tokens: 4096 })
       : transport(url, init);
 }
+test("OpenAI cache reads and writes remain disjoint, authoritative financial metadata", async () => {
+  for (const [details, valid] of [
+    [{ cached_tokens: 6, cache_write_tokens: 2 }, true],
+    [{ cached_tokens: 0, cache_write_tokens: 0 }, true],
+    [{ cached_tokens: 8, cache_write_tokens: 3 }, false],
+    [{ cached_tokens: -1, cache_write_tokens: 0 }, false],
+    [{ cached_tokens: "6", cache_write_tokens: 0 }, false],
+    [{ cached_tokens: 0, cache_write_tokens: 0.1 }, false],
+  ] as const) {
+    const provider = openAIProvider("fixture", async () =>
+      streamResponse(
+        sse([], "resp_cache", {
+          usage: {
+            input_tokens: 10,
+            output_tokens: 5,
+            input_tokens_details: details,
+          },
+        }),
+      ),
+    );
+    const read = async () => {
+      const events = [];
+      for await (const event of provider
+        .prepare([{ role: "user", text: "Hello" }], [], "general")
+        .stream(new AbortController().signal))
+        events.push(event);
+      return events;
+    };
+    if (!valid) await assert.rejects(read());
+    else {
+      const complete = (await read()).find((x) => x.type === "complete");
+      assert.equal(complete?.usage.cachedInputTokens, details.cached_tokens);
+      assert.equal(
+        complete?.usage.cacheWriteInputTokens,
+        details.cache_write_tokens,
+      );
+      assert.equal(complete?.usage.inputTokens, 10);
+    }
+  }
+  const provider = openAIProvider("fixture", async () =>
+    streamResponse(
+      sse([], "resp_old_cache", {
+        usage: {
+          input_tokens: 10,
+          output_tokens: 5,
+          input_tokens_details: { cached_tokens: 6 },
+        },
+      }),
+    ),
+  );
+  for await (const event of provider
+    .prepare([{ role: "user", text: "Hello" }], [], "general")
+    .stream(new AbortController().signal))
+    if (event.type === "complete")
+      assert.equal(
+        event.usage.cachedInputTokens,
+        undefined,
+        "missing cache-write evidence must not imply zero writes",
+      );
+});
 test("same executor and tool semantics work through OpenAI wire and a different provider protocol", async () => {
   for (const kind of ["openai", "different"]) {
     for (const channel of ["chat", "voice"] as const) {

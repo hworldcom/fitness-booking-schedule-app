@@ -13,6 +13,8 @@ import {
 } from "@/server/assistant/contracts";
 import { assistantRecord } from "@/domain/assistant";
 
+const cacheMetadataSupport = new WeakMap<postgres.Sql, boolean>();
+
 export async function assistantPremium(tx: ActorDatabaseTransaction) {
   const rows = await tx.execute<{ value: unknown }>(
     sql`select app.current_premium_ai_access() value`,
@@ -152,6 +154,33 @@ export async function settleAssistantBudget(
             outputTokens: usage.outputTokens,
           }
         : null;
+      if (
+        usage &&
+        (usage.cachedInputTokens !== undefined ||
+          usage.cacheWriteInputTokens !== undefined)
+      ) {
+        // A rolling deployment may still use the original SQL. Its complete
+        // input count is a conservative fallback; never strand a valid charge
+        // by sending new metadata to the old strict receipt shape.
+        let supported = cacheMetadataSupport.get(db);
+        if (supported === undefined) {
+          const [schema] =
+            await db`select to_regprocedure('app.settle_ai_budget_with_cache(uuid,uuid,jsonb)') is not null supported`;
+          supported = schema?.supported === true;
+          cacheMetadataSupport.set(db, supported);
+        }
+        if (supported) {
+          const [row] =
+            await db`select app.settle_ai_budget_with_cache(${operation}::uuid,${config.authority}::uuid,${db.json(
+              {
+                ...payload,
+                cachedInputTokens: usage.cachedInputTokens ?? 0,
+                cacheWriteInputTokens: usage.cacheWriteInputTokens ?? 0,
+              },
+            )}::jsonb) value`;
+          return assistantRecord(row?.value) && row.value.state === "settled";
+        }
+      }
       const [row] =
         await db`select app.settle_ai_budget(${operation}::uuid,${config.authority}::uuid,${db.json(payload)}::jsonb) value`;
       return assistantRecord(row?.value) && row.value.state === "settled";

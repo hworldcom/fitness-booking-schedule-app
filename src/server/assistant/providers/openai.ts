@@ -34,8 +34,8 @@ export function openAIProvider(
         typeof p.outputPerMillion === "string" &&
         Number.isFinite(Number(p.inputPerMillion)) &&
         Number.isFinite(Number(p.outputPerMillion)) &&
-        Number(p.inputPerMillion) >= 0.25 &&
-        Number(p.outputPerMillion) >= 0.75
+        Number(p.inputPerMillion) >= 0.1 &&
+        Number(p.outputPerMillion) >= 0.5
       );
     },
     prepare(
@@ -293,6 +293,31 @@ export function openAIProvider(
                       throw new AssistantError("invalid");
                   }
                   if (requested.length > 1) throw new AssistantError("invalid");
+                  const details = value.usage.input_tokens_details;
+                  let cacheUsage = {};
+                  if (details !== undefined) {
+                    if (!assistantRecord(details))
+                      throw new AssistantError("invalid");
+                    const cached = details.cached_tokens ?? 0;
+                    const written = details.cache_write_tokens ?? 0;
+                    if (
+                      !Number.isSafeInteger(cached) ||
+                      !Number.isSafeInteger(written) ||
+                      Number(cached) < 0 ||
+                      Number(written) < 0 ||
+                      Number(cached) + Number(written) >
+                        Number(value.usage.input_tokens)
+                    )
+                      throw new AssistantError("invalid");
+                    if (
+                      details.cached_tokens !== undefined &&
+                      details.cache_write_tokens !== undefined
+                    )
+                      cacheUsage = {
+                        cachedInputTokens: Number(cached),
+                        cacheWriteInputTokens: Number(written),
+                      };
+                  }
                   yield {
                     type: "complete",
                     calls: requested,
@@ -302,6 +327,7 @@ export function openAIProvider(
                         .digest("hex"),
                       inputTokens: Number(value.usage.input_tokens),
                       outputTokens: Number(value.usage.output_tokens),
+                      ...cacheUsage,
                     },
                   };
                   return;
