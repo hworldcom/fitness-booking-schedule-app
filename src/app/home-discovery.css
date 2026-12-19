@@ -1,0 +1,539 @@
+.movx-hero {
+  --equipment: url("/images/home/combat-equipment.webp");
+  --hero-ink: #27112f;
+  --paper: #fffaff;
+  --lime: #deff61;
+  --hero-accent: #511862;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-height: clamp(530px, calc(100svh - 138px), 780px);
+  padding: 55px 24px 73px;
+  background:
+    radial-gradient(
+      ellipse 53% 78% at 100% 100%,
+      #7937dc 0%,
+      #a34ce7 28%,
+      #df77d2a6 58%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 42% 69% at 100% 0%,
+      #be70f5e8 0%,
+      #ed81c6a6 34%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 63% 84% at 30% 30%,
+      #fff279 0%,
+      #ffe052b0 59%,
+      transparent 100%
+    ),
+    linear-gradient(
+      112deg,
+      #ffed64 0%,
+      #ffdc47 54%,
+      #ffab73 71%,
+      #e877bf 86%,
+      #a950e2 100%
+    );
+  box-sizing: border-box;
+}
+.movx-hero .movx-backdrop {
+  --park-props: url("/images/home/park-and-medicine-ball.webp");
+  --reel-stills: url("/images/home/training-stills.webp");
+  --athletes-and-gi: url("/images/home/martial-arts-portraits.webp");
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.movx-hero .movx-orbit {
+  position: absolute;
+  height: 33%;
+  border: 1px solid #ffbded85;
+  border-radius: 50%;
+  transform: rotate(-27deg);
+}
+.movx-hero .orbit-near {
+  bottom: 1%;
+  left: -14%;
+  width: 55%;
+  border-color: #87275a6b;
+}
+.movx-hero .orbit-far {
+  top: 0;
+  right: -20%;
+  width: 45%;
+}
+.movx-hero .movx-float {
+  --travel: 1;
+  position: absolute;
+  width: var(--size);
+  aspect-ratio: 1;
+  background-image: var(--art, var(--equipment));
+  background-size: 200% 200%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 21px 20px #11072366);
+  animation: var(--motion, movx-float) calc(var(--cycle) * var(--tempo, 1))
+    ease-in-out calc(var(--delay) + var(--phase, 0s)) infinite;
+}
+.movx-hero .movx-foliage {
+  --art: var(--park-props);
+  --motion: movx-branch;
+  --size: clamp(148px, 22vw, 225px);
+  --cycle: 13s;
+  --delay: -2s;
+  opacity: 0.8;
+  filter: drop-shadow(0 11px 16px #21133660);
+}
+.movx-hero .movx-plane-leaves {
+  --tilt: 13deg;
+  --turn: -8deg;
+  top: -19%;
+  left: -9%;
+  transform-origin: 12% 9%;
+  background-position: left top;
+}
+.movx-hero .movx-palm-leaves {
+  --tilt: -7deg;
+  --turn: 9deg;
+  --cycle: 16s;
+  --delay: -8s;
+  top: -17%;
+  right: -9%;
+  transform-origin: 88% 8%;
+  background-position: right top;
+}
+.movx-hero .movx-reel {
+  position: absolute;
+  width: var(--width);
+  aspect-ratio: 9 / 15;
+  border: 2px solid #fff1d9;
+  border-radius: 9px;
+  box-shadow: 0 11px 20px #240a404d;
+  background-repeat: no-repeat;
+  background-image: var(--reel-stills);
+  background-size: auto 100%;
+  animation: movx-reel-tilt calc(var(--cycle) * var(--tempo, 1)) ease-in-out
+    calc(var(--delay) + var(--phase, 0s)) infinite;
+}
+.movx-hero .movx-reel-dojo {
+  --width: clamp(55px, 7.8vw, 83px);
+  --tilt: -16deg;
+  --turn: 9deg;
+  --cycle: 8.3s;
+  --delay: -1s;
+  top: 21%;
+  left: 12%;
+  background-position: 8.33% center;
+}
+.movx-hero .movx-reel-park {
+  --width: clamp(60px, 8.3vw, 91px);
+  --tilt: 15deg;
+  --turn: -10deg;
+  --cycle: 10.4s;
+  --delay: -5s;
+  right: 15%;
+  bottom: 13%;
+  background-position: 91.67% center;
+}
+.movx-hero .movx-ball {
+  position: absolute;
+  bottom: -5px;
+  left: 0;
+  width: clamp(43px, 7vw, 75px);
+  aspect-ratio: 1;
+  transform: translateX(-140%);
+  background: var(--park-props) left bottom / 200% 200% no-repeat;
+  filter: drop-shadow(0 9px 13px #200a396b);
+}
+.movx-hero .movx-glove {
+  --size: clamp(85px, 10.5vw, 116px);
+  --tilt: 13deg;
+  --turn: -16deg;
+  --sway: 34px;
+  --lift: -27px;
+  --cycle: 5.4s;
+  --delay: -0.5s;
+  left: 14%;
+  bottom: -2%;
+  background-position: left top;
+}
+.movx-hero .movx-pads {
+  --size: clamp(87px, 11vw, 119px);
+  --tilt: -15deg;
+  --turn: 16deg;
+  --sway: -29px;
+  --lift: 24px;
+  --cycle: 5.8s;
+  --delay: -2.6s;
+  top: -3%;
+  right: 12%;
+  background-position: right top;
+}
+.movx-hero .movx-wraps {
+  --size: clamp(72px, 9.5vw, 93px);
+  --tilt: 18deg;
+  --turn: -21deg;
+  --sway: 27px;
+  --lift: 27px;
+  --cycle: 6.4s;
+  --delay: -2s;
+  top: -7%;
+  left: 13%;
+  background-position: left bottom;
+}
+.movx-hero .movx-mouthguard {
+  --size: clamp(64px, 8.5vw, 88px);
+  --tilt: -16deg;
+  --turn: 22deg;
+  --sway: -27px;
+  --lift: -29px;
+  --cycle: 5.6s;
+  --delay: -3.2s;
+  bottom: -3%;
+  right: 17%;
+  background-position: right bottom;
+}
+.movx-hero .movx-gi {
+  --art: var(--athletes-and-gi);
+  --size: clamp(108px, 15vw, 161px);
+  --tilt: -20deg;
+  --turn: 15deg;
+  --sway: 32px;
+  --lift: -29px;
+  --cycle: 6.2s;
+  --delay: -1.6s;
+  top: 7%;
+  left: 1%;
+  background-position: right bottom;
+}
+.movx-hero .movx-jiu-jitsu {
+  --art: var(--athletes-and-gi);
+  --motion: movx-stance-shift;
+  --size: clamp(215px, 29vw, 390px);
+  --tilt: 1deg;
+  --turn: -1deg;
+  --sway: 9px;
+  --lift: -8px;
+  --cycle: 9.1s;
+  --delay: -2s;
+  bottom: -6%;
+  left: clamp(-90px, -7vw, -35px);
+  transform-origin: 53% 97%;
+  background-position: left top;
+}
+.movx-hero .movx-boxer {
+  --art: var(--athletes-and-gi);
+  --motion: movx-boxer-step;
+  --size: clamp(218px, 28vw, 380px);
+  --tilt: -1deg;
+  --turn: 1deg;
+  --sway: -9px;
+  --lift: -8px;
+  --cycle: 10.1s;
+  --delay: -5s;
+  bottom: -6%;
+  right: clamp(-90px, -7vw, -35px);
+  transform-origin: 54% 99%;
+  background-position: right top;
+}
+.movx-hero .movx-muay-thai {
+  --art: var(--athletes-and-gi);
+  --motion: movx-athlete-lean;
+  --size: clamp(127px, 21vw, 205px);
+  --tilt: -4deg;
+  --turn: 2deg;
+  --sway: -8px;
+  --lift: -7px;
+  --cycle: 8.6s;
+  --delay: -1s;
+  top: 1%;
+  right: -3.5%;
+  transform-origin: 43% 85%;
+  mask-image: linear-gradient(#000 69%, transparent 98%);
+  background-position: left bottom;
+}
+@keyframes movx-float {
+  0%,
+  100% {
+    transform: rotate(var(--tilt));
+  }
+  32% {
+    transform: translate(
+        calc(var(--sway) * var(--travel) * 0.55),
+        calc(var(--lift) * var(--travel))
+      )
+      rotate(calc(var(--tilt) + var(--turn)));
+  }
+  64% {
+    transform: translate(
+        calc(var(--sway) * var(--travel)),
+        calc(var(--lift) * var(--travel) * 0.28)
+      )
+      rotate(calc(var(--tilt) - var(--turn) * 0.55));
+  }
+  84% {
+    transform: translate(
+        calc(var(--sway) * var(--travel) * 0.42),
+        calc(var(--lift) * var(--travel) * -0.23)
+      )
+      rotate(calc(var(--tilt) - var(--turn) * 0.25));
+  }
+}
+@keyframes movx-branch {
+  0%,
+  100% {
+    transform: rotate(var(--tilt));
+  }
+  44% {
+    transform: rotate(calc(var(--tilt) + var(--turn)));
+  }
+  72% {
+    transform: rotate(calc(var(--tilt) - var(--turn) * 0.3));
+  }
+}
+@keyframes movx-reel-tilt {
+  0%,
+  100% {
+    transform: translateY(3px) rotate(var(--tilt));
+  }
+  38% {
+    transform: translate(-4px, -9px) rotate(calc(var(--tilt) + var(--turn)));
+  }
+  68% {
+    transform: translate(3px, -3px)
+      rotate(calc(var(--tilt) - var(--turn) * 0.2));
+  }
+}
+@keyframes movx-stance-shift {
+  0%,
+  100% {
+    transform: rotate(var(--tilt));
+  }
+  38%,
+  54% {
+    transform: translate(calc(14px * var(--travel)), -5px) rotate(-4deg);
+  }
+  78% {
+    transform: translate(calc(-4px * var(--travel)), -1px) rotate(2deg);
+  }
+}
+@keyframes movx-boxer-step {
+  0%,
+  100% {
+    transform: rotate(var(--tilt));
+  }
+  20% {
+    transform: translate(calc(-9px * var(--travel)), -14px) rotate(-3deg);
+  }
+  34% {
+    transform: translate(calc(-13px * var(--travel)), -4px) rotate(-2deg);
+  }
+  67% {
+    transform: translate(calc(7px * var(--travel)), -9px) rotate(2deg);
+  }
+  84% {
+    transform: translate(calc(3px * var(--travel)), -2px) rotate(0);
+  }
+}
+@keyframes movx-athlete-lean {
+  0%,
+  100% {
+    transform: rotate(var(--tilt));
+  }
+  30% {
+    transform: translate(calc(-10px * var(--travel)), 4px) rotate(-10deg);
+  }
+  72% {
+    transform: translate(calc(4px * var(--travel)), -7px) rotate(3deg);
+  }
+}
+.movx-hero .movx-copy {
+  position: relative;
+  text-align: center;
+  width: min(100%, 720px);
+  min-width: 0;
+}
+.movx-hero h1 {
+  margin: 0;
+  font: 800 clamp(40px, 6.35vw, 76px)/0.99 var(--font-display);
+  letter-spacing: -0.048em;
+  color: var(--hero-ink);
+  text-wrap: balance;
+}
+.movx-hero h1 span {
+  display: block;
+  color: var(--hero-accent);
+}
+.movx-hero p {
+  margin: 23px auto 28px;
+  max-width: 29ch;
+  color: var(--hero-ink);
+  font-size: clamp(15px, 2.45vw, 20px);
+  text-wrap: balance;
+}
+.movx-hero .movx-search-form {
+  display: flex;
+  gap: 4px;
+  width: min(100%, 450px);
+  margin-inline: auto;
+  padding: 4px;
+  border: 1px solid #351641c9;
+  border-radius: 100px;
+  background: #fffaff;
+  box-shadow: 0 6px 21px #5517403b;
+}
+.movx-hero .movx-search-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 clamp(10px, 3vw, 18px);
+  border: 0;
+  border-radius: 100px;
+  color: var(--hero-ink);
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+}
+.movx-hero .movx-search-form input::placeholder {
+  color: #73617b;
+}
+.movx-hero .movx-search {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px clamp(11px, 2.6vw, 20px);
+  border: 1px solid #351641c9;
+  border-radius: 100px;
+  color: #141a06;
+  background: var(--lime);
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.movx-hero .movx-search:hover {
+  background: #e9ff91;
+}
+.movx-hero .movx-search:focus-visible,
+.movx-hero .movx-motion-button:focus-visible {
+  outline: 3px solid #511862;
+  outline-offset: 4px;
+}
+.movx-hero .movx-search-form input:focus-visible {
+  outline: 2px solid #511862;
+  outline-offset: -2px;
+}
+.movx-hero .movx-search svg {
+  width: 19px;
+  height: 19px;
+}
+.movx-hero .movx-motion-button {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid #bca3dca6;
+  border-radius: 50%;
+  color: var(--paper);
+  background: #1d102f;
+}
+.movx-hero .movx-play-icon,
+.movx-hero[data-motion-paused] .movx-pause-icon {
+  display: none;
+}
+.movx-hero[data-motion-paused] .movx-play-icon {
+  display: block;
+}
+.movx-hero[data-motion-paused] :is(.movx-float, .movx-reel) {
+  animation-play-state: paused;
+}
+.movx-hero:not([data-motion-ready]) :is(.movx-float, .movx-reel) {
+  animation: none;
+  transform: rotate(var(--tilt));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .movx-hero[data-motion-ready] .movx-motion-button {
+    display: grid;
+  }
+}
+
+@media (max-width: 700px) {
+  .movx-hero {
+    min-height: 470px;
+    padding: 122px 20px 154px;
+  }
+  .movx-hero .movx-float {
+    --travel: 0.56;
+  }
+  .movx-hero .movx-gi {
+    --size: 105px;
+    top: 1%;
+    left: 0;
+  }
+  .movx-hero .movx-muay-thai {
+    --size: 136px;
+    top: 0;
+    right: -4%;
+  }
+  .movx-hero .movx-jiu-jitsu {
+    --size: 176px;
+    bottom: -6%;
+    left: -10%;
+  }
+  .movx-hero .movx-boxer {
+    --size: 171px;
+    bottom: -6%;
+    right: -10%;
+  }
+  .movx-hero .movx-pads {
+    --size: 67px;
+    top: -1%;
+    right: 36%;
+  }
+  .movx-hero .movx-foliage {
+    --size: 126px;
+    top: -12%;
+  }
+  .movx-hero .movx-reel-dojo {
+    --width: 46px;
+    top: 38%;
+    left: -14px;
+  }
+  .movx-hero .movx-reel-park {
+    --width: 47px;
+    right: -12px;
+    bottom: 24%;
+  }
+  .movx-hero .movx-glove,
+  .movx-hero .movx-wraps,
+  .movx-hero .movx-mouthguard {
+    display: none;
+  }
+}
+@media (max-width: 355px) {
+  .movx-hero h1 {
+    font-size: 35px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .movx-hero :is(.movx-float, .movx-reel) {
+    animation: none;
+    transform: rotate(var(--tilt));
+  }
+  .movx-hero .movx-ball {
+    display: none;
+  }
+  .movx-hero .movx-motion-button {
+    display: none;
+  }
+}

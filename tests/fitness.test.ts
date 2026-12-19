@@ -12,10 +12,7 @@ import {
   marketplaceDiscipline,
   DISCIPLINE_SEARCH_PATTERN,
 } from "@/features/coaches/discipline-search-contract";
-import {
-  homeDirectoryHref,
-  normalizeHomeSearch,
-} from "@/features/coaches/home-marketplace-contract";
+import { legacyHomeDestination } from "@/features/coaches/home-marketplace-contract";
 import { PublicMarketplaceSearch } from "@/features/coaches/public-marketplace-search";
 import { fitnessDemoCoachSeedSql } from "../scripts/lib/demo-coach-fixtures";
 import { seedBeforeFitness } from "../scripts/lib/seed-compatibility.mjs";
@@ -27,9 +24,10 @@ test("Fitness works across canonical filtering, shortcut selection and owner val
   const pattern = new RegExp("^(?:" + DISCIPLINE_SEARCH_PATTERN + ")$");
   assert.equal(pattern.test("fitness"), true);
   assert.equal(pattern.test("Yoga"), false);
-  const { filters: search } = normalizeHomeSearch({ discipline: "fitness" });
-  assert.equal(search.discipline, "Fitness");
-  assert.equal(homeDirectoryHref(search), "/?discipline=Fitness");
+  assert.equal(
+    legacyHomeDestination({ discipline: "fitness" }),
+    "/explore?discipline=Fitness",
+  );
   assert.equal(
     normalizeCoachDirectoryFilters({ discipline: "Fitness" }).discipline,
     "Fitness",

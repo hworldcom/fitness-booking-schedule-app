@@ -17,6 +17,7 @@ import { chromium, expect as playwrightExpect } from "@playwright/test";
 const expect = playwrightExpect.configure({ timeout: 15000 });
 
 const refreshOnly = process.argv.includes("--refresh-recovery");
+const guideOnly = process.argv.includes("--get-started");
 const countsOnly = process.argv.includes("--connection-counts") || refreshOnly;
 const myCoachesOnly = process.argv.includes("--my-coaches") || countsOnly;
 const root = process.cwd(),
@@ -36,7 +37,7 @@ const record = (name) => {
   checks.push(name);
   console.log(`PASS ${name}`);
 };
-try {
+rehearsal: try {
   await mkdir(output, { recursive: true });
   await writeFile(
     path.join(output, "recovery.json"),
@@ -80,6 +81,10 @@ try {
     .replace(
       'slug: "fixture", name:',
       'slug: actor === "dataset" ? "fixture-dataset" : "fixture", name:',
+    )
+    .replace(
+      'coachAccessStatus:\n        actor === "suspended"',
+      'coachAccessStatus:\n        actor === "demo" ? "demo" : actor === "rejected" ? "rejected" : actor === "suspended"',
     );
   await writeFile(
     path.join(checkout, "src/tests-fixtures/schedule-auth.ts"),
@@ -99,8 +104,10 @@ try {
       if(fault==="workspace-unavailable") return {status:"unavailable"} as const;
       if(fault==="workspace-forbidden") return {status:"forbidden"} as const;
       if(actor.status!=="authorized"||session.status!=="signed-in") return {status:actor.status} as const;
-      return {status:"authorized" as const,coach:fault==="missing-profile"?null:{...AVAILABILITY_COACH,visibility:fault==="hidden-profile"?"hidden":"visible"},
-        rules:[],slots:[],actorScope:[session.subject,"profile-id","run-id",actor.role].join(":"),
+      const location=AVAILABILITY_COACH.locations[0];
+      const rule={id:"weekly-rule",locationId:location.id,locationUpdatedAt:location.updatedAt,isoWeekday:1,localStartTime:"10:00",coachTimezone:"Europe/Berlin"};
+      return {status:"authorized" as const,coach:fault==="missing-profile"?null:{...AVAILABILITY_COACH,visibility:["hidden-profile","hidden-with-hours","inactive-venue"].includes(fault)?"hidden":"visible",marketplaceListed:fault!=="link-only",locations:fault==="inactive-venue"?[{...location,status:"inactive"}]:AVAILABILITY_COACH.locations},
+        rules:["hidden-with-hours","link-only","inactive-venue"].includes(fault)?[rule]:[],slots:[],actorScope:[session.subject,"profile-id","run-id",actor.role].join(":"),
         actorIdentity:[actor.profile.slug,actor.demoRun.slug,actor.role].join(":"),ownerDisplayName:actor.profile.slug==="fixture-other"?"Other owner":"Schedule Coach",
         coachAccess:{status:actor.coachAccessStatus,submittedAt:null,decisionReason:null,verificationPolicyVersion:null}};
     }
@@ -196,6 +203,7 @@ try {
   }
   for (const name of [
     "src/app/coach/page.tsx",
+    "src/app/coach/get-started/page.tsx",
     "src/app/coach/workspace-page.tsx",
     "src/app/coach-marketplace-actions.ts",
     "src/app/coach/athletes/page.tsx",
@@ -471,6 +479,283 @@ try {
     page
       .getByRole("button", { name: "Refresh fixture account", exact: true })
       .click();
+  if (!myCoachesOnly) {
+    const guideHref = "/coach/get-started";
+    const guide = page.locator(".coach-guide");
+    const progress = guide.getByRole("progressbar");
+    const expectSetupSteps = async (completion) => {
+      const steps = guide.locator(".coach-guide-steps").getByRole("listitem");
+      await expect(steps).toHaveCount(completion.length);
+      await expect(progress).toHaveAttribute(
+        "value",
+        String(completion.filter(Boolean).length),
+      );
+      for (const [index, completed] of completion.entries()) {
+        const step = steps.nth(index);
+        const marker = step.locator(".coach-guide-step-number");
+        await expect(marker).toHaveText(completed ? "" : String(index + 1));
+        await expect(marker.locator("svg")).toHaveCount(completed ? 1 : 0);
+        await expect(step.getByText("Completed", { exact: true })).toHaveCount(
+          completed ? 1 : 0,
+        );
+      }
+    };
+    const bookingSite = guide.getByRole("link", {
+      name: "My booking site",
+      exact: true,
+    });
+    const upcoming = guide.getByRole("region", { name: "Coming soon" });
+    for (const width of [1440, 900, 375, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await cookie("owner", "missing-profile");
+      await open("/coach");
+      const navigation = page.getByRole("navigation", {
+        name: width > 760 ? "Main navigation" : "Mobile navigation",
+        exact: true,
+      });
+      const entry = page.locator(
+        width > 760
+          ? ".authenticated-sidebar > .coach-setup-entry"
+          : ".coach-workspace-quick-links > .coach-setup-entry",
+      );
+      const mainDestinations =
+        width > 760
+          ? navigation
+          : navigation.locator(".workspace-mobile-destinations");
+      await expect(
+        mainDestinations.getByRole("link", { name: "Home", exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        mainDestinations.getByRole("link", {
+          name: "Get started",
+          exact: true,
+        }),
+      ).toHaveCount(0);
+      await entry.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(base + guideHref);
+      await expect(entry).toHaveAttribute("aria-current", "page");
+      await expect(
+        mainDestinations.locator('[aria-current="page"]'),
+      ).toHaveCount(0);
+      assert.equal(
+        await entry.evaluate((link) => getComputedStyle(link).backgroundColor),
+        "rgb(222, 255, 97)",
+      );
+      assert.equal(
+        await guide.evaluate((panel) => getComputedStyle(panel).color),
+        "rgb(39, 17, 47)",
+      );
+      for (const name of [
+        "Let’s get started",
+        "Your next steps",
+        "Recommended for you",
+      ])
+        await expect(
+          guide.getByRole("heading", { name, exact: true }),
+        ).toBeVisible();
+      await expectSetupSteps([false, false, false]);
+      await expect(bookingSite).toBeVisible();
+      await expect(bookingSite).toHaveAttribute("href", "/profile/coach");
+      if (width === 1440) {
+        const welcome = await guide
+          .getByRole("heading", { level: 1 })
+          .boundingBox();
+        const shortcut = await bookingSite.boundingBox();
+        assert.ok(
+          welcome && shortcut && shortcut.x >= welcome.x + welcome.width,
+        );
+        assert.ok(
+          shortcut.y < welcome.y + welcome.height &&
+            shortcut.y + shortcut.height > welcome.y,
+        );
+      }
+      await expect(upcoming.getByRole("heading", { level: 2 })).toBeVisible();
+      await expect(upcoming.getByRole("heading", { level: 3 })).toHaveText([
+        "Promo codes",
+        "Email and SMS campaigns",
+        "Class packs",
+        "Stripe integration",
+      ]);
+      await expect(upcoming.locator("a, button, [tabindex]")).toHaveCount(0);
+      const cardRows = await upcoming
+        .getByRole("listitem")
+        .evaluateAll((cards) =>
+          cards.map((card) => card.getBoundingClientRect().top),
+        );
+      const expectedColumns = width > 1100 ? 4 : width > 700 ? 2 : 1;
+      assert.equal(new Set(cardRows).size, cardRows.length / expectedColumns);
+      await expect(
+        guide.getByText("Set up your profile first.", { exact: true }),
+      ).toHaveCount(2);
+      const profile = guide.getByRole("link", { name: "Set up profile" });
+      await expect(profile).toHaveAttribute("href", "/profile/coach");
+      await profile.focus();
+      assert.equal(
+        await profile.evaluate((link) => getComputedStyle(link).outlineStyle),
+        "solid",
+      );
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      if (width <= 760) {
+        const assistant = await page
+          .locator(".assistant-entry-floating")
+          .boundingBox();
+        const mobileBar = await navigation.boundingBox();
+        assert.ok(
+          assistant &&
+            mobileBar &&
+            assistant.y + assistant.height <= mobileBar.y,
+        );
+      }
+      for (const link of await guide.getByRole("link").all()) {
+        const bounds = await link.boundingBox();
+        assert.ok(
+          bounds &&
+            bounds.height >= 44 &&
+            bounds.x >= 0 &&
+            bounds.x + bounds.width <= width,
+        );
+      }
+      await page.screenshot({
+        path: path.join(output, `get-started-${width}.png`),
+        fullPage: true,
+      });
+      record(
+        `${width}px coach guide navigation, checklist, follow-up, keyboard focus and layout`,
+      );
+    }
+
+    for (const [actor, fault, completion] of [
+      ["owner", "hidden-profile", [true, false, false]],
+      ["owner", "hidden-with-hours", [true, true, false]],
+      ["owner", "link-only", [true, true, true]],
+      ["owner", "none", [true, false, true]],
+      ["owner", "link-only", [true, true, true]],
+      ["owner", "hidden-with-hours", [true, true, false]],
+      ["owner", "inactive-venue", [true, false, false]],
+      ["demo", "link-only", [true, true, true]],
+      ["owner", "none", [true, false, true]],
+    ]) {
+      await cookie(actor, fault);
+      await page.reload({ waitUntil: "networkidle" });
+      await expectSetupSteps(completion);
+      await expect(bookingSite).toHaveAttribute(
+        "href",
+        fault === "link-only" || fault === "none"
+          ? "/coaches/schedule-coach"
+          : "/profile/coach",
+      );
+      if (fault === "hidden-profile") {
+        await expect(
+          guide.getByRole("link", { name: "Open coach profile" }),
+        ).toHaveAttribute("href", "/profile/coach");
+        await expect(
+          guide.getByRole("link", { name: /Review booking requests/ }),
+        ).toHaveCount(0);
+      }
+      if (fault === "inactive-venue") {
+        await expect(
+          guide.getByRole("link", { name: /Schedule a client|Group sessions/ }),
+        ).toHaveCount(0);
+      }
+      if (actor === "demo" && fault === "link-only") {
+        await expect(upcoming.getByRole("listitem")).toHaveCount(4);
+        await expect(
+          guide.getByRole("link", { name: "View booking page" }),
+        ).toHaveAttribute("href", "/coaches/schedule-coach");
+        await expect(
+          guide.getByText(
+            "Your booking page is public and your working hours are saved.",
+          ),
+        ).toBeVisible();
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.screenshot({
+          path: path.join(output, "get-started-complete.png"),
+          fullPage: true,
+        });
+        await bookingSite.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForURL(base + "/coaches/schedule-coach");
+        await page.goBack({ waitUntil: "networkidle" });
+        await expectSetupSteps(completion);
+        await page.setViewportSize({ width: 320, height: 900 });
+      }
+    }
+    for (const [name, href] of [
+      ["Edit availability", "/coach?view=schedule&section=availability"],
+      ["Add an external athlete", "/coach/athletes/external"],
+      ["Schedule a client", "/coach/bookings/new"],
+      ["Review booking requests", "/coach?view=bookings&section=requests"],
+      ["Session types", "/coach/session-types"],
+      ["Group sessions", "/coach/events/new"],
+      ["Google Calendar", "/account?section=connected-calendars"],
+    ]) {
+      await expect(
+        guide.getByRole("link", { name: new RegExp(name) }),
+      ).toHaveAttribute("href", href);
+    }
+    await guide.getByRole("link", { name: "Edit availability" }).focus();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(base + "/coach?view=schedule&section=availability");
+    await expect(
+      nav().getByRole("link", { name: "Availability" }),
+    ).toHaveAttribute("aria-current", "page");
+    await page.goBack({ waitUntil: "networkidle" });
+    await expectSetupSteps([true, false, true]);
+    record(
+      "individual checkmarks follow saved profile, hours and visibility, including reversals and navigation without saving",
+    );
+
+    await cookie("other");
+    await refresh();
+    await expect(progress).toHaveCount(0);
+    await expect(
+      page.getByText("Your account or coach access changed.", { exact: false }),
+    ).toBeVisible();
+    for (const actor of ["athlete", "applicant", "rejected", "suspended"]) {
+      await cookie(actor);
+      await open(guideHref);
+      await expect(progress).toHaveCount(0);
+      await expect(
+        page.getByRole("link", { name: "Get started", exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        page
+          .getByRole("navigation", { name: "Mobile navigation" })
+          .getByRole("link", { name: "Home", exact: true }),
+      ).toHaveCount(actor === "suspended" ? 0 : 1);
+    }
+    await cookie("signed-out");
+    await open(guideHref);
+    assert.equal(new URL(page.url()).searchParams.get("returnTo"), guideHref);
+    await expect(progress).toHaveCount(0);
+    await cookie("owner", "workspace-unavailable");
+    await open(guideHref);
+    await expect(
+      page.getByRole("heading", {
+        name: "We couldn’t verify your coach workspace right now.",
+      }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Try again" })).toHaveAttribute(
+      "href",
+      guideHref,
+    );
+    await expect(progress).toHaveCount(0);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+    record(
+      "guide fails closed on account change, insufficient access and unavailable workspace without writes",
+    );
+    if (guideOnly) {
+      success = true;
+      break rehearsal;
+    }
+    await cookie();
+  }
   if (refreshOnly) {
     await cookie();
     for (const width of [1440, 375, 320]) {
@@ -890,10 +1175,10 @@ try {
     failOptions = true;
     await open(tabs[3][1]);
     await expect(
-      page.getByText(
-        "Coach scheduling options are unavailable. Check your access and reload.",
-        { exact: true },
-      ),
+      page.getByRole("status").filter({
+        hasText:
+          "Coach scheduling options are unavailable. Check your access and reload.",
+      }),
     ).toBeVisible();
     await expect(nav()).toBeVisible();
     failOptions = false;

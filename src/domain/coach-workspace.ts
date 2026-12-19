@@ -1,3 +1,5 @@
+export const COACH_GET_STARTED_HREF = "/coach/get-started";
+
 export type CoachWorkspaceView = "schedule" | "bookings";
 export type CoachWorkspaceDestination =
   CoachWorkspaceView | "athletes" | "events";

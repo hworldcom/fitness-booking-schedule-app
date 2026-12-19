@@ -394,10 +394,15 @@ function finiteCoordinate(value: unknown) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+export const COACH_DIRECTORY_QUERY_LIMIT = 80;
+
 export function normalizeCoachDirectoryFilters(
   searchParams: Readonly<Record<string, string | string[] | undefined>>,
 ): CoachDirectoryFilters {
-  const query = normalizeSingleLine(firstValue(searchParams.q)).slice(0, 80);
+  const query = normalizeSingleLine(firstValue(searchParams.q)).slice(
+    0,
+    COACH_DIRECTORY_QUERY_LIMIT,
+  );
   const location = normalizeSingleLine(firstValue(searchParams.location)).slice(
     0,
     120,

@@ -10,12 +10,7 @@ html:has(.public-app-main) {
 
 .public-app-main
   :is(
-    .brand-home,
-    .public-primary-navigation a,
-    .public-coach-entry,
-    .public-account-link,
     .auth-status-link,
-    .public-account-avatar,
     .footer-contact,
     .marketplace-discipline-chip,
     .marketplace-clear-search,
@@ -63,12 +58,6 @@ html:has(.public-app-main) {
 .public-app-main .coach-step-card h2 {
   margin-bottom: 9px;
   font-size: 20px;
-}
-
-.public-app-main .public-account-link span {
-  max-width: none;
-  overflow: visible;
-  white-space: normal;
 }
 
 .public-app-main .public-coach-profile {

@@ -1173,20 +1173,6 @@
 @media (max-width: 760px) {
   /* Only the enhanced Map is a screen-sized workspace. Profiles and the
      native no-JavaScript directory retain the normal document layout. */
-  .public-app-main:has(.explore-enhanced.explore-map-view)
-    .public-header-inner {
-    padding: 3px 12px;
-    gap: 0 10px;
-  }
-  .public-app-main:has(.explore-enhanced.explore-map-view)
-    .public-primary-navigation {
-    padding-top: 0;
-  }
-  .public-app-main:has(.explore-enhanced.explore-map-view)
-    .public-header
-    .brand {
-    font-size: 18px;
-  }
   .public-app-main:has(.explore-enhanced.explore-map-view) .app-footer {
     display: none;
   }

@@ -1,4 +1,5 @@
 const MAXIMUM_RETURN_TO_LENGTH = 2_048;
+export const GET_STARTED_PATH = "/get-started";
 
 export function safeReturnTo(
   value: string | string[] | null | undefined,
@@ -64,6 +65,7 @@ function unsafeReturnPath(path: string) {
     "https://return.invalid",
   ).pathname.toLowerCase();
   return [
+    GET_STARTED_PATH,
     "/sign-in",
     "/register",
     "/check-email",
@@ -80,4 +82,14 @@ function unsafeReturnPath(path: string) {
 
 export function signInHref(returnTo: string) {
   return `/sign-in?returnTo=${encodeURIComponent(returnTo)}`;
+}
+
+export function authenticationStageHref(
+  stage: string,
+  returnTo: string,
+  intent: "client" | "coach" | null,
+) {
+  const search = new URLSearchParams({ returnTo });
+  if (intent) search.set("intent", intent);
+  return `/${stage}?${search}`;
 }

@@ -109,13 +109,7 @@ test("public bottom destinations retain the selected view without elevating ordi
   for (const path of browsing) {
     assert.deepEqual(
       mobileNavigationForActor(actor, path, "coach").map((x) => x.href),
-      [
-        "/",
-        "/coach",
-        "/coach?view=bookings",
-        "/coach/athletes",
-        "/coach/events",
-      ],
+      ["/coach", "/coach?view=bookings", "/coach/athletes", "/coach/events"],
     );
     for (const coachAccessStatus of [
       "not-applied",

@@ -275,6 +275,31 @@ export function HowItWorksStory() {
       </section>
       <section
         className="coach-section wrap"
+        id="gyms"
+        tabIndex={-1}
+        aria-labelledby="gyms-title"
+      >
+        <div className="coach-panel">
+          <div className="section-intro">
+            <h2 id="gyms-title">Gyms &amp; studios</h2>
+            <p>
+              Run a gym or studio? Tell us about your venue and the private
+              training or group sessions your coaches offer. MovX will follow up
+              by email.
+            </p>
+          </div>
+          <div className="coach-panel-footer">
+            <a
+              className="button primary"
+              href="mailto:hello@movx.club?subject=Gym%20or%20studio%20interest"
+            >
+              Contact MovX <ArrowRight className="icon" aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+      </section>
+      <section
+        className="coach-section wrap"
         id="coaches"
         tabIndex={-1}
         aria-labelledby="coaches-title"

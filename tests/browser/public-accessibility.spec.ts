@@ -46,7 +46,7 @@ test("public landmarks, headings, skip focus and touch controls fit every breakp
       ).toHaveCount(0);
       await expect(
         page.getByRole("navigation", { name: "Public navigation" }),
-      ).toHaveCount(1);
+      ).toHaveCount(width <= 880 ? 0 : 1);
       await expect(page.locator(".authenticated-mobile-nav")).toHaveCount(0);
       const levels = await page
         .locator("main :is(h1,h2,h3,h4,h5,h6)")
@@ -85,43 +85,6 @@ test("public landmarks, headings, skip focus and touch controls fit every breakp
       await expectNoOverflow(page);
     }
   }
-});
-
-test("Home reveals a selected discipline and retains keyboard focus during filtering", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 950 });
-  await page.goto("/?discipline=Wrestling");
-  const navigation = page.getByRole("navigation", {
-    name: "Browse coaches by discipline",
-  });
-  const selected = navigation.getByRole("link", {
-    name: "Wrestling",
-    exact: true,
-  });
-  await expect(selected).toHaveAttribute("aria-current", "page");
-  await expect
-    .poll(() =>
-      selected.evaluate((element) => {
-        const item = element.getBoundingClientRect();
-        const track = element.parentElement!.getBoundingClientRect();
-        return item.left >= track.left && item.right <= track.right;
-      }),
-    )
-    .toBe(true);
-  const boxing = navigation.getByRole("link", { name: "Boxing", exact: true });
-  await boxing.focus();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/\?discipline=Boxing$/);
-  await expect(boxing).toHaveAttribute("aria-current", "page");
-  await expect(boxing).toBeFocused();
-  await expect(page.getByRole("form", { name: "Search coaches" })).toHaveCount(
-    0,
-  );
-  await expect(boxing).toHaveCSS("outline-style", "solid");
-  await page.reload();
-  await expect(boxing).toHaveAttribute("aria-current", "page");
-  await expectNoOverflow(page);
 });
 
 test("the public preview dialog traps focus and restores its trigger", async ({
@@ -248,8 +211,8 @@ test("portraits failing before hydration retain initials and profile navigation"
     }
     await route.continue();
   });
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  const cards = page.locator(".home-coach-grid article");
+  await page.goto("/explore?view=list", { waitUntil: "domcontentloaded" });
+  const cards = page.locator(".coach-card-grid article");
   test.skip(
     (await cards.count()) === 0,
     "Portrait failure requires a configured directory; covered by the isolated public fixtures.",
@@ -257,7 +220,7 @@ test("portraits failing before hydration retain initials and profile navigation"
   const avatar = cards.first().locator(".avatar");
   await expect(avatar.locator("img")).toHaveCount(0);
   await expect(avatar).not.toBeEmpty();
-  const profile = cards.first().locator(".compact-coach-identity");
+  const profile = cards.first().locator(".compact-coach-link");
   const destination = await profile.getAttribute("href");
   await profile.focus();
   await page.keyboard.press("Enter");
