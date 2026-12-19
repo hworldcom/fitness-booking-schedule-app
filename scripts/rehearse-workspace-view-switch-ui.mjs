@@ -154,7 +154,10 @@ async function publicMobileChecks(browser) {
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(base + "/sessions");
   await open("/coach");
-  await nav().getByRole("link", { name: "Home", exact: true }).click();
+  await expect(
+    nav().getByRole("link", { name: "Home", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: "MovX Club home", exact: true }).click();
   await expect(page).toHaveURL(base + "/");
   await expect(
     nav().getByRole("link", { name: "Calendar", exact: true }),

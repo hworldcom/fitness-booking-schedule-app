@@ -134,6 +134,7 @@ test("coach view exclusively exposes its existing authorized workspace", () => {
   for (const status of ["approved", "demo", "suspended"] as const) {
     for (const path of [
       "/coach",
+      "/coach/get-started",
       "/coach/events/example",
       "/coach/athletes",
       "/coach/athletes/example",
@@ -141,7 +142,6 @@ test("coach view exclusively exposes its existing authorized workspace", () => {
       "/profile/coach/edit",
     ]) {
       const expected = [
-        { label: "Home", href: "/" },
         { label: "Calendar", href: "/coach" },
         { label: "Bookings", href: "/coach?view=bookings" },
         { label: "My athletes", href: "/coach/athletes" },

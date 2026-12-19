@@ -354,7 +354,10 @@ body:has(.assistant-dialog[open]) {
     position: fixed;
     z-index: 35;
     right: 16px;
-    bottom: calc(98px + env(safe-area-inset-bottom));
+    bottom: calc(
+      98px + var(--workspace-switch-clearance, 0px) +
+        env(safe-area-inset-bottom)
+    );
     background: #214d3b;
     color: white;
     border-color: #416957;

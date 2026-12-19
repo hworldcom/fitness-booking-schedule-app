@@ -40,6 +40,7 @@ import { GET_STARTED_PATH } from "@/auth/return-to";
 import { WorkspaceNavigation } from "./workspace-navigation";
 import { WorkspaceViewSwitch } from "./workspace-view-switch";
 import { COACH_WORKSPACE_DESTINATIONS } from "./coach-workspace-destinations";
+import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
 import { isNavigationHrefActive } from "@/domain/workspace-navigation";
 import { Brand, Modal, Pill } from "./ui";
 
@@ -131,13 +132,15 @@ function allNavigationForActor(
   view: WorkspaceView = "athlete",
 ) {
   if (actor.status === "authorized") {
-    return [
-      publicNavigationBeforeAccount[0],
-      ...(resolveWorkspaceView(actor, path, view) === "coach"
-        ? [...COACH_WORKSPACE_DESTINATIONS]
-        : [clientNavigation, athleteBookingsNavigation, myCoachesNavigation]),
-      messagesNavigation,
-    ];
+    return resolveWorkspaceView(actor, path, view) === "coach"
+      ? [...COACH_WORKSPACE_DESTINATIONS, messagesNavigation]
+      : [
+          publicNavigationBeforeAccount[0],
+          clientNavigation,
+          athleteBookingsNavigation,
+          myCoachesNavigation,
+          messagesNavigation,
+        ];
   }
   return [
     ...publicNavigationBeforeAccount,
@@ -167,6 +170,20 @@ export function navigationForActor(
 
 export function isProfilePath(path: string) {
   return path === "/profile" || path.startsWith("/profile/");
+}
+
+function CoachSetupLink({ path }: { path: string }) {
+  return (
+    <Link
+      className="coach-setup-entry"
+      href={COACH_GET_STARTED_HREF}
+      aria-current={path === COACH_GET_STARTED_HREF ? "page" : undefined}
+    >
+      <ListChecks size={20} aria-hidden="true" />
+      <span>Get started</span>
+      <ArrowRight size={16} aria-hidden="true" />
+    </Link>
+  );
 }
 
 export function mobileNavigationForActor(
@@ -349,6 +366,13 @@ export function Shell({ children }: { children: ReactNode }) {
   const mobileNavigation = mobileNavigationForActor(actor, path, view);
   const publicAccountNavigation = publicAccountNavigationForActor(actor, view);
   const roleLabel = workspaceRoleLabel(actor, view);
+  const coachView = resolveWorkspaceView(actor, path, view) === "coach";
+  const showCoachSetup =
+    coachView &&
+    actor.status === "authorized" &&
+    (actor.coachAccessStatus === "approved" ||
+      actor.coachAccessStatus === "demo");
+  const coachTheme = coachView ? " coach-shell-theme" : "";
 
   if (path === "/messages")
     return (
@@ -375,13 +399,14 @@ export function Shell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       {!publicShell && (
-        <aside className="sidebar authenticated-sidebar">
+        <aside className={`sidebar authenticated-sidebar${coachTheme}`}>
           <div className="authenticated-sidebar-heading">
             <Link href="/" className="brand-home" aria-label="MovX Club home">
               <Brand />
             </Link>
             <span>PRIVATE WORKSPACE</span>
           </div>
+          {showCoachSetup && <CoachSetupLink path={path} />}
           <nav aria-label="Main navigation">
             <span className="authenticated-nav-label">Navigate</span>
             <WorkspaceNavigation
@@ -407,7 +432,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div
         className={`app-main ${
           publicShell ? "public-app-main" : "authenticated-app-main"
-        }${accountEntry ? " authentication-shell" : ""}${showMobileNavigation ? " has-mobile-navigation" : ""}${showMobileNavigation && hasWorkspaceSwitch ? " has-workspace-switch" : ""}`}
+        }${!publicShell ? coachTheme : ""}${accountEntry ? " authentication-shell" : ""}${showMobileNavigation ? " has-mobile-navigation" : ""}${showMobileNavigation && hasWorkspaceSwitch ? " has-workspace-switch" : ""}`}
       >
         {publicShell ? (
           <PublicHeader
@@ -504,7 +529,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
       {showMobileNavigation && (
         <nav
-          className="mobile-nav authenticated-mobile-nav"
+          className={`mobile-nav authenticated-mobile-nav${coachTheme}`}
           aria-label="Mobile navigation"
         >
           <div className="workspace-mobile-destinations">
@@ -514,7 +539,14 @@ export function Shell({ children }: { children: ReactNode }) {
               mobile
             />
           </div>
-          <WorkspaceViewSwitch actor={actor} pathname={path} view={view} />
+          {showCoachSetup ? (
+            <div className="coach-workspace-quick-links">
+              <CoachSetupLink path={path} />
+              <WorkspaceViewSwitch actor={actor} pathname={path} view={view} />
+            </div>
+          ) : (
+            <WorkspaceViewSwitch actor={actor} pathname={path} view={view} />
+          )}
         </nav>
       )}
       {aboutOpen && (

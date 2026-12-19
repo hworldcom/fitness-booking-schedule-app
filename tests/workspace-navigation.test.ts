@@ -65,6 +65,7 @@ test("athlete bookings and personal planning select exactly one desktop/mobile d
 const cases = [
   ["/coach", [], "schedule"],
   ["/coach", ["bookings"], "bookings"],
+  ["/coach/get-started", [], null],
   ["/coach", ["schedule"], "schedule"],
   ["/coach", ["unknown"], "schedule"],
   ["/coach", ["bookings", "bookings"], "schedule"],

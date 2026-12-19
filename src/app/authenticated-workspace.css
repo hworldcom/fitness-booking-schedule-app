@@ -222,6 +222,77 @@
   padding-left: clamp(28px, 4vw, 56px);
 }
 
+.coach-shell-theme {
+  --paper: #fffdf8;
+  --ink: #27112f;
+  --muted: #624d6b;
+  --lime: #deff61;
+  --coach-shell-plum: #241036;
+  --coach-shell-border: #dcc8e3;
+  --coach-shell-focus: #7927b4;
+  --coach-shell-lavender: #f8effc;
+  --coach-shell-gradient: linear-gradient(
+    110deg,
+    #ffed64,
+    #f8bbdf 68%,
+    #d7a8ff
+  );
+}
+
+.authenticated-sidebar.coach-shell-theme {
+  background: var(--coach-shell-plum);
+}
+
+.coach-shell-theme .authenticated-topbar {
+  border-color: var(--coach-shell-border);
+}
+
+.authenticated-sidebar.coach-shell-theme .nav-item.active {
+  background: #47245d;
+}
+
+.coach-setup-entry {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 9px;
+  border-radius: 13px;
+  background: var(--coach-shell-gradient);
+  padding: 9px 12px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.authenticated-sidebar > .coach-setup-entry {
+  margin: 26px 0 0;
+}
+
+.authenticated-sidebar > .coach-setup-entry + nav {
+  margin-top: 20px;
+}
+
+.coach-setup-entry > svg {
+  flex: 0 0 auto;
+}
+
+.coach-setup-entry > svg:last-child {
+  margin-left: auto;
+}
+
+.coach-setup-entry:hover {
+  background: #ffe98d;
+}
+
+.coach-setup-entry[aria-current="page"] {
+  background: var(--lime);
+}
+
+.coach-setup-entry:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -5px;
+}
+
 .account-profile-workspace {
   display: grid;
   max-width: 1040px;
@@ -479,7 +550,7 @@
       );
   }
 
-  .app-main.has-workspace-switch {
+  body:has(.app-main.has-workspace-switch) {
     --workspace-switch-clearance: 56px;
   }
 
@@ -506,6 +577,7 @@
     width: 100%;
     justify-content: center;
     gap: 4px;
+    text-align: center;
   }
 
   .authenticated-mobile-nav .workspace-view-switch {
@@ -543,6 +615,42 @@
   .authenticated-mobile-nav a.active {
     background: var(--lime);
     color: #26331e;
+  }
+
+  .authenticated-mobile-nav.coach-shell-theme {
+    border-color: var(--coach-shell-border);
+    background: var(--paper);
+  }
+
+  .authenticated-mobile-nav.coach-shell-theme a {
+    color: var(--ink);
+  }
+
+  .authenticated-mobile-nav .coach-workspace-quick-links {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    border-top: 1px solid var(--coach-shell-border);
+    padding-top: 4px;
+  }
+
+  .coach-workspace-quick-links .workspace-view-switch hr {
+    display: none;
+  }
+
+  .coach-workspace-quick-links .workspace-view-switch-link,
+  .authenticated-mobile-nav .coach-workspace-quick-links > .coach-setup-entry {
+    min-height: 44px;
+    max-width: none;
+    flex-direction: row;
+    gap: 5px;
+    font-size: 11px;
+  }
+
+  .coach-workspace-quick-links .coach-setup-entry > svg:last-child {
+    display: none;
   }
 
   .account-profile-workspace {
