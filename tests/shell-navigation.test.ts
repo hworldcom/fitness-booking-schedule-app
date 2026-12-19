@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
+import type { AuthSessionSnapshot } from "@/auth/contracts";
+import { AuthSessionProvider } from "@/auth/client/session-provider";
+import { PublicHeader } from "@/components/public-header";
 import {
   isNavigationHrefActive,
   isPublicMarketplacePath,
@@ -8,6 +13,7 @@ import {
   mobileNavigationForActor,
   navigationForActor,
   publicAccountNavigationForActor,
+  shouldRenderMobileNavigation,
   workspaceRoleLabel,
 } from "@/components/shell";
 import type { CoachAccessStatus } from "@/domain/coaches";
@@ -31,6 +37,47 @@ function authorizedActor(coachAccessStatus: CoachAccessStatus): ActorSnapshot {
     coachAccessStatus,
   };
 }
+
+test("the shared header gives guests Get Started and keeps verified or recovering identities on their account path", () => {
+  function header(actor: ActorSnapshot, initialSession: AuthSessionSnapshot) {
+    return renderToStaticMarkup(
+      // eslint-disable-next-line react/no-children-prop -- The provider's typed props require children.
+      createElement(AuthSessionProvider, {
+        initialSession,
+        children: createElement(PublicHeader, {
+          actor,
+          pathname: "/explore",
+          accountLinks: publicAccountNavigationForActor(actor),
+        }),
+      }),
+    );
+  }
+
+  const guest = header({ status: "signed-out" }, { status: "signed-out" });
+  assert.match(guest, /href="\/get-started">Get Started<\/a>/);
+  assert.match(guest, /href="\/sign-in"/);
+  assert.match(guest, /href="\/how-it-works#coaches"/);
+  assert.doesNotMatch(guest, /Become a coach|\/messages/);
+
+  const session: AuthSessionSnapshot = {
+    status: "signed-in",
+    subject: "signed-in",
+    email: "athlete@example.test",
+    expiresAt: null,
+  };
+  const pendingCoach = header(authorizedActor("pending"), session);
+  assert.match(pendingCoach, /Account menu for Daniel Park/);
+  assert.match(pendingCoach, /href="\/messages"/);
+  assert.doesNotMatch(pendingCoach, /Get Started/);
+
+  const pendingEnrollment = header({ status: "forbidden" }, session);
+  assert.match(pendingEnrollment, /href="\/account"/);
+  assert.doesNotMatch(pendingEnrollment, /Get Started/);
+  assert.doesNotMatch(
+    header({ status: "signed-out" }, { status: "recovery-required" }),
+    /Get Started/,
+  );
+});
 
 test("personal sessions are omitted from every unauthorized shell state", () => {
   const states = ["preview", "signed-out", "forbidden", "unavailable"] as const;
@@ -159,6 +206,7 @@ test("public shell mode is restricted to the adopted marketplace routes", () => 
     "/coaches/daniel-park",
     "/how-it-works",
     "/privacy",
+    "/get-started",
     "/sign-in",
     "/register",
     "/check-email",
@@ -169,10 +217,15 @@ test("public shell mode is restricted to the adopted marketplace routes", () => 
   ]) {
     assert.equal(isPublicMarketplacePath(path), true, path);
   }
+  assert.equal(
+    shouldRenderMobileNavigation(authorizedActor("approved"), "/get-started"),
+    false,
+  );
 
   for (const path of [
     "/coaches",
     "/privacy/another-page",
+    "/get-started/another-page",
     "/coaches/daniel-park/schedule",
     "/sessions/calendar",
     "/sessions/groups",

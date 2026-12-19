@@ -13,10 +13,7 @@ import {
   isCanonicalCoachDirectorySearch,
 } from "@/features/coaches/marketplace-search-contract";
 import { PublicMarketplaceSearch } from "@/features/coaches/public-marketplace-search";
-import {
-  normalizeHomeSearch,
-  homeDirectoryHref,
-} from "@/features/coaches/home-marketplace-contract";
+import { legacyHomeDestination } from "@/features/coaches/home-marketplace-contract";
 import { directoryEntry } from "./fixtures/coach-directory";
 
 test("multi-category matching is a union without duplicate coaches or input mutation", () => {
@@ -153,10 +150,10 @@ test("category sets survive all other URL controls and can be cleared without dr
     coachDirectoryHref(singular),
     "/explore?discipline=Brazilian+Jiu-Jitsu",
   );
-  const home = normalizeHomeSearch({
-    discipline: ["Boxing", "Fitness"],
-  }).filters;
-  assert.equal(homeDirectoryHref(home), "/?discipline=Boxing");
+  assert.equal(
+    legacyHomeDestination({ discipline: ["Boxing", "Fitness"] }),
+    "/explore?discipline=Boxing",
+  );
 });
 
 test("native GET markup exposes all checkbox choices, applied count and only the selected successful values", () => {

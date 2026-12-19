@@ -100,6 +100,8 @@ test("authentication continuation rejects encoded entry loops and privileged rou
     "/%61uth/confirm",
     "/%2561uth/confirm",
     "/x/../register",
+    "/get-started",
+    "/%67et-started?intent=coach",
     "/api/auth/operations",
     "/_next/a",
     "/forgot-password?returnTo=/sessions",

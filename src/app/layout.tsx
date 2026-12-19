@@ -24,11 +24,13 @@ import "./coach-directory-cards.css";
 import "@/features/coaches/website/public-coach-website.css";
 import "./public-page-theme.css";
 import "./explore-discovery.css";
+import "./home-discovery.css";
 import { ActorProvider } from "@/auth/client/actor-provider";
 import { AuthSessionProvider } from "@/auth/client/session-provider";
 import { Shell } from "@/components/shell";
 import { AssistantProvider } from "@/assistant/client/assistant-provider";
 import "@/app/assistant.css";
+import "@/components/public-header.css";
 import { initialAuthorizationState } from "@/server/authorization/service";
 
 export const metadata: Metadata = {

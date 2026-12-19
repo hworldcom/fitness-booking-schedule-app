@@ -10,7 +10,7 @@ test("password-first entry offers registration and recovery while public browsin
   });
   await page.goto("/sign-in");
   await expect(
-    page.getByRole("heading", { name: "Welcome back", exact: true }),
+    page.getByRole("heading", { name: "Welcome back.", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: /email code|sign-in code/i }),
@@ -31,6 +31,24 @@ test("password-first entry offers registration and recovery while public browsin
     "autocomplete",
     "current-password",
   );
+  await expect(
+    page.getByRole("link", { name: "I’m here to train" }),
+  ).toHaveAttribute("href", "/explore");
+  await expect(page.locator(".authentication-main")).toHaveCSS(
+    "background-color",
+    "rgb(255, 253, 248)",
+  );
+  if (testInfo.project.name === "mobile") {
+    await expect(page.locator(".assistant-entry-floating")).not.toBeVisible();
+    const menu = page.getByLabel("Menu", { exact: true });
+    await menu.click();
+    await expect(
+      page
+        .locator(".public-mobile-panel")
+        .getByRole("button", { name: "Assistant" }),
+    ).toBeVisible();
+    await menu.click();
+  }
   const createAccount = page.getByRole("link", { name: "Create an account" });
   await expect(createAccount).toHaveAttribute("href", "/register?returnTo=%2F");
   await createAccount.click();
@@ -82,7 +100,7 @@ test("global sign-in and reset recovery are keyboard reachable", async ({
   await page.goto("/auth/confirm");
   await expect(
     page.getByText(
-      "This link is missing, expired or already used. Request a fresh email in this browser.",
+      "This link is incomplete or no longer available. Request a new email in this browser.",
     ),
   ).toBeVisible();
 });

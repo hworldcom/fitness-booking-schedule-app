@@ -80,7 +80,7 @@ test("Explore typed filters, native categories and clear preserve the active vie
   );
 });
 
-test("Explore shares Home's search and cards without introducing a Home query field", async ({
+test("Explore owns coach search and cards while Home links into discovery", async ({
   page,
 }, testInfo) => {
   const widths =
@@ -159,11 +159,13 @@ test("Explore shares Home's search and cards without introducing a Home query fi
       ),
     ).toBe(true);
     await page.goto("/");
-    await expect(page.locator('input[name="q"]')).toHaveCount(0);
+    await expect(
+      page.getByRole("searchbox", { name: "Search coach or focus" }),
+    ).toHaveCount(1);
     await expect(page.locator(".coach-map-panel")).toHaveCount(0);
     await expect(
       page.getByRole("heading", {
-        name: "Find your training. Build your routine.",
+        name: "Discover what’s next in fitness & wellness",
       }),
     ).toBeVisible();
   }

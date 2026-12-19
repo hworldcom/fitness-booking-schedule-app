@@ -1,13 +1,9 @@
-/* Public-only white surfaces. Status text/error cues keep their own meaning. */
+/* Public content palette and shared navigation. */
 .public-app-main {
   --public-purple: #61417b;
   --public-border: #e3dce9;
   --public-text: #2d2933;
   --public-muted: #625c69;
-}
-
-.public-app-main .public-primary-navigation a.active {
-  text-decoration-color: #a18bb3;
 }
 
 :is(.coach-story-home, .coach-discovery, .events-discovery-page)

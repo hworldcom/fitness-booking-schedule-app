@@ -20,7 +20,11 @@ The displayed hero always uses only the photograph's lower half: a centered, cov
 
 `explore-training.jpg` is the user-supplied black-and-white 5240 × 3493 training photograph, copied unchanged from `grace-anne-bobadilla-nH3Nkhu-C1Y-unsplash.jpg` under [DEV0351](https://github.com/hworldcom/movx-work-records/blob/b49f60b2454b3de9345c395acbc08f324bcdabb3/originals/tickets/archive/frontend/DEV0351-align-explore-banner-and-search-with-home.md). File size: 2,928,622 bytes. SHA-256: `ffd2d73e4156b6a7a56b89fde482d5a9279a8b35815100ac61454ff6b90ceddc`. The source filename credits Grace Anne Bobadilla / Unsplash; no generated or edited image bytes are introduced. The photograph is illustrative and does not identify a MovX coach or training venue. The shared hero uses optimized responsive sources at quality 85 under DEV0392, cover cropping and the same responsive dimensions as Home. Explore uses a higher crop to retain the athletes' faces and a white left fade for readable HTML text.
 
-## Current battle-rope photograph
+## Animated Home collage
+
+[MOV-378](https://linear.app/movx/issue/MOV-378) ships the original generated artwork approved in the standalone Home design. The four optimized WebP sheets in `home/` contain fictional martial arts athletes and a folded gi, combat training gear, foliage and a medicine ball, and two reel-style training stills. They contain no actual social media captures or identified MovX members or venues. The Home CSS uses each image as a decorative layer and the page serves it from the same origin.
+
+## Earlier battle-rope photograph
 
 `home-battle-ropes.jpg` is the user-selected 4161 × 2779 photograph, copied byte-for-byte from their local `karsten-winegeart-eGSBVVtVCCw-unsplash.jpg` source. It visually matches the attachment approved on 18 October 2026 under [DEV0350](https://github.com/hworldcom/movx-work-records/blob/b49f60b2454b3de9345c395acbc08f324bcdabb3/originals/tickets/archive/frontend/DEV0350-soften-public-page-colors-and-replace-home-banner.md). SHA-256: `31913577cd4c7a24c3b7d0ba79c77c11f23c75cc785e9a4c984c11e2d5c96b58`.
 

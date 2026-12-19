@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import {
+  COACH_DIRECTORY_QUERY_LIMIT,
   coachDirectoryDisciplines,
   type CoachDirectoryFilters,
 } from "@/domain/coaches";
@@ -102,7 +103,7 @@ export function PublicMarketplaceSearch({
               name="q"
               defaultValue={searchFilters.query}
               placeholder="Coach or training focus"
-              maxLength={80}
+              maxLength={COACH_DIRECTORY_QUERY_LIMIT}
             />
           </label>
           <button

@@ -35,6 +35,8 @@ import { NotificationBell } from "./notification-bell";
 import { HeaderAccountControl } from "./header-account-control";
 import { AccountShell } from "@/components/account-shell";
 import { AssistantEntry } from "@/assistant/client/assistant-provider";
+import { PublicHeader } from "./public-header";
+import { GET_STARTED_PATH } from "@/auth/return-to";
 import { WorkspaceNavigation } from "./workspace-navigation";
 import { WorkspaceViewSwitch } from "./workspace-view-switch";
 import { COACH_WORKSPACE_DESTINATIONS } from "./coach-workspace-destinations";
@@ -97,12 +99,6 @@ const messagesNavigation = {
   Icon: MessageSquare,
 };
 
-const publicHeaderNavigation = [
-  publicNavigationBeforeAccount[1],
-  publicNavigationBeforeAccount[2],
-  howItWorksNavigation,
-];
-
 const publicBrowsingPaths = new Set([
   "/",
   "/explore",
@@ -112,6 +108,7 @@ const publicBrowsingPaths = new Set([
 ]);
 
 const publicAuthenticationPaths = new Set([
+  GET_STARTED_PATH,
   "/sign-in",
   "/register",
   "/check-email",
@@ -343,6 +340,8 @@ export function Shell({ children }: { children: ReactNode }) {
       </span>
     );
   const publicShell = isPublicMarketplacePath(path);
+  const accountEntry = publicAuthenticationPaths.has(path);
+  const home = path === "/";
   const showMobileNavigation = shouldRenderMobileNavigation(actor, path);
   const hasWorkspaceSwitch = hasCoachWorkspaceNavigation(actor);
   const currentProfile = actor.status === "authorized" ? actor.profile : null;
@@ -350,7 +349,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const mobileNavigation = mobileNavigationForActor(actor, path, view);
   const publicAccountNavigation = publicAccountNavigationForActor(actor, view);
   const roleLabel = workspaceRoleLabel(actor, view);
-  const active = (href: string) => isNavigationHrefActive(path, href);
 
   if (path === "/messages")
     return (
@@ -409,63 +407,16 @@ export function Shell({ children }: { children: ReactNode }) {
       <div
         className={`app-main ${
           publicShell ? "public-app-main" : "authenticated-app-main"
-        }${showMobileNavigation ? " has-mobile-navigation" : ""}${showMobileNavigation && hasWorkspaceSwitch ? " has-workspace-switch" : ""}`}
+        }${accountEntry ? " authentication-shell" : ""}${showMobileNavigation ? " has-mobile-navigation" : ""}${showMobileNavigation && hasWorkspaceSwitch ? " has-workspace-switch" : ""}`}
       >
         {publicShell ? (
-          <header className="public-header">
-            <div className="public-header-inner">
-              <Link href="/" className="brand-home" aria-label="MovX Club home">
-                <Brand compact />
-              </Link>
-              <nav
-                className="public-primary-navigation"
-                aria-label="Public navigation"
-              >
-                {publicHeaderNavigation.map(({ label, href }) => (
-                  <Link
-                    href={href}
-                    key={href}
-                    className={active(href) ? "active" : ""}
-                    aria-current={active(href) ? "page" : undefined}
-                  >
-                    {label}
-                  </Link>
-                ))}
-              </nav>
-              <div className="public-header-actions">
-                <AssistantEntry />
-                {!hasCoachWorkspaceNavigation(actor) && (
-                  <Link
-                    href={
-                      actor.status === "authorized"
-                        ? "/profile/coach"
-                        : "/sign-in?returnTo=%2Fprofile%2Fcoach&intent=coach"
-                    }
-                    className="public-coach-entry"
-                    aria-label="Become a coach"
-                  >
-                    <span className="public-coach-entry-wide">
-                      Become a coach
-                    </span>
-                    <span className="public-coach-entry-short">Coach</span>
-                  </Link>
-                )}
-                {publicAccountNavigation.map(({ label, href, Icon }) => (
-                  <Link href={href} key={href} className="public-account-link">
-                    <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
-                    <span>{label}</span>
-                    {href === "/messages" && messageBadge}
-                  </Link>
-                ))}
-                <NotificationBell actor={actor} />
-                <HeaderAccountControl
-                  actor={actor}
-                  pathname={path}
-                  authControl={<AuthStatusLink />}
-                />
-              </div>
-            </div>
-          </header>
+          <PublicHeader
+            actor={actor}
+            accountEntry={accountEntry}
+            pathname={path}
+            accountLinks={publicAccountNavigation}
+            messageBadge={messageBadge}
+          />
         ) : (
           <header className="topbar authenticated-topbar">
             <Link href="/" className="mobile-brand" aria-label="MovX Club home">
@@ -516,22 +467,29 @@ export function Shell({ children }: { children: ReactNode }) {
           {children}
         </main>
         <footer
-          className={`app-footer ${
-            publicShell ? "" : "authenticated-app-footer"
-          }`}
+          className={`app-footer ${publicShell ? "" : "authenticated-app-footer"}`}
         >
           <span className="footer-contact-line">
             <span>MovX Club © 2026</span>
             <a className="footer-contact" href="mailto:hello@movx.club">
               hello@movx.club
             </a>
+            {publicShell && (
+              <Link className="footer-contact" href="/how-it-works">
+                How it works
+              </Link>
+            )}
             {/* A document navigation resets the notice below the sticky header. */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a className="footer-contact" href="/privacy">
               Privacy
             </a>
           </span>
-          <span className="footer-tagline">Find a coach. Book your time.</span>
+          {!home && (
+            <span className="footer-tagline">
+              Find a coach. Book your time.
+            </span>
+          )}
           {publicShell ? (
             <button
               className="footer-demo-info"

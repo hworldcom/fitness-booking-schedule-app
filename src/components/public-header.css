@@ -1,0 +1,294 @@
+.public-header {
+  --public-header-bg: #241036;
+  --public-header-border: #422558;
+  --public-header-text: #fffaff;
+  --public-header-accent: #deff61;
+  --public-header-action: #43205d;
+  --public-header-action-hover: #593175;
+  --public-header-action-border: #795497;
+  --public-header-panel: #fffaff;
+  --public-header-panel-ink: #351641;
+  --public-header-height: 66px;
+  position: sticky;
+  top: 0;
+  z-index: 35;
+  border-bottom: 1px solid var(--public-header-border);
+  background: var(--public-header-bg);
+  color: var(--public-header-text);
+}
+.authentication-shell .public-header {
+  --public-header-bg: var(--auth-header);
+  --public-header-border: var(--auth-border);
+  --public-header-text: var(--auth-ink);
+  --public-header-accent: var(--auth-link);
+  --public-header-action-hover: var(--auth-panel);
+  --public-header-action-border: var(--auth-border);
+}
+.authentication-shell .public-header .public-get-started {
+  border-color: var(--auth-lime-border);
+  background: var(--auth-lime);
+}
+.authentication-shell .public-header .public-get-started:hover {
+  background: var(--auth-lime-hover);
+}
+.authentication-shell .public-header .auth-status-link[aria-current="page"] {
+  color: var(--auth-link);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.authentication-shell .public-header :is(a, button, summary):focus-visible {
+  outline-color: var(--auth-focus);
+}
+
+.public-header-inner {
+  width: 100%;
+  max-width: 1490px;
+  min-height: var(--public-header-height);
+  margin-inline: auto;
+  padding: 8px clamp(12px, 3vw, 36px);
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 3vw, 40px);
+}
+
+.public-header .brand {
+  color: var(--public-header-text);
+  white-space: nowrap;
+}
+.public-header .brand-club {
+  color: var(--public-header-accent);
+}
+
+.public-header-actions,
+.public-navigation {
+  display: flex;
+  align-items: center;
+}
+.public-header-actions {
+  min-width: 0;
+  margin-left: auto;
+  justify-content: flex-end;
+  gap: clamp(6px, 1.4vw, 18px);
+}
+.public-navigation {
+  gap: clamp(12px, 2.1vw, 28px);
+}
+
+.public-header
+  :is(
+    .brand-home,
+    .public-account-link,
+    .auth-status-link,
+    .public-get-started,
+    .public-mobile-account-link,
+    summary
+  ),
+.public-navigation > a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--public-header-text);
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.public-header
+  :is(
+    .public-navigation > a,
+    .public-account-link,
+    .auth-status-link,
+    .public-mobile-account-link,
+    summary
+  ):hover,
+.public-navigation > a[aria-current="page"] {
+  color: var(--public-header-accent);
+}
+.public-navigation > a[aria-current="page"] {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 2px;
+}
+.public-header :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--public-header-accent);
+  outline-offset: 3px;
+}
+.public-header .auth-status-link {
+  justify-content: center;
+}
+.public-header .auth-status-link span {
+  display: inline;
+}
+.public-header .auth-status-link svg {
+  display: none;
+}
+.public-header .public-account-link {
+  gap: 6px;
+}
+.public-header .notification-bell {
+  color: var(--public-header-text);
+}
+.public-header .notification-bell:is(:hover, [aria-expanded="true"]) {
+  background: var(--public-header-action-hover);
+}
+
+.public-header .public-get-started {
+  padding: 6px clamp(8px, 1.2vw, 17px);
+  border: 1px solid var(--public-header-action-border);
+  border-radius: 999px;
+  background: var(--public-header-action);
+}
+.public-header .public-get-started:hover {
+  background: var(--public-header-action-hover);
+}
+
+.public-partner-menu {
+  position: relative;
+}
+.public-header summary {
+  gap: 5px;
+  list-style: none;
+  cursor: pointer;
+}
+.public-header summary::-webkit-details-marker {
+  display: none;
+}
+.public-partner-menu[open] > summary svg {
+  transform: rotate(180deg);
+}
+.public-partner-options {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: min(335px, calc(100vw - 24px));
+  display: grid;
+  padding: 5px 12px;
+  border: 1px solid #dbc3e8;
+  border-radius: 14px;
+  background: var(--public-header-panel);
+  color: var(--public-header-panel-ink);
+  box-shadow: 0 12px 30px #1f0a2f38;
+}
+.public-partner-options > a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 6px;
+}
+.public-partner-options > a + a {
+  border-top: 1px solid #eadcf0;
+}
+.public-partner-options > a:hover {
+  background: #f9efff;
+}
+.public-header
+  :is(.public-partner-options, .account-menu-panel)
+  a:focus-visible {
+  outline-color: var(--public-header-panel-ink);
+}
+.public-partner-options :is(strong, small) {
+  display: block;
+}
+.public-partner-options small {
+  color: #5e4d66;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.public-mobile-menu,
+.public-header .public-mobile-account-link {
+  display: none;
+}
+body:has(.public-header[data-assistant-in-menu]) .assistant-entry-floating {
+  display: none;
+}
+
+@media (max-width: 880px) {
+  .public-header-inner > .public-navigation {
+    display: none;
+  }
+  .public-mobile-menu {
+    display: block;
+  }
+  .public-mobile-menu > summary {
+    justify-content: center;
+    width: 44px;
+  }
+  .public-mobile-panel {
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    display: grid;
+    max-height: calc(100dvh - var(--public-header-height));
+    overflow-y: auto;
+    padding: 5px 16px 10px;
+    border-bottom: 1px solid var(--public-header-action-border);
+    background: var(--public-header-bg);
+  }
+  .public-mobile-panel .public-navigation {
+    display: grid;
+    gap: 0;
+  }
+  .public-mobile-panel .assistant-entry-header {
+    display: none;
+  }
+  .public-mobile-panel .public-partner-options {
+    position: static;
+    width: 100%;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .public-mobile-panel .assistant-entry-header {
+    display: inline-flex;
+    margin-top: 6px;
+    justify-self: start;
+  }
+  .public-header .public-account-link {
+    position: relative;
+    flex: 0 0 44px;
+    justify-content: center;
+  }
+  .public-account-link > span:not(.mailbox-nav-badge) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 425px) {
+  .public-header-inner {
+    gap: 6px;
+  }
+  .public-header .brand {
+    font-size: clamp(17px, 5vw, 21px);
+  }
+  .public-header-actions {
+    gap: 5px;
+  }
+  .public-header
+    :is(.public-get-started, .auth-status-link, .public-account-link) {
+    font-size: 11px;
+  }
+  .public-header .public-account-link-wide {
+    display: none;
+  }
+  .public-header .public-mobile-account-link {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 360px) {
+  .public-header .account-menu-trigger {
+    width: 44px;
+    padding: 5px;
+    gap: 0;
+  }
+  .public-header .account-menu-trigger > svg {
+    display: none;
+  }
+}

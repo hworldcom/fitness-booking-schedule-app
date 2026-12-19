@@ -26,6 +26,9 @@
 .how-page section[id] {
   scroll-margin-top: 75px;
 }
+.how-page #gyms {
+  scroll-margin-top: 110px;
+}
 .how-page .wrap {
   width: calc(100% - 80px);
   max-width: 1160px;

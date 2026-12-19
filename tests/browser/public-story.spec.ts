@@ -1,203 +1,347 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("home keeps discovery and the calendar together with a concise coach invitation", async ({
+const headline = "Discover what’s next in fitness & wellness";
+
+async function openPublicPartners(page: Page) {
+  const menu = page.locator(".public-mobile-menu > summary");
+  if (await menu.isVisible()) await menu.click();
+  const partners = page.locator(".public-partner-menu > summary:visible");
+  await partners.focus();
+  await page.keyboard.press("Enter");
+  return partners;
+}
+
+test("Home opens Explore and Events from one discovery hero", async ({
   page,
-}, testInfo) => {
+}) => {
   await page.goto("/");
-  await expect(page).toHaveTitle(/Find training\. Build your routine\./);
+  await expect(page).toHaveTitle(/Discover what’s next in fitness & wellness/);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: headline })).toBeVisible();
   await expect(
-    page.getByRole("heading", {
-      name: "Find your training. Build your routine.",
-    }),
+    main.getByText("Book private training and find events near you."),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", {
-      name: "Discover coaches in Berlin",
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", {
-      name: "All your training. One calendar.",
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "How MovX works", exact: true }),
-  ).toHaveAttribute("href", "/how-it-works");
-  await expect(page.locator(".coach-step-grid")).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: "How coach confirmation works" }),
-  ).toHaveCount(0);
-  await expect(page.locator(".marketplace-home-hero .eyebrow")).toHaveCount(0);
-  await expect(page.locator(".marketplace-home-confirmation-note")).toHaveCount(
-    0,
+  const form = main.getByRole("form", { name: "Search coaches" });
+  const input = form.getByRole("searchbox", { name: "Search coach or focus" });
+  const search = form.getByRole("button", { name: "Search", exact: true });
+  await expect(form).toHaveAttribute("action", "/explore");
+  await expect(input).toHaveAttribute("maxlength", "80");
+  await expect(search).toBeInViewport();
+  await input.fill("  Muay  Thai & Boxing  ");
+  await input.press("Enter");
+  await expect(page).toHaveURL(
+    /\/explore\?q=Muay\+Thai\+%26\+Boxing(?:&view=(?:list|map))?$/,
   );
   await expect(
-    page.locator(".home-training-intro").getByRole("link"),
-  ).toHaveCount(0);
-  const previewGrid = page.locator(".home-coach-grid");
-  const previewState = page.locator(".home-coach-discovery-state");
-  await expect(previewGrid.or(previewState)).toBeVisible();
-  if (await previewGrid.isVisible()) {
-    const cards = previewGrid.locator(".compact-coach-card");
-    expect(await cards.count()).toBeGreaterThan(0);
-    expect(await cards.count()).toBeLessThanOrEqual(4);
-    const firstCard = cards.first();
-    const profileLink = firstCard.getByRole("link", {
-      name: /View profile and schedule/,
-    });
-    await expect(profileLink).toHaveAttribute(
-      "href",
-      /^\/coaches\/[a-z0-9-]+$/,
+    page.getByRole("searchbox", { name: "Search coach or focus" }),
+  ).toHaveValue("Muay Thai & Boxing");
+
+  for (const blank of ["", "   "]) {
+    await page.goto("/");
+    await input.fill(blank);
+    await search.click();
+    await expect(page).toHaveURL(/\/explore(?:\?view=(?:list|map))?$/);
+  }
+
+  await page.goto("/");
+  const menu = page.locator(".public-mobile-menu > summary");
+  if (await menu.isVisible()) await menu.click();
+  await page
+    .getByRole("navigation", { name: "Public navigation" })
+    .getByRole("link", { name: "Events", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/events$/);
+
+  await page.goto("/?discipline=bjj&q=ignored");
+  await expect(page).toHaveURL(
+    /\/explore\?discipline=Brazilian\+Jiu-Jitsu(?:&view=(?:list|map))?$/,
+  );
+  await page.goto("/?view=map&q=ignored");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(main.getByRole("heading", { name: headline })).toBeVisible();
+});
+
+test("public pages reuse one header with Get Started and partner navigation", async ({
+  page,
+}) => {
+  for (const path of [
+    "/",
+    "/explore",
+    "/events",
+    "/how-it-works",
+    "/privacy",
+    "/get-started",
+    "/sign-in",
+    "/register",
+    "/coaches/daniel-park",
+  ]) {
+    await page.goto(path);
+    const header = page.locator(".public-header");
+    const accountEntry = ["/get-started", "/sign-in", "/register"].includes(
+      path,
+    );
+    await expect(header).toHaveCSS(
+      "background-color",
+      accountEntry ? "rgb(255, 253, 246)" : "rgb(36, 16, 54)",
+    );
+    await expect(header.locator(".brand")).toHaveCSS(
+      "color",
+      accountEntry ? "rgb(39, 17, 47)" : "rgb(255, 250, 255)",
+    );
+    await expect(header.locator(".brand-club")).toHaveCSS(
+      "color",
+      accountEntry ? "rgb(105, 39, 132)" : "rgb(222, 255, 97)",
     );
     await expect(
-      firstCard.getByText(/Verified coach|Demo coach/, { exact: true }),
+      header.getByRole("link", { name: "Get Started", exact: true }),
     ).toBeVisible();
-    for (const card of await cards.all()) {
-      await card.scrollIntoViewIfNeeded();
-      await expect
-        .poll(() =>
-          card
-            .locator(".avatar")
-            .evaluate(
-              (avatar) =>
-                Boolean(avatar.textContent?.trim()) ||
-                [...avatar.querySelectorAll("img")].some(
-                  (image) => image.complete && image.naturalWidth > 0,
-                ),
-            ),
-        )
-        .toBe(true);
+    await expect(
+      header.getByRole("link", { name: "Get Started", exact: true }),
+    ).toHaveAttribute("href", "/get-started");
+    await expect(
+      header.getByRole("link", { name: "Become a coach" }),
+    ).toHaveCount(0);
+    const menu = header.locator(".public-mobile-menu > summary");
+    if (await menu.isVisible()) await menu.click();
+    await expect(
+      header.locator(".public-partner-menu > summary:visible"),
+    ).toBeVisible();
+
+    if (path === "/explore") {
+      await expect(
+        header.getByRole("link", { name: "Explore", exact: true }),
+      ).toHaveCSS("color", "rgb(222, 255, 97)");
     }
-    await profileLink.click();
-    await expect(page).toHaveURL(/\/coaches\/[a-z0-9-]+$/);
-    await page.goBack();
-    await expect(
-      page.getByRole("heading", {
-        name: "Find your training. Build your routine.",
-      }),
-    ).toBeVisible();
-  } else {
-    await expect(
-      previewState.getByRole("heading", {
-        name: /Coach discovery is temporarily unavailable|No public coaches yet/,
-      }),
-    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
   }
-  await expect(
-    page
-      .locator(".home-coach-invitation")
-      .getByRole("link", { name: "Explore coaching on MovX" }),
-  ).toHaveAttribute("href", "/how-it-works#coaches");
-  const copy = await page.locator("main").innerText();
-  expect(copy).not.toMatch(
-    /Solana|wallet|EURC|credits|group funding|pass purchase|24 hours|near you|rating|price/i,
+});
+
+test("Get Started brings athletes, coaches and gyms to the real destinations", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator("header .auth-status-link")).toHaveAttribute(
+    "href",
+    "/sign-in",
   );
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-  await page.screenshot({
-    path: testInfo.outputPath("scheduling-story-home.png"),
-    fullPage: true,
-  });
-  const coaching = page
-    .locator(".home-coach-invitation")
-    .getByRole("link", { name: "Explore coaching on MovX" });
-  await coaching.focus();
+  await page.getByRole("link", { name: "Get Started", exact: true }).click();
+  await expect(page).toHaveURL(/\/get-started$/);
+  const chooser = page.getByRole("main");
+  await expect(
+    chooser.getByRole("heading", { name: "What brings you to MovX?" }),
+  ).toBeVisible();
+  await expect(page.locator(".public-get-started")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    chooser.getByRole("link", { name: "I’m here to train" }),
+  ).toHaveAttribute("href", "/explore");
+  await chooser.getByRole("link", { name: "I’m here to train" }).click();
+  await expect(page).toHaveURL(/\/explore(?:\?view=(?:list|map))?$/);
+
+  await page.goto("/get-started");
+  await chooser.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(
+    /\/sign-in\?returnTo=%2Fprofile%2Fcoach&intent=coach$/,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Welcome back.", exact: true }),
+  ).toBeVisible();
+  await page.goto("/get-started");
+  await chooser.getByRole("link", { name: "Apply to coach" }).click();
+  await expect(page).toHaveURL(
+    /\/register\?returnTo=%2Fprofile%2Fcoach&intent=coach$/,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Create your account" }),
+  ).toBeVisible();
+  await page.goto("/get-started");
+  await chooser.getByRole("link", { name: /Partner with MovX/ }).click();
+  await expect(page).toHaveURL(/\/how-it-works#gyms$/);
+  await expect(page.locator("#gyms")).toBeFocused();
+});
+
+test("contextual registration and the partner menu keep their destinations", async ({
+  page,
+}) => {
+  await page.goto(
+    "/sign-in?returnTo=%2Fevents%3Factivity%3DBoxing&intent=coach",
+  );
+  await page.getByRole("link", { name: "Get Started", exact: true }).click();
+  await expect(page).toHaveURL(
+    /\/register\?returnTo=%2Fevents%3Factivity%3DBoxing&intent=coach$/,
+  );
+  await page.goto("/sign-in?returnTo=%2F%2Fexample.test");
+  await expect(
+    page.getByRole("link", { name: "Get Started", exact: true }),
+  ).toHaveAttribute("href", "/get-started");
+  await page.goto("/sign-in?returnTo=%2Fget-started");
+  await expect(
+    page.getByRole("link", { name: "Get Started", exact: true }),
+  ).toHaveAttribute("href", "/get-started");
+
+  await page.goto("/explore");
+  let partners = await openPublicPartners(page);
+  const gyms = page.getByRole("link", { name: /Gyms & studios/ });
+  await expect(gyms).toBeVisible();
+  await gyms.focus();
+  await page.keyboard.press("Escape");
+  await expect(partners).toBeFocused();
+  await expect(gyms).not.toBeVisible();
   await page.keyboard.press("Enter");
+  await gyms.click();
+  await expect(page).toHaveURL(/\/how-it-works#gyms$/);
+  await expect(page.locator("#gyms")).toBeFocused();
+  await expect(
+    page.getByRole("link", { name: "Contact MovX" }),
+  ).toHaveAttribute(
+    "href",
+    "mailto:hello@movx.club?subject=Gym%20or%20studio%20interest",
+  );
+
+  await page.goto("/");
+  partners = await openPublicPartners(page);
+  await expect(partners.locator("..")).toHaveAttribute("open");
+  await page.getByRole("link", { name: /Private coaches/ }).click();
   await expect(page).toHaveURL(/\/how-it-works#coaches$/);
   await expect(page.locator("#coaches")).toBeFocused();
   await expect(
-    page.locator("#coaches").getByRole("heading", { name: "Private training" }),
-  ).toBeVisible();
-  await expect(
-    page.locator("#coaches").getByRole("heading", { name: "Group sessions" }),
-  ).toBeVisible();
+    page.locator("#coaches").getByRole("link", { name: "Become a coach" }),
+  ).toHaveAttribute(
+    "href",
+    "/sign-in?intent=coach&returnTo=%2Fprofile%2Fcoach",
+  );
 });
 
-test("home marketplace remains usable at the adopted review widths", async ({
+test("Home fits the approved widths with motion off and failed artwork", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop");
+  await page.emulateMedia({ reducedMotion: "reduce" });
   for (const [width, height] of [
     [320, 568],
-    [375, 812],
     [393, 852],
-    [430, 900],
     [768, 900],
-    [1024, 900],
     [1440, 900],
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
-    await page.evaluate(() => window.scrollTo(0, 0));
-    const searchBounds = await page
-      .getByRole("navigation", { name: "Browse coaches by discipline" })
-      .boundingBox();
-    expect(searchBounds?.height).toBeLessThanOrEqual(66);
-    const image = page.locator(".marketplace-home-hero-image");
-    await expect(image).toHaveJSProperty("complete", true);
-    expect(
-      await image.evaluate((element: HTMLImageElement) => element.naturalWidth),
-    ).toBeGreaterThan(0);
-    const imageBounds = await image.boundingBox();
-    const headlineBounds = await page
-      .getByRole("heading", { name: "Find your training. Build your routine." })
-      .boundingBox();
-    expect(headlineBounds!.x).toBeGreaterThanOrEqual(imageBounds!.x);
-    expect(headlineBounds!.y).toBeGreaterThanOrEqual(imageBounds!.y);
-    expect(headlineBounds!.x + headlineBounds!.width).toBeLessThanOrEqual(
-      imageBounds!.x + imageBounds!.width + 1,
-    );
-    expect(headlineBounds!.y + headlineBounds!.height).toBeLessThanOrEqual(
-      imageBounds!.y + imageBounds!.height + 1,
-    );
-    if (width === 320 || width === 375) {
-      await page.screenshot({
-        path: testInfo.outputPath(`home-discovery-intro-${width}.png`),
-      });
-    }
-    const coachNames = page.locator(
-      ".home-coach-grid .compact-coach-identity h3",
-    );
-    for (
-      let index = 0;
-      index < Math.min(2, await coachNames.count());
-      index++
-    ) {
-      const name = await coachNames.nth(index).boundingBox();
-      await coachNames.nth(index).scrollIntoViewIfNeeded();
-      await expect(coachNames.nth(index)).toBeVisible();
-      expect(name!.height).toBeGreaterThan(0);
-    }
+    const main = page.getByRole("main");
+    const search = main.getByRole("button", { name: "Search", exact: true });
+    await expect(main.getByRole("searchbox")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("header .auth-status-link span")).toBeVisible();
+    await expect(page.locator(".assistant-entry-floating")).not.toBeVisible();
+    await expect(search).toBeInViewport({ ratio: 1 });
     await expect(
-      page.getByRole("form", { name: "Search coaches" }),
+      page.getByRole("button", { name: "Pause motion" }),
     ).toHaveCount(0);
-    await expect(page.locator("input")).toHaveCount(0);
-    const boxing = page
-      .getByRole("navigation", { name: "Browse coaches by discipline" })
-      .getByRole("link", { name: "Boxing", exact: true });
-    await boxing.focus();
-    await expect(boxing).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\?discipline=Boxing$/);
-    await expect(boxing).toHaveAttribute("aria-current", "page");
-    await expect(
-      page.getByRole("heading", {
-        name: "Discover coaches in Berlin",
-      }),
-    ).toBeVisible();
-    await expect(
-      page
-        .locator(".home-coach-invitation")
-        .getByRole("link", { name: "Explore coaching on MovX" }),
-    ).toBeVisible();
+    expect(
+      await main.evaluate(
+        (element) => element.getAnimations({ subtree: true }).length,
+      ),
+    ).toBe(0);
     expect(
       await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
+        () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+    await page.screenshot({
+      path: testInfo.outputPath(`home-${width}.png`),
+      fullPage: true,
+    });
+  }
+  await page.route("**/images/home/**", (route) => route.abort());
+  await page.reload();
+  await expect(page.getByRole("heading", { name: headline })).toBeVisible();
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "Search" }),
+  ).toBeInViewport();
+});
+
+test("Home runs varied motion, supports keyboard pause and clears motion when reduced", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const hero = page.getByRole("region", { name: headline });
+  const control = hero.getByRole("button", { name: "Pause motion" });
+  await expect(control).toBeVisible();
+  const ball = hero.locator(".movx-ball");
+  await expect
+    .poll(() =>
+      ball.evaluate((element) => element.getAnimations()[0]?.playState),
+    )
+    .toBe("running");
+  const athleteMotion = await hero
+    .locator(".movx-jiu-jitsu, .movx-boxer, .movx-muay-thai")
+    .evaluateAll((athletes) =>
+      athletes.map((athlete) => getComputedStyle(athlete).animationName),
+    );
+  expect(new Set(athleteMotion).size).toBe(3);
+  await control.focus();
+  await page.keyboard.press("Space");
+  await expect(hero.getByRole("button", { name: "Play motion" })).toBeFocused();
+  await expect
+    .poll(() =>
+      ball.evaluate((element) => element.getAnimations()[0]?.playState),
+    )
+    .toBe("paused");
+  await page.keyboard.press("Space");
+  await expect
+    .poll(() =>
+      ball.evaluate((element) => element.getAnimations()[0]?.playState),
+    )
+    .toBe("running");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(control).toHaveCount(0);
+  await expect
+    .poll(() =>
+      hero.evaluate(
+        (element) => element.getAnimations({ subtree: true }).length,
+      ),
+    )
+    .toBe(0);
+});
+
+test("Home links and native partner disclosure work without JavaScript", async ({
+  browser,
+}, testInfo) => {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport: {
+      width: testInfo.project.name === "mobile" ? 320 : 1440,
+      height: 900,
+    },
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto("/events");
+    await expect(
+      page.getByRole("link", { name: "Get Started", exact: true }),
+    ).toHaveAttribute("href", "/get-started");
+    await page
+      .getByRole("link", { name: "Get Started", exact: true })
+      .press("Enter");
+    await expect(page).toHaveURL(/\/get-started$/);
+    await page.getByRole("link", { name: "I’m here to train" }).press("Enter");
+    await expect(page).toHaveURL(/\/explore(?:\?view=(?:list|map))?$/);
+    await openPublicPartners(page);
+    await page.getByRole("link", { name: /Gyms & studios/ }).click();
+    await expect(page).toHaveURL(/\/how-it-works#gyms$/);
+    await page.goto("/");
+    const input = page.getByRole("searchbox", {
+      name: "Search coach or focus",
+    });
+    await input.fill("  strength  ");
+    await input.press("Enter");
+    await expect(page).toHaveURL(/\/explore\?q=strength$/);
+    await expect(input).toHaveValue("strength");
+  } finally {
+    await context.close();
   }
 });
 
@@ -274,7 +418,7 @@ test("how it works guides athletes and coaches through real training choices", a
   });
 });
 
-test("public calendar settings links remain visible and usable at desktop and phone widths", async ({
+test("the public guide’s calendar settings links remain visible and usable at desktop and phone widths", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop");
@@ -291,63 +435,59 @@ test("public calendar settings links remain visible and usable at desktop and ph
   });
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const pathname of ["/", "/how-it-works"]) {
-      await page.goto(pathname);
-      const calendar = page.locator(".public-training-calendar");
-      const connect = calendar.getByRole("link", {
-        name: "Connect Google Calendar",
-        exact: true,
-      });
-      await expect(connect).toHaveAttribute(
-        "href",
+    await page.goto("/how-it-works");
+    const calendar = page.locator(".public-training-calendar");
+    const connect = calendar.getByRole("link", {
+      name: "Connect Google Calendar",
+      exact: true,
+    });
+    await expect(connect).toHaveAttribute(
+      "href",
+      "/account?section=connected-calendars",
+    );
+    await expect(
+      calendar.getByRole("link", { name: "Open my calendar" }),
+    ).toBeVisible();
+    await connect.focus();
+    await expect(connect).toBeFocused();
+    await connect.scrollIntoViewIfNeeded();
+    const style = await connect.evaluate((link) => {
+      const css = getComputedStyle(link);
+      return {
+        height: link.getBoundingClientRect().height,
+        border: Number.parseFloat(css.borderTopWidth),
+        background: css.backgroundColor,
+      };
+    });
+    expect(style.height).toBeGreaterThanOrEqual(44);
+    expect(style.border).toBeGreaterThanOrEqual(1);
+    expect(style.background).not.toBe("rgba(0, 0, 0, 0)");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await calendar.screenshot({
+      path: testInfo.outputPath(`calendar-connect-guide-${width}.png`),
+    });
+    await page.keyboard.press("Enter");
+    if (configured) {
+      await expect(page).toHaveURL(/\/sign-in\?returnTo=/);
+      expect(new URL(page.url()).searchParams.get("returnTo")).toBe(
         "/account?section=connected-calendars",
       );
+    } else {
+      // The unconfigured preview still gates account controls behind sign-in.
+      await expect(page).toHaveURL(/\/account\?section=connected-calendars$/);
       await expect(
-        calendar.getByRole("link", { name: "Open my calendar" }),
+        page.getByRole("heading", { name: "Account settings", exact: true }),
       ).toBeVisible();
-      await connect.focus();
-      await expect(connect).toBeFocused();
-      await connect.scrollIntoViewIfNeeded();
-      const style = await connect.evaluate((link) => {
-        const css = getComputedStyle(link);
-        return {
-          height: link.getBoundingClientRect().height,
-          border: Number.parseFloat(css.borderTopWidth),
-          background: css.backgroundColor,
-        };
-      });
-      expect(style.height).toBeGreaterThanOrEqual(44);
-      expect(style.border).toBeGreaterThanOrEqual(1);
-      expect(style.background).not.toBe("rgba(0, 0, 0, 0)");
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBe(true);
-      await calendar.screenshot({
-        path: testInfo.outputPath(
-          `calendar-connect-${pathname === "/" ? "home" : "guide"}-${width}.png`,
-        ),
-      });
-      await page.keyboard.press("Enter");
-      if (configured) {
-        await expect(page).toHaveURL(/\/sign-in\?returnTo=/);
-        expect(new URL(page.url()).searchParams.get("returnTo")).toBe(
-          "/account?section=connected-calendars",
-        );
-      } else {
-        // The unconfigured preview still gates account controls behind sign-in.
-        await expect(page).toHaveURL(/\/account\?section=connected-calendars$/);
-        await expect(
-          page.getByRole("heading", { name: "Account settings", exact: true }),
-        ).toBeVisible();
-        await expect(
-          page.getByRole("link", { name: "Check sign-in", exact: true }),
-        ).toHaveAttribute(
-          "href",
-          "/sign-in?returnTo=%2Faccount%3Fsection%3Dconnected-calendars",
-        );
-      }
+      await expect(
+        page.getByRole("link", { name: "Check sign-in", exact: true }),
+      ).toHaveAttribute(
+        "href",
+        "/sign-in?returnTo=%2Faccount%3Fsection%3Dconnected-calendars",
+      );
     }
   }
   expect(writes).toEqual([]);

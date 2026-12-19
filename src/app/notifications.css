@@ -212,49 +212,4 @@
   .notification-paging button {
     min-height: 44px;
   }
-  .public-header-actions .notification-bell {
-    margin-inline: -2px;
-  }
-  .public-header-actions:has(.notification-bell) .public-account-link {
-    position: relative;
-    flex: 0 0 44px;
-    min-width: 44px;
-    min-height: 44px;
-    justify-content: center;
-  }
-  .public-header-actions:has(.notification-bell) .public-account-link svg {
-    display: block;
-  }
-  .public-header-actions:has(.notification-bell)
-    .public-account-link
-    > span:not(.mailbox-nav-badge) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-@media (max-width: 360px) {
-  .public-header-inner:has(.notification-bell) {
-    padding-inline: 12px;
-    column-gap: 8px;
-  }
-  .public-header-actions:has(.notification-bell) {
-    gap: 4px;
-  }
-  .public-header-actions:has(.notification-bell) .public-coach-entry {
-    min-width: 44px;
-    padding-inline: 4px;
-  }
-  .public-header-actions:has(.notification-bell) .account-menu-trigger {
-    width: 44px;
-    padding: 5px;
-    gap: 0;
-  }
-  .public-header-actions:has(.notification-bell) .account-menu-trigger > svg {
-    display: none;
-  }
 }
