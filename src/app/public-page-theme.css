@@ -6,19 +6,16 @@
   --public-muted: #625c69;
 }
 
-:is(.coach-story-home, .coach-discovery, .events-discovery-page)
-  .marketplace-home-hero {
+:is(.coach-story-home, .coach-discovery) .marketplace-home-hero {
   background: #fff;
   color: #2d2933;
 }
 
-:is(.coach-story-home, .coach-discovery, .events-discovery-page)
-  .marketplace-home-hero-image {
+:is(.coach-story-home, .coach-discovery) .marketplace-home-hero-image {
   object-position: center 35%;
 }
 
-:is(.coach-story-home, .coach-discovery, .events-discovery-page)
-  .marketplace-home-hero::after {
+:is(.coach-story-home, .coach-discovery) .marketplace-home-hero::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -32,8 +29,7 @@
   pointer-events: none;
 }
 
-:is(.coach-story-home, .coach-discovery, .events-discovery-page)
-  .marketplace-home-hero-copy {
+:is(.coach-story-home, .coach-discovery) .marketplace-home-hero-copy {
   width: 44%;
   margin-left: 6%;
   padding: 0;
@@ -42,7 +38,7 @@
   text-align: left;
 }
 
-/* Shared full-bleed banners and centered discovery controls. */
+/* Public directory page shells. */
 .page-content.explore-page-content,
 .page-content.events-page-content {
   max-width: none;
@@ -59,8 +55,7 @@
   margin-inline: auto;
 }
 
-.coach-discovery > .explore-marketplace-search,
-.events-discovery-page > .events-marketplace-search {
+.coach-discovery > .explore-marketplace-search {
   width: calc(100% - 72px);
   max-width: 880px;
   margin: 12px auto 14px;
@@ -74,76 +69,11 @@
   object-position: center 10%;
 }
 
-:is(.marketplace-explore-hero, .marketplace-events-hero)
-  .marketplace-home-hero-copy
-  p {
+.marketplace-explore-hero .marketplace-home-hero-copy p {
   max-width: 340px;
   margin: 10px 0 0;
   font-size: 13px;
   line-height: 1.5;
-}
-
-.events-page.events-discovery-page {
-  width: 100%;
-  margin: 0;
-  padding: 0 0 48px;
-}
-
-/* Start the visible band at this photograph's midpoint on every screen.
-   Next.js keeps its normal fill sizing inside the double-height frame. */
-.marketplace-events-image-frame {
-  position: absolute;
-  inset: auto 0 0;
-  z-index: -2;
-  height: 200%;
-}
-
-.marketplace-events-image-frame .marketplace-home-hero-image {
-  object-position: center center;
-}
-
-.events-discovery-content {
-  width: calc(100% - 72px);
-  max-width: 1180px;
-  margin: 12px auto 0;
-}
-
-.events-directory-navigation {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 16px;
-  margin-top: 8px;
-  font-size: 11px;
-}
-
-.events-directory-navigation a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-
-.events-session-type-notice {
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.events-coach-search select {
-  width: 100%;
-  min-width: 0;
-  min-height: 34px;
-  border: 0;
-  border-radius: 4px;
-  padding: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-}
-
-.events-discovery-page .events-coach-search .button {
-  min-height: 44px;
-  white-space: nowrap;
 }
 
 .coach-discovery .home-discipline-navigation {
@@ -184,9 +114,7 @@
   outline-color: #754399;
 }
 
-:is(.coach-discovery, .events-discovery-page)
-  :is(.explore-coach-search, .events-coach-search)
-  label {
+.coach-discovery .explore-coach-search label {
   padding-inline: 14px;
 }
 
@@ -195,43 +123,19 @@
 }
 
 @media (max-width: 760px) {
-  .events-discovery-page .marketplace-home-hero-copy {
-    width: 88%;
-  }
-
-  .events-discovery-page .marketplace-home-hero::after {
-    background: linear-gradient(
-      90deg,
-      rgb(255 255 255 / 88%),
-      rgb(255 255 255 / 70%) 65%,
-      rgb(255 255 255 / 0%)
-    );
-  }
-
-  .coach-discovery > :not(.marketplace-home-hero),
-  .events-discovery-page > .events-marketplace-search,
-  .events-discovery-content {
+  .coach-discovery > :not(.marketplace-home-hero) {
     width: calc(100% - 36px);
   }
 
-  :is(.marketplace-explore-hero, .marketplace-events-hero)
-    .marketplace-home-hero-copy
-    p {
+  .marketplace-explore-hero .marketplace-home-hero-copy p {
     font-size: 11px;
     line-height: 1.35;
   }
 }
 
 @media (max-width: 560px) {
-  :is(.coach-discovery, .events-discovery-page)
-    :is(.explore-coach-search, .events-coach-search)
-    label {
+  .coach-discovery .explore-coach-search label {
     padding-inline: 9px;
-  }
-
-  .events-coach-search select {
-    min-height: 40px;
-    font-size: 16px;
   }
 }
 

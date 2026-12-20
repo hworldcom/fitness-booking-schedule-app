@@ -156,7 +156,10 @@ export function EventResults({
       </div>
       {data.page.items.length ? (
         <>
-          <nav className="event-view-switch" aria-label="Session results view">
+          <nav
+            className="event-view-switch directory-results-view-control"
+            aria-label="Session results view"
+          >
             <Link
               href={listHref}
               scroll={false}

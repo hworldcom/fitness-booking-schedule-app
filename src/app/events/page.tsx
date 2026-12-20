@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { COACH_DISCIPLINES } from "@/domain/coaches";
 import { eventPageHref } from "@/events/queries";
 import type { EventSearch } from "@/events/contracts";
 import { EventsUnavailable } from "@/features/events/event-ui";
-import { MarketplaceHero } from "@/features/public/marketplace-hero";
+import { DirectorySearchRow } from "@/components/directory-search-row";
 import { publicEventDirectory } from "@/server/group-sessions/directory-service";
 import { eventDirectoryHref } from "@/features/events/directory-contract";
 import { parseEventDirectory } from "@/events/parsers";
 import { EventResults } from "@/features/events/event-results";
-import eventsBackground from "../../../public/images/events-tug-of-war.jpg";
 import "@/features/events/events.css";
 import "@/features/events/event-directory.css";
 
@@ -28,24 +27,22 @@ export default async function Page({
   const directory = parseEventDirectory(await searchParams);
   const filters = directory?.filters;
   const result = filters ? await publicEventDirectory(filters) : null;
+  const activeFilters = Boolean(
+    filters?.discipline ||
+    filters?.location ||
+    filters?.sessionTypeId ||
+    filters?.after,
+  );
   return (
-    <div className="events-page events-discovery-page">
-      <MarketplaceHero
-        image={eventsBackground}
-        alt="Lower-body view of a group tug-of-war on a grass field."
-        titleId="events-hero-title"
-        className="marketplace-events-hero"
-        imageFrameClassName="marketplace-events-image-frame"
-        sizes="(max-width: 480px) 480px, 100vw"
-      >
-        <span>Find your small group session.</span> <span>Train together.</span>
-      </MarketplaceHero>
-      <div className="home-marketplace-search events-marketplace-search">
+    <div className="events-page events-discovery-page public-directory">
+      <header className="directory-heading">
+        <h1>Events</h1>
+      </header>
+      <div className="directory-search-toolbar">
         <form
           key={filters ? eventPageHref(filters, null) : "invalid-filters"}
           action="/events"
           method="get"
-          className="home-coach-search events-coach-search"
           aria-label="Filter group sessions"
         >
           {directory?.explicitView && (
@@ -58,42 +55,39 @@ export default async function Page({
               value={filters.sessionTypeId}
             />
           )}
-          <label>
-            <span>Discipline</span>
-            <select name="discipline" defaultValue={filters?.discipline ?? ""}>
-              <option value="">All disciplines</option>
-              {COACH_DISCIPLINES.map((discipline) => (
-                <option key={discipline} value={discipline}>
-                  {discipline}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Training place</span>
-            <input
-              name="location"
-              type="search"
-              maxLength={160}
-              placeholder="Venue or neighbourhood"
-              defaultValue={filters?.location ?? ""}
-            />
-          </label>
-          <button
-            className="button dark"
-            type="submit"
-            aria-label="Find sessions"
-          >
-            <Search size={17} aria-hidden="true" /> <span>Find sessions</span>
-          </button>
+          <DirectorySearchRow
+            id="event-location"
+            name="location"
+            label="Training place"
+            placeholder="Venue or neighbourhood"
+            defaultValue={filters?.location ?? ""}
+            maxLength={160}
+            submitLabel="Find sessions"
+          />
+          <div className="directory-filter-row">
+            <label className="directory-select-filter">
+              <span className="sr-only">Discipline</span>
+              <select
+                name="discipline"
+                defaultValue={filters?.discipline ?? ""}
+              >
+                <option value="">All disciplines</option>
+                {COACH_DISCIPLINES.map((discipline) => (
+                  <option key={discipline} value={discipline}>
+                    {discipline}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </label>
+            {activeFilters && (
+              <Link className="directory-clear-search" href="/events">
+                <X size={15} aria-hidden="true" />
+                <span>Clear filters</span>
+              </Link>
+            )}
+          </div>
         </form>
-        <nav
-          className="events-directory-navigation"
-          aria-label="Group session navigation"
-        >
-          <Link href="/events">Clear filters</Link>
-          <Link href="/sessions/groups">My group sessions →</Link>
-        </nav>
         {filters?.sessionTypeId && (
           <p className="events-session-type-notice">
             Showing this coach’s session type.{" "}

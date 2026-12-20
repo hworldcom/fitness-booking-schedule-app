@@ -37,7 +37,13 @@ test("public landmarks, headings, skip focus and touch controls fit every breakp
     testInfo.project.name === "mobile" ? [375, 430] : [768, 1024, 1440];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 950 });
-    for (const route of ["/", "/explore", "/how-it-works", "/sign-in"]) {
+    for (const route of [
+      "/",
+      "/explore",
+      "/events",
+      "/how-it-works",
+      "/sign-in",
+    ]) {
       await page.goto(route, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("main")).toHaveCount(1);
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);

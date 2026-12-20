@@ -1,106 +1,104 @@
 import { expect, test } from "@playwright/test";
 
-const cases = [
-  { width: 375, height: 812, pixelRatio: 2 },
-  { width: 375, height: 812, pixelRatio: 3 },
-  { width: 390, height: 844, pixelRatio: 2 },
-  { width: 390, height: 844, pixelRatio: 3 },
-  { width: 1440, height: 1040, pixelRatio: 1 },
-  { width: 1440, height: 1040, pixelRatio: 2 },
-];
+test("Events and Explore begin with the same compact, banner-free search row", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop");
 
-for (const { width, height, pixelRatio } of cases) {
-  test.describe(`${width}px at ${pixelRatio}x`, () => {
-    test.use({
-      viewport: { width, height },
-      deviceScaleFactor: pixelRatio,
-      isMobile: width < 768,
-      hasTouch: width < 768,
-    });
-
-    test("backgrounds cover their frames without excessive downloads or changed crops", async ({
-      page,
-    }, testInfo) => {
-      test.skip(
-        testInfo.project.name !== "desktop",
-        "This matrix explicitly sets phone/desktop dimensions and pixel ratios once.",
-      );
-      const measurements = [];
-      for (const path of ["/", "/explore", "/events"]) {
-        await page.goto(path, { waitUntil: "domcontentloaded" });
-        const image = page.locator(".marketplace-home-hero-image");
-        if (path === "/explore") {
-          await expect(image).toHaveCount(0);
-          await expect(
-            page.getByRole("form", { name: "Search coaches" }),
-          ).toBeVisible();
-          continue;
-        }
-        await expect
-          .poll(
-            () =>
-              image.evaluate(
-                (element: HTMLImageElement) =>
-                  element.complete && element.naturalWidth > 0,
-              ),
-            { timeout: 15_000 },
-          )
-          .toBe(true);
-        const metrics = await image.evaluate((element: HTMLImageElement) => {
-          const frame = element.getBoundingClientRect();
-          const banner = element.closest("section")!.getBoundingClientRect();
-          const ratio = element.naturalWidth / element.naturalHeight;
-          const renderedWidth = Math.max(frame.width, frame.height * ratio);
-          const renderedHeight = renderedWidth / ratio;
-          const verticalPosition =
-            parseFloat(getComputedStyle(element).objectPosition.split(" ")[1]) /
-            100;
-          return {
-            viewportWidth: window.innerWidth,
-            pixelRatio: window.devicePixelRatio,
-            selectedWidth: Number(
-              new URL(element.currentSrc).searchParams.get("w"),
-            ),
-            requiredWidth: Math.ceil(renderedWidth * window.devicePixelRatio),
-            visibleSourceTop:
-              (banner.top -
-                frame.top +
-                (renderedHeight - frame.height) * verticalPosition) /
-              renderedHeight,
-            bannerHeight: banner.height,
-            hasOverflow:
-              document.documentElement.scrollWidth > window.innerWidth,
-          };
-        });
-        expect(metrics.viewportWidth).toBe(width);
-        expect(metrics.pixelRatio).toBe(pixelRatio);
-        expect(metrics.selectedWidth).toBeGreaterThanOrEqual(
-          metrics.requiredWidth - 1,
-        );
-        expect(metrics.selectedWidth).toBeLessThanOrEqual(
-          Math.ceil(metrics.requiredWidth * 1.12),
-        );
-        expect(metrics.bannerHeight).toBeCloseTo(width < 768 ? 160 : 340, 0);
-        expect(metrics.hasOverflow).toBe(false);
-        if (path === "/events") {
-          // All faces in this retained photo are above its source midpoint.
-          expect(metrics.visibleSourceTop).toBeGreaterThanOrEqual(0.499);
-        }
-        const banner = page.locator(".marketplace-home-hero");
-        const heading = banner.getByRole("heading", { level: 1 });
-        await expect(heading).toBeVisible();
-        const bannerBounds = (await banner.boundingBox())!;
-        const headingBounds = (await heading.boundingBox())!;
-        expect(headingBounds.y).toBeGreaterThanOrEqual(bannerBounds.y);
-        expect(headingBounds.y + headingBounds.height).toBeLessThanOrEqual(
-          bannerBounds.y + bannerBounds.height + 1,
-        );
-        measurements.push({ path, ...metrics });
+  for (const width of [320, 393, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const retiredPhotoRequests: string[] = [];
+    const trackRequest = (request: { url(): string }) => {
+      if (request.url().includes("events-tug-of-war")) {
+        retiredPhotoRequests.push(request.url());
       }
-      await testInfo.attach("background-selections", {
-        body: JSON.stringify(measurements, null, 2),
-        contentType: "application/json",
-      });
-    });
+    };
+    page.on("request", trackRequest);
+    try {
+      await page.goto("/explore?view=list");
+      await expect(
+        page.getByRole("heading", { name: "Explore", exact: true }),
+      ).toBeVisible();
+      const exploreSearch = await page
+        .locator(".directory-search-row")
+        .boundingBox();
+
+      await page.goto("/events");
+      await expect(
+        page.getByRole("heading", { name: "Events", exact: true }),
+      ).toBeVisible();
+      await expect(page.locator('a[href="/sessions/groups"]')).toHaveCount(0);
+      const form = page.getByRole("form", { name: "Filter group sessions" });
+      await expect(
+        form.getByRole("searchbox", { name: "Training place" }),
+      ).toBeInViewport();
+      await expect(
+        form.getByRole("button", { name: "Find sessions" }),
+      ).toBeInViewport();
+      await expect(page.locator(".marketplace-home-hero")).toHaveCount(0);
+      const eventsSearch = await form
+        .locator(".directory-search-row")
+        .boundingBox();
+      expect(eventsSearch?.width).toBeCloseTo(exploreSearch?.width ?? -1, 0);
+      expect(eventsSearch?.y).toBeCloseTo(exploreSearch?.y ?? -1, 0);
+      expect(retiredPhotoRequests).toEqual([]);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+    } finally {
+      page.off("request", trackRequest);
+    }
+  }
+});
+
+test("Events filters and recovery keep working without JavaScript", async ({
+  browser,
+}, testInfo) => {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport:
+      testInfo.project.name === "mobile"
+        ? { width: 320, height: 750 }
+        : { width: 1440, height: 1000 },
   });
-}
+  try {
+    const page = await context.newPage();
+    const sessionType = "3a638b75-18fb-49b2-94ce-7eae1e140d28";
+    await page.goto(`/events?view=map&sessionType=${sessionType}`);
+    const form = page.getByRole("form", { name: "Filter group sessions" });
+    await expect(form).toHaveAttribute("action", "/events");
+    await expect(page.locator('a[href="/sessions/groups"]')).toHaveCount(0);
+    await form.getByLabel("Discipline").selectOption("Boxing");
+    await form
+      .getByRole("searchbox", { name: "Training place" })
+      .fill("Mitte & Wedding");
+    await form.getByRole("button", { name: "Find sessions" }).press("Enter");
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === "/events" &&
+        url.searchParams.get("discipline") === "Boxing" &&
+        url.searchParams.get("location") === "Mitte & Wedding" &&
+        url.searchParams.get("view") === "map" &&
+        url.searchParams.get("sessionType") === sessionType,
+    );
+    await expect(form.getByLabel("Discipline")).toHaveValue("Boxing");
+    await expect(
+      form.getByRole("searchbox", { name: "Training place" }),
+    ).toHaveValue("Mitte & Wedding");
+    await page.getByRole("link", { name: "Clear filters" }).click();
+    await expect(page).toHaveURL(/\/events$/);
+
+    await page.goto("/events?discipline=invalid");
+    await expect(
+      page.getByRole("heading", {
+        name: "These filters or page details are invalid",
+      }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Reset search" }).click();
+    await expect(page).toHaveURL(/\/events$/);
+  } finally {
+    await context.close();
+  }
+});
