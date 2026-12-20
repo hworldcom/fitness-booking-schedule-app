@@ -102,7 +102,7 @@ test("Calendar routes select Calendar and client scheduling selects Bookings", (
       }),
     );
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
-    assert.match(html, /aria-current="page" href="\/coach"/);
+    assert.match(html, /aria-current="page" href="\/coach\?view=schedule"/);
   }
   assert.equal(
     selectedCoachWorkspaceDestination("/coach/bookings/new", []),
@@ -143,7 +143,7 @@ test("coach destinations separate Schedule, Bookings, My athletes and Events fro
         viewValues: active === "bookings" ? ["bookings"] : [],
       }),
     );
-    const scheduleIndex = html.indexOf('href="/coach"');
+    const scheduleIndex = html.indexOf('href="/coach?view=schedule"');
     const bookingsIndex = html.indexOf('href="/coach?view=bookings"');
     const athletesIndex = html.indexOf('href="/coach/athletes"');
     const eventsIndex = html.indexOf('href="/coach/events"');
@@ -159,7 +159,7 @@ test("coach destinations separate Schedule, Bookings, My athletes and Events fro
       new RegExp(
         `aria-current="page" href="${
           active === "schedule"
-            ? "/coach"
+            ? "/coach\\?view=schedule"
             : active === "bookings"
               ? "/coach\\?view=bookings"
               : active === "athletes"

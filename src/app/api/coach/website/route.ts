@@ -6,8 +6,12 @@ import { boundedRequestBody } from "@/server/http/bounded-body";
 import { sameWebsiteOrigin, websiteResponse } from "./_http";
 
 export const dynamic = "force-dynamic";
-export async function GET() {
-  return websiteResponse(await currentCoachWebsite());
+export async function GET(request: Request) {
+  return websiteResponse(
+    await currentCoachWebsite(
+      request.headers.get("x-booking-site-scope") ?? undefined,
+    ),
+  );
 }
 export async function PUT(request: Request) {
   if (

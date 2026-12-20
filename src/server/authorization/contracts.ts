@@ -8,3 +8,7 @@ export type AuthorizedActor = Readonly<{
   runId: string;
   runRole: ActorRole;
 }>;
+
+export function authorizedActorScope(actor: AuthorizedActor) {
+  return [actor.authUserId, actor.profileId, actor.runId, actor.runRole].join(":");
+}

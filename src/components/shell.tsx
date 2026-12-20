@@ -1,5 +1,5 @@
 "use client";
-import { publicCoachHandle } from "@/domain/coach-public-url";
+import { isPublicCoachProfilePath } from "@/domain/coach-public-url";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -233,17 +233,13 @@ export function publicAccountNavigationForActor(
 }
 
 export function isPublicBrowsingPath(path: string) {
-  const coachSlug = path.startsWith("/coaches/")
-    ? path.slice("/coaches/".length)
-    : "";
   const eventSlug = path.startsWith("/events/")
     ? path.slice("/events/".length)
     : "";
   return (
     publicBrowsingPaths.has(path) ||
-    (path.startsWith("/") && publicCoachHandle(path.slice(1)) !== null) ||
-    (eventSlug.length > 0 && !eventSlug.includes("/")) ||
-    (coachSlug.length > 0 && !coachSlug.includes("/"))
+    isPublicCoachProfilePath(path) ||
+    (eventSlug.length > 0 && !eventSlug.includes("/"))
   );
 }
 
@@ -373,6 +369,12 @@ export function Shell({ children }: { children: ReactNode }) {
     (actor.coachAccessStatus === "approved" ||
       actor.coachAccessStatus === "demo");
   const coachTheme = coachView ? " coach-shell-theme" : "";
+
+  if (
+    process.env.NODE_ENV === "development" &&
+    path === "/preview/booking-page"
+  )
+    return <>{children}</>;
 
   if (path === "/messages")
     return (

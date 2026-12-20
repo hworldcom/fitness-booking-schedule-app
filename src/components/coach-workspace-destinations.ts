@@ -1,7 +1,13 @@
 import { CalendarClock, CalendarDays, UsersRound } from "lucide-react";
+import { COACH_CALENDAR_HREF } from "@/domain/coach-workspace";
 
 export const COACH_WORKSPACE_DESTINATIONS = Object.freeze([
-  { id: "schedule", label: "Calendar", href: "/coach", Icon: CalendarClock },
+  {
+    id: "schedule",
+    label: "Calendar",
+    href: COACH_CALENDAR_HREF,
+    Icon: CalendarClock,
+  },
   {
     id: "bookings",
     label: "Bookings",

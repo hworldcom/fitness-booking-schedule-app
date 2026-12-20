@@ -558,7 +558,7 @@ export const updateCoachTrainingLocationAction=createCoachTrainingLocationAction
     canvas.getByRole("heading", { name: "Public schedule is not available" }),
   ).toBeVisible();
   await expect(
-    canvas.getByText("Hidden profile · private preview", { exact: true }),
+    canvas.getByText("Private profile · owner preview", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Toggle hidden fixture" }).click();
   report(

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { COACH_CALENDAR_HREF } from "@/domain/coach-workspace";
 import type {
   GroupSession,
   GroupPage,
@@ -195,7 +196,7 @@ export function CoachEventDetail({
             </>
           )}
           <div className="coach-event-actions">
-            <Link href="/coach">Review Schedule</Link>
+            <Link href={COACH_CALENDAR_HREF}>Review Schedule</Link>
             <Link href="/coach?view=bookings">Review Bookings</Link>
           </div>
         </aside>

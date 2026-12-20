@@ -93,6 +93,16 @@ npm run dev -- --setup-only
 
 `--check` validates the local project/ports without starting services. `--setup-only` prepares local services/accounts without starting Next.js. Press `Ctrl-C` to stop Next.js; the local services remain available until `npm run db:stop`. Database integration commands and explicit disposable resets are described in [the database guide](supabase/README.md#local-development-and-database-tests).
 
+### Booking site import
+
+Approved and demo coaches can start from public website metadata through **Create booking site**. No provider key is needed for website import. The review pairs editable fields with a private booking page preview. Coaches can replace or remove the logo and cover in a shared photo editor and carry the reviewed details into their private draft.
+
+Choose **Import from your links** to open separate **Website** and **Instagram** fields, or **Start from scratch** for guided manual entry. Enter either link or both. Website data takes priority and Instagram fills gaps. Instagram accepts a handle such as `@yourstudio` or a profile link. **Edit step by step** opens the same guide with the reviewed import values. After the coach profile exists, use **Save logo** and **Save cover photo** in their editing panels. Confirm the suggested address in the venue picker before using it for bookings.
+
+Use **Draft with AI** in the description editor to generate an editable suggestion. The [existing AI pilot and monthly usage cap](docs/assistant-setup.md#booking-site-description-drafts-mov-409) apply. Manual description editing is available in every environment.
+
+Instagram requires [Meta Business Discovery](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/business-discovery), a linked Instagram professional account and an approved app-user token with the required permissions. In the target environment, set `MOVX_INSTAGRAM_DISCOVERY_ACCOUNT_ID`, `MOVX_INSTAGRAM_DISCOVERY_TOKEN` and the app’s supported `MOVX_INSTAGRAM_GRAPH_VERSION` on the server. Keep the token out of public settings and logs. Without the configuration, website import and manual editing are still available.
+
 ### Hosted dev (explicit)
 
 UAT/test uses the hosted dev project; production uses its separate hosted project. For deliberate local integration checks against hosted dev, follow [hosted environment setup](supabase/README.md#separate-hosted-environments). If needed, create the ignored settings file without replacing existing credentials:

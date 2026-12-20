@@ -193,6 +193,18 @@ Reserve in a short worker actor transaction, commit, then send exactly once. Kee
 
 store=false avoids ordinary stored response state; it does not promise deletion of provider abuse-monitoring records or automatic Zero Data Retention eligibility. The provider's default abuse monitoring may retain content for 30 days and separate exceptions apply. Prompt caching can also retain encrypted tensors for up to 24 hours independently of stored responses. Publish/review the actual data policy before private UAT context is sent, and verify processing/region/account settings. No such account configuration is performed or claimed here. [Official data controls](https://developers.openai.com/api/docs/guides/your-data).
 
+## Booking site description drafts (MOV-409)
+
+**Draft with AI** in the import review uses the existing server configuration and requires an approved or demo coach with Premium and current pilot access. The endpoint accepts the reviewed name, current description, optional notes intended for the public page and a request ID. It uses GPT-6 Luna at Standard rates with reasoning set to `none`, no tools and the same provider privacy settings as chat. After exact input counting, it reserves at most 3,200 counted input tokens plus a 192-token output allowance under the existing shared monthly cap. Only a fresh reservation permits one paid attempt. A failed or unverified response never retries automatically. Final usage is reconciled independently before a suggestion can be returned. The editor discards stale responses and keeps manual editing available regardless of AI readiness.
+
+Run the [focused drafting tests](../tests/server/booking-site-description.test.ts) and `node scripts/rehearse-coach-schedule-tabs-ui.mjs --get-started` for the HTTP, provider, accounting and browser behavior with fixtures. The deployment uses the same AI configuration and financial authority as the rest of the pilot. This feature adds no credential, policy or schema. The separate Docker environment keeps its existing paid AI setting.
+
+[MOV-411](https://linear.app/movx/issue/MOV-411) gives an unconfigured preview its own draft response. The default Docker preview on port 3100 opens [the AI-enabled local preview](http://localhost:3217/profile/coach?setup=import) in a separate tab so the coach can keep their manual draft open. The preview on port 3217 uses the shared UAT sign-in and budget. Keep long-lived local AI previews and their dependencies outside the operating system's temporary directory.
+
+[MOV-412](https://linear.app/movx/issue/MOV-412) puts the result in the current Description field. The coach can undo that replacement before editing the text, and then save through the normal owner workflow. The same request, accounting and eligibility rules apply.
+
+[MOV-413](https://linear.app/movx/issue/MOV-413) combines the ordinary application session and default identity lookup after each provider verification. The budget worker connection check overlaps the free count and can finish while the server rechecks sign-in and coach eligibility. Admission still verifies the active policy and records the hold before dispatch. The final eligibility check runs after settlement. For a draft request, use the `booking-site-description-timing` server log and the `Server-Timing` response header to compare authorization, token counting, any remaining worker wait, admission, generation, settlement and closing connections. The timing record includes durations, counts and a fixed outcome code. Draft content and coach identifiers stay out of it.
+
 ## Validation and recovery
 
 ### Local availability and profile access

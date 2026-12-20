@@ -115,7 +115,12 @@ test("desktop and mobile expose one selected coach destination without ambiguous
       if (href) assert.ok(current[0].includes(`href="${href}"`));
       assert.deepEqual(
         links.map((link) => /href="([^"]+)"/.exec(link)?.[1]),
-        ["/coach", "/coach?view=bookings", "/coach/athletes", "/coach/events"],
+        [
+          "/coach?view=schedule",
+          "/coach?view=bookings",
+          "/coach/athletes",
+          "/coach/events",
+        ],
       );
     }
 });

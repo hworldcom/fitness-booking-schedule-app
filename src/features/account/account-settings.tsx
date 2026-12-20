@@ -13,11 +13,11 @@ import { GoogleCalendarConnection } from "./google-calendar-connection";
 import {
   accountDetailsInput,
   defaultFirstName,
-  isAccountResult,
   preferredChatName,
   type AccountInput,
   type AccountResult,
 } from "@/account/contracts";
+import { requestAccountDetails as requestDetails } from "@/account/client";
 import { accountSectionHref, type AccountSection } from "@/account/sections";
 import { useActor } from "@/auth/client/actor-provider";
 import { useAuthSession } from "@/auth/client/session-provider";
@@ -28,30 +28,6 @@ import { AccountAuthenticationControls } from "@/features/auth/account-authentic
 
 type EditableSection = AccountInput["section"];
 type Draft = { input: AccountInput; error: string | null; conflict: boolean };
-
-async function requestDetails(
-  input?: AccountInput,
-  signal?: AbortSignal,
-): Promise<AccountResult> {
-  try {
-    const response = await fetch("/api/account", {
-      method: input ? "POST" : "GET",
-      cache: "no-store",
-      credentials: "same-origin",
-      signal,
-      headers: input
-        ? { "content-type": "application/json", accept: "application/json" }
-        : { accept: "application/json" },
-      ...(input ? { body: JSON.stringify(input) } : {}),
-    });
-    const value: unknown = await response.json();
-    return isAccountResult(value) && (response.ok || value.status !== "ready")
-      ? value
-      : { status: "unavailable" };
-  } catch {
-    return { status: "unavailable" };
-  }
-}
 
 export function AccountSettings({
   section,

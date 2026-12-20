@@ -19,24 +19,26 @@ export default async function Page({
   searchParams: Promise<EventSearch>;
 }) {
   const search = await searchParams;
+  const { kind } = search;
   if (
-    Object.keys(search).some((key) => key !== "draftId") ||
-    Array.isArray(search.draftId)
+    Object.keys(search).some((key) => key !== "draftId" && key !== "kind") ||
+    Array.isArray(search.draftId) ||
+    (kind !== undefined && kind !== "class" && kind !== "event")
   )
     return (
       <CoachEventsFrame>
         <CoachEventsState status="invalid" />
       </CoachEventsFrame>
     );
-  if (!search.draftId) redirect(`/coach/events/new?draftId=${randomUUID()}`);
-  const id = ownerEventId(search.draftId);
+  const id = ownerEventId(search.draftId || randomUUID());
   if (!id)
     return (
       <CoachEventsFrame>
         <CoachEventsState status="invalid" />
       </CoachEventsFrame>
     );
-  const permalink = `/coach/events/new?draftId=${id}`;
+  const permalink = `/coach/events/new?draftId=${id}${kind ? `&kind=${kind}` : ""}`;
+  if (!search.draftId) redirect(permalink);
   const state = await ownerEventContext();
   if (state.status === "signed-out" || state.status === "preview")
     redirect(signInHref(permalink));
@@ -54,7 +56,13 @@ export default async function Page({
       >
         <header className="events-heading">
           <span className="eyebrow">NEW GROUP TRAINING</span>
-          <h1>Create a group session</h1>
+          <h1>
+            {kind === "class"
+              ? "Create a group class"
+              : kind === "event"
+                ? "Create an event"
+                : "Create a group session"}
+          </h1>
           <p>
             Save a private draft, then review its actual time, venue, capacity
             and price before publishing.

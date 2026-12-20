@@ -13,7 +13,7 @@ import {
 import { isCoachPublicSlug } from "@/domain/coaches";
 import { profileImageStoragePath } from "@/profile-images/contracts";
 import { withAuthorizedActor } from "@/server/authorization/service";
-import type { AuthorizedActor } from "@/server/authorization/contracts";
+import { authorizedActorScope, type AuthorizedActor } from "@/server/authorization/contracts";
 import {
   currentActorProjection,
   type ActorDatabaseTransaction,
@@ -80,11 +80,12 @@ function project(record: WebsiteRecord, publicRead = false) {
     publicRead ? record.startingRate : undefined,
   );
 }
-export async function currentCoachWebsite(): Promise<CoachWebsiteResult> {
-  return ownerWork(async (_transaction, _actor, record) => ({
-    status: "ready" as const,
-    website: project(record),
-  }));
+export async function currentCoachWebsite(expectedScope?: string): Promise<CoachWebsiteResult> {
+  return ownerWork(async (_transaction, actor, record) =>
+    expectedScope !== undefined && authorizedActorScope(actor) !== expectedScope
+      ? { status: "forbidden" as const }
+      : { status: "ready" as const, website: project(record) },
+  );
 }
 export async function saveCoachWebsite(
   input: unknown,
@@ -127,13 +128,14 @@ export async function publicCoachWebsite(
 export async function uploadCoachWebsiteBanner(
   bytes: Uint8Array,
   expectedRevision: number,
+  expectedScope?: string,
 ): Promise<CoachWebsiteResult> {
   if (!isWebsiteRevision(expectedRevision)) return { status: "invalid" };
-  const initial = await ownerWork(async (_transaction, actor, record) => ({
-    status: "ready" as const,
-    actor,
-    record,
-  }));
+  const initial = await ownerWork(async (_transaction, actor, record) =>
+    expectedScope !== undefined && authorizedActorScope(actor) !== expectedScope
+      ? { status: "forbidden" as const }
+      : { status: "ready" as const, actor, record },
+  );
   if (initial.status !== "ready") return initial;
   if (initial.record.revision !== expectedRevision)
     return { status: "conflict" };
@@ -157,8 +159,7 @@ export async function uploadCoachWebsiteBanner(
     async () =>
       ownerWork(async (transaction, actor) => {
         if (
-          actor.profileId !== initial.actor.profileId ||
-          actor.runId !== initial.actor.runId
+          authorizedActorScope(actor) !== authorizedActorScope(initial.actor)
         )
           return { status: "forbidden" as const };
         const saved = await mutateOwnedCoachWebsiteRecord(

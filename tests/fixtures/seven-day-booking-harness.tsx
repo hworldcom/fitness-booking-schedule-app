@@ -9,6 +9,7 @@ import {
 import { CoachMarketplace } from "@/features/coaches/coach-marketplace";
 import { PublicCoachWebsite } from "@/features/coaches/website/public-coach-website";
 import type { ClientCoachBookingRequestProjection } from "@/domain/coach-booking-requests";
+import type { GroupSession } from "@/domain/group-sessions";
 import { PrivateScheduleAccess } from "@/features/coaches/private-schedule-access";
 import type { CoachMarketplaceActionResult } from "@/app/coach-marketplace-actions";
 import type {
@@ -32,6 +33,44 @@ const type60 = "b0399000-0000-4000-8000-000000000060";
 const type90 = "b0399000-0000-4000-8000-000000000090";
 const firstVenue = "b0399000-0000-4000-8000-000000000001";
 const secondVenue = "b0399000-0000-4000-8000-000000000002";
+const fixtureGroup: GroupSession = {
+  id: "b0399000-0000-4000-8000-000000000003",
+  slug: "public-schedule-group",
+  title: "Evening boxing class",
+  description: "Published test group",
+  discipline: "Boxing",
+  intendedLevel: "All levels",
+  venue: {
+    id: firstVenue,
+    name: "Chimosa · fixture",
+    label: "Example Berlin training place",
+    kind: "independent",
+    latitude: 52.52,
+    longitude: 13.4,
+  },
+  startsAt: "2026-10-19T16:30:00Z",
+  endsAt: "2026-10-19T17:30:00Z",
+  decisionDeadlineAt: "2026-10-19T14:00:00Z",
+  minimumParticipants: 2,
+  maximumParticipants: 8,
+  priceCents: 1500,
+  currency: "EUR",
+  status: "open",
+  displayStatus: "open",
+  revision: 1,
+  createdAt: PUBLIC_SCHEDULE_NOW,
+  updatedAt: PUBLIC_SCHEDULE_NOW,
+  publishedAt: PUBLIC_SCHEDULE_NOW,
+  confirmedAt: null,
+  closedAt: null,
+  coach: { slug: "schedule-coach", name: "DEV0399 Coach", trustKind: "demo" },
+  participantCount: 0,
+  approvedParticipantCount: 0,
+  canJoin: false,
+  canConfirm: false,
+  canCancel: false,
+  canEdit: false,
+};
 const catalog: SessionCatalog = {
   enabled: true,
   types: [60, 90].map((minutes) => ({
@@ -400,6 +439,7 @@ export function SevenDayBookingHarness({
                 slots: [],
               }}
               catalog={liveCatalog}
+              groups={{ status: "ready", sessions: [fixtureGroup] }}
               ownProfile={perspective === "owner"}
               marketplace={
                 <PrivateScheduleAccess

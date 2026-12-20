@@ -105,6 +105,7 @@ export async function loadCoachPagePresentation(
           {actor.status !== "authorized" ? null : catalogUnavailable ? (
             <section
               id="private-schedule"
+              tabIndex={-1}
               className="coach-open-slots public-schedule"
               aria-labelledby="booking-unavailable"
             >

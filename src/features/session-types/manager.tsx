@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { SessionActorBoundary } from "./actor-boundary";
 import { useRefreshOnReturn } from "@/components/use-refresh-on-return";
 import { useAssistantCommit } from "@/components/use-assistant-commit";
+import { COACH_CALENDAR_HREF } from "@/domain/coach-workspace";
 
 import {
   SESSION_DURATIONS,
@@ -37,8 +38,10 @@ function emptyType(): SessionType {
 }
 export function SessionTypeManager({
   embedded = false,
+  startPrivate = false,
 }: {
   embedded?: boolean;
+  startPrivate?: boolean;
 }) {
   const Heading = embedded ? "h2" : "h1";
   return (
@@ -46,17 +49,17 @@ export function SessionTypeManager({
       className={`session-types-page${embedded ? " schedule-tab-content" : ""}`}
     >
       <header>
-        {!embedded && <Link href="/coach">← Schedule</Link>}
+        {!embedded && <Link href={COACH_CALENDAR_HREF}>← Schedule</Link>}
         <Heading>Session types</Heading>
         <p>Create classes athletes can choose when requesting a session.</p>
       </header>
       <SessionActorBoundary>
-        {(identity) => <Catalog key={identity} />}
+        {(identity) => <Catalog key={identity} startPrivate={startPrivate} />}
       </SessionActorBoundary>
     </section>
   );
 }
-function Catalog() {
+function Catalog({ startPrivate }: { startPrivate: boolean }) {
   const [state, setState] = useState<SessionTypeResult | null>(null);
   const [draft, setDraft] = useState<SessionType | null>(null);
   const [review, setReview] = useState<SessionType | null>(null);
@@ -65,6 +68,7 @@ function Catalog() {
   const [pending, setPending] = useState<SessionTypeCommand | null>(null);
   const mounted = useRef(true);
   const loadVersion = useRef(0);
+  const openInitialDraft = useRef(startPrivate);
   const [needsReload, setNeedsReload] = useState(false);
   const load = async () => {
     const version = ++loadVersion.current;
@@ -76,7 +80,12 @@ function Catalog() {
       const result = (await response.json()) as SessionTypeResult;
       if (mounted.current && version === loadVersion.current) {
         setState(result);
-        setDraft(null);
+        if (result.status === "ready" && openInitialDraft.current) {
+          openInitialDraft.current = false;
+          setDraft(emptyType());
+        } else {
+          setDraft(null);
+        }
         setReview(null);
         setPending(null);
         setNeedsReload(result.status !== "ready");
@@ -184,6 +193,15 @@ function Catalog() {
           ? "Working…"
           : message || (!state ? "Loading your session types…" : "")}
       </p>
+      {startPrivate && state?.status === "ready" && !draft && !pending && (
+        <p>
+          Clients can request times during your{" "}
+          <Link href="/coach?view=schedule&section=availability">
+            working hours
+          </Link>
+          .
+        </p>
+      )}
       {needsReload && !pending && (
         <button
           className="button secondary"

@@ -79,20 +79,24 @@ function searchFailureMessage(error: unknown) {
 export function CoachLocationPicker({
   initialLocation,
   searchConfiguration,
+  suggestedAddress = "",
 }: {
   initialLocation: CoachProjection["location"] | null;
   searchConfiguration: LocationSearchConfiguration;
+  suggestedAddress?: string;
 }) {
   const existing = initialDraft(initialLocation);
   const startsWithSearch =
     searchConfiguration.status === "ready" &&
     (!existing || existing.source === "permanent-geocoding");
   const [entryMode, setEntryMode] = useState<"facility" | "address" | "manual">(
-    startsWithSearch ? "facility" : "manual",
+    startsWithSearch ? (suggestedAddress ? "address" : "facility") : "manual",
   );
   const [draft, setDraft] = useState<LocationDraft | null>(existing);
   const [confirmed, setConfirmed] = useState(Boolean(existing));
-  const [query, setQuery] = useState(existing?.label ?? "");
+  const [query, setQuery] = useState(
+    existing?.label ?? suggestedAddress.slice(0, 160),
+  );
   const [candidates, setCandidates] = useState<readonly LocationCandidate[]>(
     Object.freeze([]),
   );
@@ -193,7 +197,7 @@ export function CoachLocationPicker({
     value: string,
   ) => {
     const current = draft ?? {
-      label: "",
+      label: suggestedAddress,
       latitude: Number.NaN,
       longitude: Number.NaN,
       source: "manual" as const,
@@ -405,7 +409,7 @@ export function CoachLocationPicker({
           <label className="coach-field coach-field-wide">
             <span>Public location label</span>
             <input
-              value={draft?.label ?? ""}
+              value={draft?.label ?? suggestedAddress}
               onChange={(event) => updateManual("label", event.target.value)}
               maxLength={240}
               placeholder="For example: Tempelhofer Feld — main entrance"

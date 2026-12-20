@@ -1,15 +1,15 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, Clock3, UserRound } from "lucide-react";
 import { calendarDate } from "@/domain/coach-calendar";
 import type { publicScheduleSelection } from "@/domain/public-coach-schedule";
 import {
   publicScheduleDateLabel,
   publicScheduleTimeLabel as scheduleTimeLabel,
 } from "./public-schedule-model";
+import { BookingDayStrip } from "./booking-day-strip";
 export { publicScheduleTimeLabel as scheduleTimeLabel } from "./public-schedule-model";
-import "./seven-day-schedule.css";
 
 export type ScheduleTime = Readonly<{
   id: string;
@@ -30,6 +30,9 @@ export function SevenDaySchedule({
   onRetry,
   children,
   duration,
+  sessionName = "Private session",
+  preferredDate = selection.date,
+  onChangeDay,
   unselectedCopy = "Choose a class and training place to see available times.",
 }: {
   selection: ReturnType<typeof publicScheduleSelection>;
@@ -42,10 +45,34 @@ export function SevenDaySchedule({
   onRetry?: () => void;
   children?: ReactNode;
   duration?: number;
+  sessionName?: string;
+  preferredDate?: string;
+  onChangeDay?: () => void;
   unselectedCopy?: string;
 }) {
   const heading = useRef<HTMLParagraphElement>(null);
   const count = new Set(items.map((item) => item.startsAt)).size;
+  const firstDay = selection.dates[0];
+  const initialDay = selection.dates.includes(preferredDate)
+    ? preferredDate
+    : firstDay;
+  const [picked, setPicked] = useState<{
+    initial: string;
+    date: string;
+  } | null>(null);
+  const activeDate = picked?.initial === initialDay ? picked.date : initialDay;
+  const days = new Map(
+    selection.dates.map((date) => [
+      date,
+      items.filter((item) => calendarDate(item.startsAt) === date),
+    ]),
+  );
+  const counts = new Map(
+    Array.from(days, ([date, times]) => [
+      date,
+      new Set(times.map((time) => time.startsAt)).size,
+    ]),
+  );
   const navigate = (date: string) => {
     onNavigate(date);
     heading.current?.focus({ preventScroll: true });
@@ -55,11 +82,7 @@ export function SevenDaySchedule({
       <header className="seven-day-heading">
         <div>
           <span className="eyebrow">PRIVATE SESSIONS</span>
-          <h2>Make time for your next step.</h2>
-          <p>
-            Your next seven days, all in one view. Choose a time that works for
-            you.
-          </p>
+          <h2>Private availability</h2>
         </div>
         <p className="seven-day-total" role="status">
           <strong>{status === "ready" ? count : "—"}</strong>
@@ -119,6 +142,17 @@ export function SevenDaySchedule({
           </button>
         </div>
       </div>
+      <BookingDayStrip
+        dates={selection.dates}
+        activeDate={activeDate}
+        counts={status === "ready" ? counts : undefined}
+        disabled={disabled}
+        onSelect={(date) => {
+          if (date === activeDate) return;
+          setPicked({ initial: initialDay, date });
+          onChangeDay?.();
+        }}
+      />
       {status === "loading" ? (
         <p className="seven-day-state" role="status">
           Checking the week’s available times…
@@ -165,10 +199,8 @@ export function SevenDaySchedule({
           aria-label="Bookable times by day"
         >
           {selection.dates.map((date) => {
-            const times = items.filter(
-              (item) => calendarDate(item.startsAt) === date,
-            );
-            const dayCount = new Set(times.map((item) => item.startsAt)).size;
+            const times = days.get(date) ?? [];
+            const dayCount = counts.get(date) ?? 0;
             const clockInstants = new Map<string, Set<number>>();
             for (const time of times) {
               const label = scheduleTimeLabel(time.startsAt);
@@ -182,26 +214,12 @@ export function SevenDaySchedule({
               <section
                 className={`seven-day-card${date === selection.today ? " is-today" : ""}`}
                 key={date}
+                hidden={date !== activeDate}
                 aria-label={publicScheduleDateLabel(date)}
               >
                 <header>
-                  <div>
-                    <span>
-                      {new Intl.DateTimeFormat("en-GB", {
-                        timeZone: "UTC",
-                        weekday: "short",
-                      }).format(new Date(`${date}T12:00:00Z`))}
-                    </span>
-                    {date === selection.today && <small>Today</small>}
-                  </div>
                   <h3>
-                    <time dateTime={date}>
-                      {new Intl.DateTimeFormat("en-GB", {
-                        timeZone: "UTC",
-                        day: "numeric",
-                        month: "short",
-                      }).format(new Date(`${date}T12:00:00Z`))}
-                    </time>
+                    <time dateTime={date}>{publicScheduleDateLabel(date)}</time>
                   </h3>
                   <p>
                     {dayCount} {dayCount === 1 ? "start" : "starts"} available
@@ -213,24 +231,41 @@ export function SevenDaySchedule({
                       <button
                         type="button"
                         key={time.id}
-                        className={
-                          repeated(time.startsAt)
-                            ? "is-ambiguous-time"
-                            : undefined
-                        }
+                        className="booking-session-row"
                         disabled={disabled}
                         aria-pressed={selectedId === time.id}
                         aria-label={`${publicScheduleDateLabel(date, true)}, ${scheduleTimeLabel(time.startsAt, true)} to ${scheduleTimeLabel(time.endsAt, true)}${time.venue ? `, ${time.venue}` : ""}${time.pending ? ", awaiting coach confirmation" : ""}`}
                         onClick={() => onSelect(time.id)}
                       >
-                        <span>
+                        <span className="booking-row-time">
                           {scheduleTimeLabel(
                             time.startsAt,
                             repeated(time.startsAt),
                           )}
                         </span>
-                        {time.venue && <small>{time.venue}</small>}
-                        {time.pending && <small>Requested</small>}
+                        <UserRound
+                          className="booking-row-icon"
+                          size={18}
+                          aria-hidden="true"
+                        />
+                        <span className="booking-row-details">
+                          <strong>{sessionName}</strong>
+                          <small>
+                            {Math.round(
+                              (Date.parse(time.endsAt) -
+                                Date.parse(time.startsAt)) /
+                                60000,
+                            )}{" "}
+                            min
+                            {time.venue && ` · ${time.venue}`}
+                            {time.pending && " · Requested"}
+                          </small>
+                        </span>
+                        <ChevronRight
+                          className="booking-row-arrow"
+                          size={16}
+                          aria-hidden="true"
+                        />
                       </button>
                     ))}
                   </div>

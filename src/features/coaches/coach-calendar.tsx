@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRefreshOnReturn } from "@/components/use-refresh-on-return";
+import { COACH_CALENDAR_HREF } from "@/domain/coach-workspace";
 import { accountSectionHref } from "@/account/sections";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -314,7 +315,7 @@ export function CoachCalendar({
           Private calendar data has been cleared. Reload with an authorized
           coach account.
         </p>
-        <Link className="button secondary" href="/coach">
+        <Link className="button secondary" href={COACH_CALENDAR_HREF}>
           Reload workspace
         </Link>
       </section>

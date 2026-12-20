@@ -29,7 +29,11 @@ export async function POST(request: Request) {
     COACH_BANNER_MAX_SOURCE_BYTES,
   );
   if (!bytes) return websiteResponse({ status: "invalid" });
-  return websiteResponse(await uploadCoachWebsiteBanner(bytes, revision));
+  return websiteResponse(await uploadCoachWebsiteBanner(
+    bytes,
+    revision,
+    request.headers.get("x-booking-site-scope") ?? undefined,
+  ));
 }
 export async function DELETE(request: Request) {
   const revision = bannerExpectedRevision(request);

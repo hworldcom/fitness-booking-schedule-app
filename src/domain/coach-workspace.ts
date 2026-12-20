@@ -1,4 +1,7 @@
 export const COACH_GET_STARTED_HREF = "/coach/get-started";
+export const COACH_CALENDAR_HREF = "/coach?view=schedule";
+
+export type FirstSessionProgress = "complete" | "incomplete" | "unavailable";
 
 export type CoachWorkspaceView = "schedule" | "bookings";
 export type CoachWorkspaceDestination =

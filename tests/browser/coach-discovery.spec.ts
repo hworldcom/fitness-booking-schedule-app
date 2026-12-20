@@ -347,7 +347,7 @@ test("guest opens a coach profile without fabricated availability", async ({
   }
   await expect(page.getByText("Primary base", { exact: true })).toBeVisible();
   const schedule = page.getByRole("region", {
-    name: "Make time for your next step.",
+    name: "Private availability",
   });
   await expect(schedule.getByRole("status").locator("strong")).toHaveText("0");
   await expect(schedule.getByRole("status")).toContainText("open slots");
@@ -405,7 +405,7 @@ test("coach profile keeps its complete location list when the map provider fails
     }),
   ).toBeDisabled();
   const summary = page
-    .getByRole("region", { name: "Make time for your next step." })
+    .getByRole("region", { name: "Private availability" })
     .getByRole("status");
   await expect(summary.locator("strong")).toHaveText("0");
   await expect(summary).toContainText("open slots");
@@ -423,7 +423,7 @@ test("coach workspace stays protected and exposes no placeholder controls", asyn
       destination.origin,
     );
     expect(continuation.pathname).toBe("/coach");
-    expect(continuation.searchParams.get("view")).toBe("schedule");
+    expect(continuation.search).toBe("");
   } else {
     await expect(
       page.getByRole("heading", {

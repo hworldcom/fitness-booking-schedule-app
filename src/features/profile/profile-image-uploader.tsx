@@ -20,6 +20,7 @@ export function ProfileImageUploader({
   displayName,
   initials,
   kind,
+  draftImage,
   onBusyChange,
   onImageChange,
 }: {
@@ -29,6 +30,7 @@ export function ProfileImageUploader({
   displayName: string;
   initials: string;
   kind: "account" | "coach";
+  draftImage?: { url: string; toFile: () => File; discard: () => void };
   onBusyChange?: (working: boolean) => void;
   onImageChange?: (imageUrl: string | null) => void;
 }) {
@@ -59,12 +61,12 @@ export function ProfileImageUploader({
     await refreshActor();
   }
 
-  async function upload(file: File) {
+  async function upload(readFile: () => File) {
     onBusyChange?.(true);
     setStatus("working");
     setMessage("Preparing your image…");
     try {
-      const body = await normalizeProfileImageInBrowser(file);
+      const body = await normalizeProfileImageInBrowser(readFile());
       setMessage("Uploading your image…");
       const response = await fetch(endpoint, {
         method: "POST",
@@ -83,6 +85,7 @@ export function ProfileImageUploader({
         );
       }
       await reconcileSuccess(value.imageUrl);
+      draftImage?.discard();
       setStatus("saved");
       setMessage(
         coach
@@ -144,13 +147,15 @@ export function ProfileImageUploader({
       <div className="profile-image-uploader-preview">
         <Avatar
           initials={initials}
-          imageUrl={presentation.imageUrl}
+          imageUrl={draftImage?.url ?? presentation.imageUrl}
           alt={
-            presentation.source === "coach"
-              ? `${displayName} ${coach ? "coach portrait" : "public coach portrait"}`
-              : presentation.source === "account"
-                ? `${displayName} account avatar`
-                : ""
+            draftImage
+              ? "Logo draft"
+              : presentation.source === "coach"
+                ? `${displayName} ${coach ? "coach portrait" : "public coach portrait"}`
+                : presentation.source === "account"
+                  ? `${displayName} account avatar`
+                  : ""
           }
         />
       </div>
@@ -181,6 +186,26 @@ export function ProfileImageUploader({
           one 512 × 512 WebP copy.
         </small>
         <div className="profile-image-uploader-actions">
+          {draftImage && (
+            <>
+              <button
+                className="button dark"
+                type="button"
+                disabled={working}
+                onClick={() => void upload(draftImage.toFile)}
+              >
+                Save logo
+              </button>
+              <button
+                className="button secondary"
+                type="button"
+                disabled={working}
+                onClick={draftImage.discard}
+              >
+                Discard logo draft
+              </button>
+            </>
+          )}
           <label className={`button dark ${working ? "disabled" : ""}`}>
             {working ? (
               <LoaderCircle
@@ -199,11 +224,11 @@ export function ProfileImageUploader({
               disabled={working}
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
-                if (file) void upload(file);
+                if (file) void upload(() => file);
               }}
             />
           </label>
-          {imageUrl && (
+          {imageUrl && !draftImage && (
             <button
               type="button"
               className="button secondary"

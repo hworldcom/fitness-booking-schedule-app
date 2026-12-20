@@ -142,7 +142,7 @@ test("coach view exclusively exposes its existing authorized workspace", () => {
       "/profile/coach/edit",
     ]) {
       const expected = [
-        { label: "Calendar", href: "/coach" },
+        { label: "Calendar", href: "/coach?view=schedule" },
         { label: "Bookings", href: "/coach?view=bookings" },
         { label: "My athletes", href: "/coach/athletes" },
         { label: "Events", href: "/coach/events" },

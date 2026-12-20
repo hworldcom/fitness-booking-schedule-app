@@ -22,6 +22,7 @@ import "./authentication.css";
 import "./public-marketplace-accessibility.css";
 import "./coach-directory-cards.css";
 import "@/features/coaches/website/public-coach-website.css";
+import "@/features/coaches/seven-day-schedule.css";
 import "./public-page-theme.css";
 import "./explore-discovery.css";
 import "./home-discovery.css";

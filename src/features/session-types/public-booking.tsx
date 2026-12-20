@@ -378,8 +378,13 @@ function BookingForm({
         }
         selectedId={selected?.startsAt}
         duration={type?.durationMinutes}
+        sessionName={type?.name}
+        preferredDate={
+          typeof selectedDate === "string" ? selectedDate : selection.date
+        }
         disabled={locked || sent}
         onNavigate={navigate}
+        onChangeDay={clear}
         onRetry={() => {
           clear();
           setAttempt((value) => value + 1);

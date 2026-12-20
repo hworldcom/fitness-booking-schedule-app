@@ -86,6 +86,7 @@ export async function withActorDatabaseContext<T>(
   actor: AuthorizedActor,
   work: (transaction: ActorDatabaseTransaction) => Promise<T>,
   connection?: DatabaseConnection,
+  isolationLevel?: "repeatable read",
 ) {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -114,7 +115,7 @@ export async function withActorDatabaseContext<T>(
             }
 
             return work(transaction);
-          }),
+          }, isolationLevel ? { isolationLevel } : undefined),
         connection,
       );
     } catch (error) {

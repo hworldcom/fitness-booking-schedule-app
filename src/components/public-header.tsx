@@ -20,6 +20,7 @@ import {
   safeReturnTo,
 } from "@/auth/return-to";
 import { AssistantEntry } from "@/assistant/client/assistant-provider";
+import { isPublicCoachProfilePath } from "@/domain/coach-public-url";
 import { isNavigationHrefActive } from "@/domain/workspace-navigation";
 import { HeaderAccountControl } from "./header-account-control";
 import { NotificationBell } from "./notification-bell";
@@ -171,7 +172,8 @@ export function PublicHeader({
   messageBadge,
 }: PublicHeaderProps) {
   const { session } = useAuthSession();
-  const assistantInMenu = pathname === "/" || accountEntry;
+  const assistantInMenu =
+    pathname === "/" || accountEntry || isPublicCoachProfilePath(pathname);
   const showGetStarted =
     actor.status !== "authorized" &&
     session.status !== "signed-in" &&

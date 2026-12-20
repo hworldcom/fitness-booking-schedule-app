@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useActor } from "@/auth/client/actor-provider";
 import { useAuthSession } from "@/auth/client/session-provider";
+import { COACH_CALENDAR_HREF } from "@/domain/coach-workspace";
 import { AvailabilityEditor } from "./availability-editor";
 import { availabilityActorAccess } from "./availability-editor-model";
 import type { ComponentProps } from "react";
@@ -22,7 +23,7 @@ export function AvailabilityWorkspaceEditor(
               ? "Verifying coach access. Your draft is hidden until access can be checked."
               : "Your account or coach access changed. Reload before editing availability."}
           </p>
-          <Link className="button secondary" href="/coach">
+          <Link className="button secondary" href={COACH_CALENDAR_HREF}>
             Reload workspace
           </Link>
         </section>

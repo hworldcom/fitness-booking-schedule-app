@@ -18,6 +18,7 @@ import type {
 } from "@/domain/coaches";
 import { COACH_DISCIPLINES } from "@/domain/coaches";
 import type { LocationSearchConfiguration } from "@/location";
+import { Avatar } from "@/components/ui";
 import {
   type CoachProfileActionState,
   updateCoachProfileAction,
@@ -39,6 +40,7 @@ import { CoachWebsiteEditor } from "./website/coach-website-editor";
 import "./coach-public-url-settings.css";
 import type { CoachApplicationContact } from "@/domain/coach-application-contact";
 import { CoachApplicationContactFields } from "./coach-application-contact-fields";
+import { BookingSiteCoverImage, useBookingSiteDraft } from "./booking-site-draft";
 
 const INITIAL_COACH_PROFILE_ACTION_STATE: CoachProfileActionState =
   Object.freeze({ status: "idle", message: "", errors: Object.freeze([]) });
@@ -60,9 +62,11 @@ export function CoachProfileEditor({
   publicUrl?: CoachPublicHandleResult;
   applicationContact?: CoachApplicationContact | null;
 }) {
+  const bookingSiteDraft = useBookingSiteDraft();
   const [state, formAction, pending] = useActionState(
     async (previous: CoachProfileActionState, data: FormData) => {
       const next = await updateCoachProfileAction(previous, data);
+      if (next.status === "saved" && !coach) bookingSiteDraft?.setAddress(null);
       return {
         ...next,
         contactRevision: next.contactRevision ?? previous.contactRevision,
@@ -137,6 +141,26 @@ export function CoachProfileEditor({
         access={coachAccess}
         hasProfile={Boolean(coach)}
       />
+      {bookingSiteDraft?.logo && !previewCoach && (
+        <section className="website-editor-panel" aria-label="Logo draft">
+          <h3>Logo draft</h3>
+          <Avatar imageUrl={bookingSiteDraft.logo} initials="" alt="Logo draft" />
+          <p>Save your coach profile to open the logo editor.</p>
+          <button type="button" className="button secondary" onClick={() => bookingSiteDraft.setLogo(null)}>
+            Discard logo draft
+          </button>
+        </section>
+      )}
+      {bookingSiteDraft?.cover && (
+        <section className="website-editor-panel" aria-label="Cover photo draft">
+          <h3>Cover photo draft</h3>
+          <BookingSiteCoverImage url={bookingSiteDraft.cover} />
+          <p>Save your coach profile to open the cover photo editor.</p>
+          <button type="button" className="button secondary" onClick={() => bookingSiteDraft.setCover(null)}>
+            Discard cover draft
+          </button>
+        </section>
+      )}
       {previewCoach && (
         <CoachPictureSettings
           key={previewCoach.profileId}
@@ -326,8 +350,10 @@ export function CoachProfileEditor({
                     <>
                       <input type="hidden" name="selectedGymId" value="" />
                       <CoachLocationPicker
+                        key={bookingSiteDraft?.address ?? "manual"}
                         initialLocation={null}
                         searchConfiguration={locationSearchConfiguration}
+                        suggestedAddress={bookingSiteDraft?.address ?? undefined}
                       />
                     </>
                   )}

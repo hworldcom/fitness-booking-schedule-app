@@ -10,6 +10,7 @@ import type { PrivateScheduleSummary } from "@/domain/private-schedule-summary";
 import { publicScheduleActorMatches } from "./public-schedule-model";
 import { coachRedirectHref } from "@/domain/coach-public-url";
 import { publicScheduleDateLabel } from "./public-schedule-model";
+import { BookingDayLabel } from "./booking-day-strip";
 
 export function PrivateScheduleAccess({
   expected,
@@ -34,10 +35,9 @@ export function PrivateScheduleAccess({
       className="coach-private-schedule-preview"
       aria-labelledby="private-schedule-preview-title"
     >
-      <span className="eyebrow">
-        <CalendarDays size={18} aria-hidden="true" /> PRIVATE SESSIONS
-      </span>
-      <h2 id="private-schedule-preview-title">Make time for your next step.</h2>
+      <h2 id="private-schedule-preview-title">
+        <CalendarDays size={18} aria-hidden="true" /> Private availability
+      </h2>
       {summary.status === "ready" ? (
         <p className="coach-private-schedule-count" role="status">
           <strong>{summary.count}</strong>
@@ -52,7 +52,7 @@ export function PrivateScheduleAccess({
       )}
       {summary.status === "ready" && (
         <nav
-          className="public-schedule-dates coach-private-schedule-days"
+          className="booking-day-strip coach-private-schedule-days"
           aria-label="Open slots over the next seven days"
         >
           {summary.days.map((day) => {
@@ -62,14 +62,13 @@ export function PrivateScheduleAccess({
             );
             return (
               <Link
+                className="booking-day"
                 key={day.date}
                 href={signedIn ? target : signInHref(target)}
                 prefetch={false}
                 aria-label={`${publicScheduleDateLabel(day.date, true)}: ${day.count} open ${day.count === 1 ? "slot" : "slots"}. ${signedIn ? "Reload schedule" : "Sign in to view times"}`}
               >
-                <time dateTime={day.date}>
-                  {publicScheduleDateLabel(day.date, true)}
-                </time>
+                <BookingDayLabel date={day.date} hasTimes={day.count > 0} />
                 <small>
                   {day.count} open {day.count === 1 ? "slot" : "slots"}
                 </small>

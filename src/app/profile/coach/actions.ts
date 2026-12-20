@@ -10,6 +10,7 @@ import {
 import {
   createOwnedCoachTrainingLocation,
   deactivateOwnedCoachTrainingLocation,
+  publishOwnedBookingSite,
   saveOwnedCoachProfile,
   setOwnedCoachPrimaryLocation,
   updateOwnedCoachTrainingLocation,
@@ -21,6 +22,7 @@ export type CoachProfileActionState = Readonly<{
   errors: readonly string[];
   slug?: string;
   contactRevision?: number;
+  bookingSiteVersion?: string;
 }>;
 
 export type CoachTrainingLocationActionState = Readonly<{
@@ -235,12 +237,44 @@ export async function updateCoachProfileAction(
   _previousState: CoachProfileActionState,
   formData: FormData,
 ): Promise<CoachProfileActionState> {
+  return persistCoachProfile(formData);
+}
+
+export async function createBookingSiteProfileAction(
+  formData: FormData,
+): Promise<CoachProfileActionState> {
+  const scope = formData.get("setupScope");
+  if (typeof scope !== "string" || !scope || scope.length > 160)
+    return { status: "invalid", message: "Reload to verify your coach access.", errors: [] };
+  return persistCoachProfile(formData, scope);
+}
+
+export async function publishBookingSiteAction(scope: string, version: string | null) {
+  if (
+    typeof scope !== "string" || !scope || scope.length > 160 ||
+    (version !== null && (typeof version !== "string" || !/^[0-9a-f]{64}$/.test(version)))
+  )
+    return { status: "forbidden" as const };
+  const result = await publishOwnedBookingSite(scope, version);
+  if (result.status === "live") {
+    revalidatePath("/profile/coach");
+    revalidatePath("/coach/get-started");
+    revalidatePath(`/coaches/${result.slug}`);
+    revalidatePath("/[handle]", "page");
+  }
+  return result;
+}
+
+async function persistCoachProfile(
+  formData: FormData,
+  setupScope?: string,
+): Promise<CoachProfileActionState> {
   const validation = validateCoachProfileInput({
     displayName: formData.get("displayName"),
     bio: formData.get("bio"),
     disciplines: formData.getAll("disciplines"),
     timezone: formData.get("timezone"),
-    visibility: formData.get("visibility"),
+    visibility: setupScope === undefined ? formData.get("visibility") : "hidden",
     selectedGymId: formData.get("selectedGymId"),
     locationLabel: formData.get("locationLabel"),
     latitude: formData.get("latitude"),
@@ -258,7 +292,7 @@ export async function updateCoachProfileAction(
   }
 
   let contact;
-  if (formData.has("applicationContactRevision")) {
+  if (setupScope === undefined && formData.has("applicationContactRevision")) {
     const validated = validateCoachApplicationContact({
       phoneNumber: formData.get("phoneNumber"),
       instagramUrl: formData.get("instagramUrl"),
@@ -284,7 +318,7 @@ export async function updateCoachProfileAction(
     }
     contact = { details: validated.value, expectedRevision: revision };
   }
-  const result = await saveOwnedCoachProfile(validation.value, contact);
+  const result = await saveOwnedCoachProfile(validation.value, contact, setupScope);
   if (result.status !== "authorized") {
     return Object.freeze({
       status: "unavailable",
@@ -297,6 +331,15 @@ export async function updateCoachProfileAction(
       errors: Object.freeze([]),
     });
   }
+
+  if (result.outcome === "setup-access-changed" || result.outcome === "setup-already-public")
+    return {
+      status: "conflict",
+      message: result.outcome === "setup-already-public"
+        ? "This booking site is already public. Open your coach profile to make changes."
+        : "Your coach access changed. Reopen booking site setup to continue.",
+      errors: [],
+    };
 
   if (result.outcome === "application-required") {
     return Object.freeze({
@@ -333,11 +376,13 @@ export async function updateCoachProfileAction(
   revalidatePath(`/coaches/${result.slug}`);
   revalidatePath("/[handle]", "page");
   revalidatePath("/profile/coach");
+  if (setupScope !== undefined) revalidatePath("/coach/get-started");
   return Object.freeze({
     status: "saved",
     message: "Coach profile saved.",
     errors: Object.freeze([]),
     slug: result.slug,
+    ...(result.bookingSiteVersion ? { bookingSiteVersion: result.bookingSiteVersion } : {}),
     ...(result.contactRevision
       ? { contactRevision: result.contactRevision }
       : {}),

@@ -15,11 +15,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { accountSectionHref } from "@/account/sections";
+import { BOOKING_SITE_IMPORT_HREF } from "@/domain/booking-site-import";
 import { coachProfileHref } from "@/domain/coach-public-url";
 import type {
   CoachProjection,
   OwnedCoachAvailabilityRule,
 } from "@/domain/coaches";
+import type { FirstSessionProgress } from "@/domain/coach-workspace";
+import { BookingSiteFirstSession } from "./booking-site-first-session";
 import "./coach-get-started.css";
 
 type GuideAction = {
@@ -76,10 +79,12 @@ function GuideActions({ actions }: { actions: GuideAction[] }) {
 export function CoachGetStarted({
   coach,
   rules,
+  firstSession,
   ownerDisplayName,
 }: {
   coach: CoachProjection | null;
   rules: readonly OwnedCoachAvailabilityRule[];
+  firstSession: FirstSessionProgress;
   ownerDisplayName: string;
 }) {
   const activeLocations = new Set(
@@ -90,37 +95,44 @@ export function CoachGetStarted({
   const hasWorkingHours = rules.some(({ locationId }) =>
     activeLocations.has(locationId),
   );
+  const bookingSiteCreated = Boolean(
+    coach?.displayName.trim() &&
+    coach.portraitUrl &&
+    coach.location.confirmedAt,
+  );
+  const bookingSitePrerequisite = "Create your booking site first.";
   const publicHref =
     coach?.visibility === "visible" ? coachProfileHref(coach) : null;
   const bookingSiteHref = publicHref ?? "/profile/coach";
   const availabilityHref = "/coach?view=schedule&section=availability";
   const steps = [
     {
-      title: "Set up your coach profile",
-      description: "Tell athletes what you coach and where you train.",
-      complete: coach !== null,
-      href: "/profile/coach",
-      action: coach ? "Edit profile" : "Set up profile",
+      title: "Create your booking site",
+      description:
+        "Add your name, logo and location so people can find and book you.",
+      complete: bookingSiteCreated,
+      href: BOOKING_SITE_IMPORT_HREF,
+      action: "Create booking site",
+    },
+    {
+      title: "Create your first session",
+      description: "Set up a private session, group class or event.",
+      complete: firstSession === "complete",
+      unavailable: firstSession === "unavailable",
+      showSessionChooser: bookingSiteCreated,
+      prerequisite: bookingSitePrerequisite,
     },
     {
       title: "Set your working hours",
       description:
         "Choose when and where you’re available for private sessions.",
       complete: hasWorkingHours,
-      href: activeLocations.size ? availabilityHref : null,
+      href:
+        bookingSiteCreated && activeLocations.size ? availabilityHref : null,
       action: "Edit availability",
-      prerequisite: coach
+      prerequisite: bookingSiteCreated
         ? "Add a training location first."
-        : "Set up your profile first.",
-    },
-    {
-      title: "Publish your booking page",
-      description:
-        "Choose in Profile settings how athletes can find your page.",
-      complete: publicHref !== null,
-      href: coach ? bookingSiteHref : null,
-      action: publicHref ? "View booking page" : "Open coach profile",
-      prerequisite: "Set up your profile first.",
+        : bookingSitePrerequisite,
     },
   ];
   const completed = steps.filter(({ complete }) => complete).length;
@@ -194,7 +206,7 @@ export function CoachGetStarted({
             <p>
               {remaining
                 ? `You’re ${remaining} ${remaining === 1 ? "step" : "steps"} away from getting your coaching page ready for bookings.`
-                : "Your booking page is public and your working hours are saved."}
+                : "You’ve completed your booking setup."}
             </p>
           </div>
           <div className="coach-guide-progress">
@@ -209,32 +221,37 @@ export function CoachGetStarted({
           </div>
         </div>
         <ol className="coach-guide-steps">
-          {steps.map((step, index) => (
-            <li
-              key={step.title}
-              className="coach-guide-step"
-              data-complete={step.complete}
-            >
-              <span className="coach-guide-step-number" aria-hidden="true">
-                {step.complete ? <Check size={18} /> : index + 1}
-              </span>
-              <div className="coach-guide-step-text">
-                <h3>{step.title}</h3>
-                <p>{step.description}</p>
-                {step.complete && <span>Completed</span>}
-              </div>
-              {step.href ? (
-                <Link
-                  className={`coach-guide-step-link${step === nextStep ? " coach-guide-step-link-next" : ""}`}
-                  href={step.href}
-                >
-                  {step.action} <ArrowUpRight size={16} aria-hidden="true" />
-                </Link>
-              ) : (
-                <p className="coach-guide-prerequisite">{step.prerequisite}</p>
-              )}
-            </li>
-          ))}
+          {steps.map((step, index) => {
+            const actionClass = `coach-guide-step-link${step === nextStep ? " coach-guide-step-link-next" : ""}`;
+            return (
+              <li
+                key={step.title}
+                className="coach-guide-step"
+                data-complete={step.complete}
+              >
+                <span className="coach-guide-step-number" aria-hidden="true">
+                  {step.complete ? <Check size={18} /> : index + 1}
+                </span>
+                <div className="coach-guide-step-text">
+                  <h3>{step.title}</h3>
+                  <p>{step.description}</p>
+                  {step.complete && <span>Completed</span>}
+                  {step.unavailable && (
+                    <p>Session progress is temporarily unavailable.</p>
+                  )}
+                </div>
+                {step.showSessionChooser ? (
+                  <BookingSiteFirstSession summaryClassName={actionClass} />
+                ) : step.href ? (
+                  <Link className={actionClass} href={step.href}>
+                    {step.action} <ArrowUpRight size={16} aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <p className="coach-guide-prerequisite">{step.prerequisite}</p>
+                )}
+              </li>
+            );
+          })}
         </ol>
       </section>
       <div className="coach-guide-follow-up">

@@ -22,6 +22,7 @@ import { UNAVAILABLE_CONNECTION_PAGES } from "@/features/connections/connection-
 import "@/features/connections/connections.css";
 import { CoachBookingRequestQueue } from "@/features/coaches/coach-booking-request-queue";
 import { resolveCoachWorkspaceView } from "@/features/coaches/coach-workspace-view";
+import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
 import {
   currentOwnedCoachBookingRequestPage,
   currentOwnedCoachPendingRequestCount,
@@ -51,6 +52,7 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  const isWorkspaceEntry = Object.keys(params).length === 0;
   const view = resolveCoachWorkspaceView(params.view);
   const bookingSection = coachBookingsSection(
     params.section,
@@ -88,8 +90,9 @@ export default async function Page({
     typeof params.occurrence === "string" && isCanonicalUuid(params.occurrence)
       ? params.occurrence
       : undefined;
-  const returnTo =
-    view === "bookings"
+  const returnTo = isWorkspaceEntry
+    ? "/coach"
+    : view === "bookings"
       ? bookingSection === "requests"
         ? `/coach?view=bookings&section=requests${occurrence ? `&occurrence=${occurrence}` : ""}`
         : "/coach?view=bookings"
@@ -135,20 +138,22 @@ export default async function Page({
         <span className="eyebrow">COACH WORKSPACE UNAVAILABLE</span>
         <h1>We couldn’t verify your coach workspace right now.</h1>
         <p>No coach or availability data was shown.</p>
-        <Link className="button secondary" href="/coach">
+        <Link className="button secondary" href={returnTo}>
           Try again
         </Link>
       </section>
     );
   }
 
+  const mayInitiate =
+    state.coachAccess.status === "approved" ||
+    state.coachAccess.status === "demo";
+  if (isWorkspaceEntry && mayInitiate) redirect(COACH_GET_STARTED_HREF);
+
   const coachBookings =
     bookingState?.status === "authorized" ? bookingState.coachBookings : null;
   const coachRequestPage =
     requestState?.status === "authorized" ? requestState.page : null;
-  const mayInitiate =
-    state.coachAccess.status === "approved" ||
-    state.coachAccess.status === "demo";
   const pendingCount =
     view === "bookings" &&
     (mayInitiate || state.coachAccess.status === "suspended")
@@ -279,7 +284,7 @@ export default async function Page({
               <p>
                 {availability?.message ?? "Reload the workspace to try again."}
               </p>
-              <Link className="button secondary" href="/coach">
+              <Link className="button secondary" href={returnTo}>
                 Try again
               </Link>
             </section>
