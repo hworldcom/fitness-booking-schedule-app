@@ -99,7 +99,7 @@ export function CoachPublicUrlSettings({
               <p role="status">
                 Public username confirmed.{" "}
                 {visible
-                  ? "Your previous coach links open this URL."
+                  ? "This is your current public coach link."
                   : "This URL becomes available when your approved profile is visible."}
               </p>
               {visible && (
@@ -110,7 +110,10 @@ export function CoachPublicUrlSettings({
                   Open your public coach URL
                 </Link>
               )}
-              <p>Previous public usernames remain reserved to you.</p>
+              <p>
+              Changing your username replaces this link. Your old link stops opening
+              your page, and someone else can claim the old username.
+            </p>
             </>
           ) : (
             <form onSubmit={submit}>

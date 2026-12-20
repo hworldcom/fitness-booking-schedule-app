@@ -490,9 +490,9 @@ function AccountEditor({
                     letter. This isn’t your chat name.
                   </span>
                   <span>
-                    If you have confirmed a public coach URL, saving changes it
-                    to the new username. Previous public links stay reserved to
-                    you. Enter a replacement rather than clearing it.
+                    If you have a confirmed coach link, saving a new username
+                    replaces it. The old link stops opening your page, and
+                    someone else can claim the old username.
                   </span>
                 </label>
                 {feedback(login)}
