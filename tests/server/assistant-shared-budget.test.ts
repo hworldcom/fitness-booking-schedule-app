@@ -105,7 +105,7 @@ test("same-dataset default keeps the local connection contract without a shared 
   assert.ok(c);
   assert.equal(c.sharedBudget, undefined);
 });
-test("remote readiness follows current local coach/Premium/pilot checks and never substitutes an actor", async () => {
+test("remote readiness for a verified actor is independent of Premium and coach approval", async () => {
   const c = assistantConfig(env)!,
     access = { coachStatus: "approved" as const, premium: true };
   let reads = 0;
@@ -120,20 +120,15 @@ test("remote readiness follows current local coach/Premium/pilot checks and neve
     budgetState: "ready",
   });
   assert.equal(reads, 1);
-  for (const denied of [
+  for (const enrolled of [
     { ...access, premium: false },
     { ...access, coachStatus: "pending" as const },
     { ...access, coachStatus: "not-applied" as const },
   ])
-    assert.equal(
-      await requestBudgetAccess(c, actor, denied, true, remote),
-      denied,
+    assert.deepEqual(
+      await requestBudgetAccess(c, actor, enrolled, true, remote),
+      { ...enrolled, budgetState: "ready" },
     );
-  const foreign = { ...actor, profileId: randomUUID() };
-  assert.equal(
-    await requestBudgetAccess(c, foreign, access, true, remote),
-    access,
-  );
   assert.equal(
     await requestBudgetAccess(c, actor, access, false, remote),
     access,
@@ -148,7 +143,7 @@ test("remote readiness follows current local coach/Premium/pilot checks and neve
     ),
     access,
   );
-  assert.equal(reads, 1);
+  assert.equal(reads, 4);
 });
 test("central exhaustion is propagated and remote failure cannot become ready", async () => {
   const c = assistantConfig(env)!,

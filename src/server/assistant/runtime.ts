@@ -31,7 +31,8 @@ export async function verifyAssistantTool(
   )
     throw new AssistantError("invalid");
   const principal = await assistantUntil(signal, deps.authorize(input.scope));
-  if (principal.scope !== input.scope) throw new AssistantError("denied");
+  if (principal.scope !== input.scope || principal.workspace === "athlete")
+    throw new AssistantError("denied");
   const tool = deps.tools.find((t) => t.definition.name === input.tool);
   if (!tool?.mutation || !tool.recover || !tool.bind)
     throw new AssistantError("denied");
@@ -83,7 +84,11 @@ export async function prepareAssistantRun(
     signal,
     dependencies.authorize(request.scope),
   );
-  if (principal.scope !== request.scope) throw new AssistantError("denied");
+  if (
+    principal.scope !== request.scope ||
+    (principal.workspace ?? "coach") !== request.view
+  )
+    throw new AssistantError("denied");
   let consumed = false;
   return {
     principal,
@@ -118,14 +123,16 @@ async function runAuthorizedAssistant(
   try {
     if (signal.aborted) throw new AssistantError("cancelled");
     timing?.mark("prepare");
+    const availableTools =
+      principal.workspace === "athlete" ? [] : dependencies.tools;
     const provider = dependencies.provider(),
       tools = new Map(
-        dependencies.tools.map((tool) => [tool.definition.name, tool]),
+        availableTools.map((tool) => [tool.definition.name, tool]),
       );
     if (
-      tools.size !== dependencies.tools.length ||
+      tools.size !== availableTools.length ||
       tools.size > 13 ||
-      dependencies.tools.some((t) => t.mutation && (!t.bind || !t.recover))
+      availableTools.some((t) => t.mutation && (!t.bind || !t.recover))
     )
       throw new AssistantError("unavailable");
     const continuations = [...tools.values()].flatMap((tool) => {
@@ -154,7 +161,7 @@ async function runAuthorizedAssistant(
         let prepared = provider.prepare(
           conversation,
           [...tools.values()].map((t) => t.definition),
-          request.context,
+          principal.workspace === "athlete" ? "athlete" : request.context,
         );
         if (prepared.countInput) {
           timing?.mark("input-count");

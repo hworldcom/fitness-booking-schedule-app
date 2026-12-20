@@ -5,10 +5,15 @@ import { createAssistantRequest } from "@/server/assistant/request-dependencies"
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
-export async function GET(request?: Request) {
+export async function GET(request: Request) {
+  const search = new URL(request.url).searchParams;
+  const workspace = search.get("workspace");
+  if (workspace !== null && workspace !== "athlete" && workspace !== "coach")
+    return assistantResponse({ state: "denied" }, 400);
   return assistantResponse(
     await assistantStatus(
-      !!request && new URL(request.url).searchParams.get("recover") === "1",
+      search.get("recover") === "1",
+      workspace ?? undefined,
     ),
   );
 }

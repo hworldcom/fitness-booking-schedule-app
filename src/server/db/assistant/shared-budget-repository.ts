@@ -4,8 +4,8 @@ import type { AuthorizedActor } from "@/server/authorization/contracts";
 import type { AssistantConfig } from "@/server/assistant/config";
 import { assistantBudgetValue, withAssistantBudget } from "./repository";
 
-// This is financial status only. Callers must first verify the actual actor,
-// approved coach and Premium on the ordinary production connection.
+// This is financial status only. Callers first verify the enrolled actor on
+// the ordinary application connection.
 export async function assistantSharedBudgetStatus(
   config: AssistantConfig,
   actor: AuthorizedActor,

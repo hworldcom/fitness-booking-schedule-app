@@ -231,8 +231,12 @@ export async function rehearseAssistantIntegration({
     });
     return (await r.json()).calls;
   };
-  const state = async (person) =>
-    await (await person.context.request.get(base + "/api/assistant")).json();
+  const state = async (person, workspace) =>
+    await (
+      await person.context.request.get(
+        base + "/api/assistant" + (workspace ? "?workspace=" + workspace : ""),
+      )
+    ).json();
   const post = async (person, input, origin = base) =>
     person.context.request.post(base + "/api/assistant", {
       headers: { origin },
@@ -247,14 +251,15 @@ export async function rehearseAssistantIntegration({
       .map((line) => JSON.parse(line));
   };
   await control({ profile: coach.profileId });
-  assert.equal((await state(coach)).state, "premium-required");
-  await database`select app.set_premium_ai_access(${coach.profileId}::uuid,${coach.runId}::uuid,${coach.authId}::uuid,${randomUUID()}::uuid,0,true,'Disposable assistant API pilot','fixture-operator')`;
   const ready = await state(coach);
   assert.equal(ready.state, "ready");
   assert.ok(Number.isFinite(Date.parse(ready.resetsAt)));
   assert.match(ready.scope, /^[a-f0-9]{64}$/);
-  assert.equal((await state(athlete)).state, "premium-required");
-  assert.equal((await state(stranger)).state, "premium-required");
+  const athleteReady = await state(athlete, "athlete");
+  assert.equal(athleteReady.state, "ready");
+  assert.equal((await state(athlete, "coach")).state, "denied");
+  assert.equal((await state(stranger, "athlete")).state, "ready");
+  assert.notEqual(athleteReady.scope, ready.scope);
   const input = {
     turnId: randomUUID(),
     scope: ready.scope,
@@ -289,8 +294,39 @@ export async function rehearseAssistantIntegration({
     "conflict",
   );
   assert.equal(await calls(), 1);
+  const customerInput = {
+    ...input,
+    turnId: randomUUID(),
+    scope: athleteReady.scope,
+    view: "athlete",
+  };
+  assert.equal((await post(stranger, customerInput)).status(), 403);
+  assert.equal(
+    (await post(athlete, { ...customerInput, view: "coach" })).status(),
+    403,
+  );
+  assert.equal(
+    (
+      await athlete.context.request.post(base + "/api/assistant/commands", {
+        headers: { origin: base },
+        data: {
+          scope: athleteReady.scope,
+          operationId: randomUUID(),
+          action: "apply",
+        },
+      })
+    ).status(),
+    403,
+  );
+  const customerEvents = await events(await post(athlete, customerInput));
+  assert.equal(customerEvents.at(-1).type, "done");
+  assert.equal(
+    customerEvents.some((event) => event.type === "tool"),
+    false,
+  );
+  assert.equal(await calls(), 2);
   pass(
-    "real password/Auth-cookie API gates, strict origin/scope/payload and one committed budget admission before wire mock",
+    "real non-Premium coach and customer Auth/API admission with foreign scopes and coach commands denied",
   );
   await control({ mode: "write" });
   const created = await events(
@@ -353,13 +389,6 @@ export async function rehearseAssistantIntegration({
   const [unknown] =
     await database`select count(*) n from app.ai_budget_unknowns`;
   assert.equal(unknown.n, "1");
-  await database`select app.set_premium_ai_access(${coach.profileId}::uuid,${coach.runId}::uuid,${coach.authId}::uuid,${randomUUID()}::uuid,1,false,'Revoke disposable assistant pilot','fixture-operator')`;
-  assert.equal((await state(coach)).state, "premium-required");
-  assert.equal(
-    (await post(coach, { ...input, turnId: randomUUID() })).status(),
-    403,
-  );
-  await database`select app.set_premium_ai_access(${coach.profileId}::uuid,${coach.runId}::uuid,${coach.authId}::uuid,${randomUUID()}::uuid,2,true,'Restore disposable assistant pilot','fixture-operator')`;
   const [month] =
     await database`select * from app.ai_budget_months where period=app.ai_budget_period(clock_timestamp())`;
   const overhead =
@@ -382,7 +411,7 @@ export async function rehearseAssistantIntegration({
   );
   assert.equal(ordinary.status(), 200);
   assert.equal((await ordinary.json()).status, "ready");
-  assert.equal(await calls(), 4);
+  assert.equal(await calls(), 5);
   const guest = await browser.newContext();
   try {
     const denied = await guest.request.post(base + "/api/assistant", {
@@ -394,6 +423,6 @@ export async function rehearseAssistantIntegration({
     await guest.close();
   }
   pass(
-    "unknown usage remains held, premium/guest denial, exhausted shared pool and ordinary editing remain independent; no external inference",
+    "unknown usage remains held, guests are denied, and budget exhaustion preserves ordinary editing",
   );
 }

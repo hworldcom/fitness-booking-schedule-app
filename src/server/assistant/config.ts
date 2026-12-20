@@ -21,7 +21,9 @@ export function assistantConfig(
   try {
     const provider = env.MOVX_ASSISTANT_PROVIDER ?? "openai",
       model = env.MOVX_ASSISTANT_MODEL ?? "gpt-6-luna";
-    const profiles = (env.MOVX_ASSISTANT_PROFILES ?? "").split(",");
+    const profiles = env.MOVX_ASSISTANT_PROFILES
+      ? env.MOVX_ASSISTANT_PROFILES.split(",")
+      : [];
     const key = env.OPENAI_API_KEY ?? "",
       scopeKey = env.MOVX_ASSISTANT_SCOPE_KEY ?? "",
       environment = env.MOVX_ASSISTANT_ENVIRONMENT ?? "";
@@ -31,7 +33,6 @@ export function assistantConfig(
       provider !== "openai" ||
       model !== "gpt-6-luna" ||
       profiles.length > 25 ||
-      !profiles.length ||
       !profiles.every(assistantUuid) ||
       key.length < 16 ||
       key.length > 256 ||

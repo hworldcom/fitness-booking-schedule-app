@@ -3,7 +3,6 @@ import { createHmac } from "node:crypto";
 import { withAuthorizedActor } from "@/server/authorization/service";
 import { currentActorProjection } from "@/server/db/authorization/repository";
 import {
-  assistantPremium,
   assistantBudgetStatus,
   reserveAssistantBudget,
   settleAssistantBudget,
@@ -20,30 +19,43 @@ import { openAIProvider } from "./providers/openai";
 import type { AuthorizedActor } from "@/server/authorization/contracts";
 import { stageOneTools, stageOnePending } from "./stage-one";
 import { assistantSharedBudgetStatus } from "@/server/db/assistant/shared-budget-repository";
+import type { WorkspaceView } from "@/auth/workspace-view";
+
+function workspacePrincipal(
+  config: AssistantConfig,
+  actor: AuthorizedActor,
+  workspace: WorkspaceView,
+): AssistantPrincipal {
+  const identity = [
+    actor.authUserId,
+    actor.profileId,
+    actor.runId,
+    actor.runRole,
+  ];
+  // Keep the existing coach scope so updates do not strand pending commands.
+  if (workspace === "athlete") identity.push(workspace);
+  const scope = createHmac("sha256", Buffer.from(config.scopeKey, "base64"))
+    .update(JSON.stringify(identity))
+    .digest("hex");
+  return workspace === "athlete"
+    ? { actor, scope, workspace }
+    : { actor, scope };
+}
 
 export function assistantPrincipal(
   config: AssistantConfig,
   actor: AuthorizedActor,
   coachStatus: string,
-  premium: boolean,
+  expected?: string,
+  workspace?: WorkspaceView,
 ): AssistantPrincipal | null {
-  if (
-    !config.profiles.includes(actor.profileId) ||
-    !["approved", "demo"].includes(coachStatus) ||
-    !premium
-  )
-    return null;
-  const scope = createHmac("sha256", Buffer.from(config.scopeKey, "base64"))
-    .update(
-      JSON.stringify([
-        actor.authUserId,
-        actor.profileId,
-        actor.runId,
-        actor.runRole,
-      ]),
-    )
-    .digest("hex");
-  return { actor, scope };
+  if (workspace !== "athlete" && ["approved", "demo"].includes(coachStatus)) {
+    const coach = workspacePrincipal(config, actor, "coach");
+    if (expected === undefined || coach.scope === expected) return coach;
+  }
+  if (workspace === "coach") return null;
+  const athlete = workspacePrincipal(config, actor, "athlete");
+  return expected === undefined || athlete.scope === expected ? athlete : null;
 }
 
 export function assistantCommand(
@@ -67,15 +79,12 @@ async function authorize(
 ): Promise<AssistantPrincipal> {
   const result = await withAuthorizedActor(async (tx, actor) => {
     const projection = await currentActorProjection(tx, actor);
-    const principal = assistantPrincipal(
+    return assistantPrincipal(
       config,
       actor,
       projection.coachAccess.status,
-      await assistantPremium(tx),
+      expected,
     );
-    return principal && (!expected || expected === principal.scope)
-      ? principal
-      : null;
   });
   if (result.status !== "authorized" || !result.value)
     throw new AssistantError(
@@ -106,8 +115,7 @@ export function assistantDependencies(
     tools: stageOneTools(),
   };
 }
-// Recovery reads use one fresh authenticated context, including current
-// eligibility and the existing actor-locked journal operation.
+// Only coach scope can read the coach command journal.
 export async function assistantPending(config: AssistantConfig, scope: string) {
   const result = await withAuthorizedActor(
     async (tx, actor) => {
@@ -116,7 +124,6 @@ export async function assistantPending(config: AssistantConfig, scope: string) {
         config,
         actor,
         projection.coachAccess.status,
-        await assistantPremium(tx),
         scope,
         (principal) => stageOnePending(tx, principal),
       );
@@ -135,18 +142,27 @@ export async function assistantPendingForActor(
   config: AssistantConfig,
   actor: AuthorizedActor,
   coachStatus: string,
-  premium: boolean,
   expectedScope: string,
   read: (
     principal: AssistantPrincipal,
   ) => Promise<import("@/domain/assistant").AssistantToolResult | null>,
 ) {
-  const principal = assistantPrincipal(config, actor, coachStatus, premium);
-  if (!principal || principal.scope !== expectedScope)
-    throw new AssistantError("denied");
-  return { scope: principal.scope, pending: await read(principal) };
+  const principal = assistantPrincipal(
+    config,
+    actor,
+    coachStatus,
+    expectedScope,
+  );
+  if (!principal) throw new AssistantError("denied");
+  return {
+    scope: principal.scope,
+    pending: principal.workspace === "athlete" ? null : await read(principal),
+  };
 }
-export async function assistantStatus(recover = false) {
+export async function assistantStatus(
+  recover = false,
+  workspace?: WorkspaceView,
+) {
   const config = assistantConfig();
   if (!config) return { state: "unavailable" };
   try {
@@ -157,7 +173,7 @@ export async function assistantStatus(recover = false) {
           config,
           actor,
           projection.coachAccess.status,
-          await assistantPremium(tx),
+          workspace,
           () =>
             config.sharedBudget
               ? assistantSharedBudgetStatus(config, actor)
@@ -208,21 +224,29 @@ export async function assistantStatusForActor(
   config: AssistantConfig,
   actor: AuthorizedActor,
   coachStatus: string,
-  premium: boolean,
+  workspace: WorkspaceView | undefined,
   budget: () => Promise<{ state: string; resetsAt?: string }>,
   pending?: (
     principal: AssistantPrincipal,
   ) => Promise<import("@/domain/assistant").AssistantToolResult | null>,
 ) {
-  if (!premium) return { state: "premium-required" };
-  if (!["approved", "demo"].includes(coachStatus))
-    return { state: "coach-required" };
-  const principal = assistantPrincipal(config, actor, coachStatus, premium);
-  if (!principal) return { state: "pilot-required" };
+  const principal = assistantPrincipal(
+    config,
+    actor,
+    coachStatus,
+    undefined,
+    workspace,
+  );
+  if (!principal) return { state: "denied" };
   return {
     ...(await budget()),
     scope: principal.scope,
-    ...(pending ? { pending: await pending(principal) } : {}),
+    ...(pending
+      ? {
+          pending:
+            principal.workspace === "athlete" ? null : await pending(principal),
+        }
+      : {}),
   };
 }
 

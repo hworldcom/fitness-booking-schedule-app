@@ -9,9 +9,14 @@ import {
   withActorDatabaseContext,
   ActorContextRejectedError,
 } from "@/server/db/authorization/repository";
-import { verifiedAuthContext } from "@/server/auth/session";
-import { currentApplicationIdentity } from "@/server/identity/service";
-import { assistantPrincipal } from "./service";
+import {
+  verifiedAuthContext,
+  verifiedProviderContext,
+} from "@/server/auth/session";
+import {
+  currentApplicationIdentity,
+  currentOrdinaryApplicationIdentity,
+} from "@/server/identity/service";
 import { assistantSharedBudgetStatus } from "@/server/db/assistant/shared-budget-repository";
 import type { AssistantBudgetConnection } from "@/server/db/assistant/repository";
 import type { AuthorizedActor } from "@/server/authorization/contracts";
@@ -23,12 +28,7 @@ export async function requestBudgetAccess(
   readiness: boolean,
   read = assistantSharedBudgetStatus,
 ) {
-  if (
-    !config.sharedBudget ||
-    !readiness ||
-    !assistantPrincipal(config, actor, access.coachStatus, access.premium)
-  )
-    return access;
+  if (!config.sharedBudget || !readiness) return access;
   return { ...access, budgetState: (await read(config, actor)).state };
 }
 
@@ -41,30 +41,40 @@ export function createRequestAccess(
     budgetReadiness?: boolean;
     measure?: SpeechAccessMeasure;
     budgetConnection?: AssistantBudgetConnection;
+    combinedIdentityRead?: boolean;
+    purpose?: "description";
   } = {},
 ) {
-  return createSpeechAccess(config, {
-    context: () => verifiedAuthContext(runtime),
-    identity: (context) => currentApplicationIdentity(context.session, runtime),
-    inspect: async (actor, initial) => {
-      try {
-        const readiness = initial && options.budgetReadiness !== false;
-        const access = await withActorDatabaseContext(
-          actor,
-          (tx) =>
-            currentSpeechAccess(tx, actor, readiness && !config.sharedBudget),
-          runtime,
-        );
-        return requestBudgetAccess(config, actor, access, readiness, (c, a) =>
-          assistantSharedBudgetStatus(c, a, options.budgetConnection),
-        );
-      } catch (error) {
-        if (error instanceof ActorContextRejectedError)
-          throw new AssistantError("denied");
-        throw error;
-      }
+  return createSpeechAccess(
+    config,
+    {
+      context: options.combinedIdentityRead
+        ? () => verifiedProviderContext()
+        : () => verifiedAuthContext(runtime),
+      identity: options.combinedIdentityRead
+        ? (context) => currentOrdinaryApplicationIdentity(context, runtime)
+        : (context) => currentApplicationIdentity(context.session, runtime),
+      inspect: async (actor, initial) => {
+        try {
+          const readiness = initial && options.budgetReadiness !== false;
+          const access = await withActorDatabaseContext(
+            actor,
+            (tx) =>
+              currentSpeechAccess(tx, actor, readiness && !config.sharedBudget),
+            runtime,
+          );
+          return requestBudgetAccess(config, actor, access, readiness, (c, a) =>
+            assistantSharedBudgetStatus(c, a, options.budgetConnection),
+          );
+        } catch (error) {
+          if (error instanceof ActorContextRejectedError)
+            throw new AssistantError("denied");
+          throw error;
+        }
+      },
+      now: Date.now,
+      measure: options.measure,
     },
-    now: Date.now,
-    measure: options.measure,
-  });
+    options.purpose,
+  );
 }

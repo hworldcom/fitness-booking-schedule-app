@@ -208,6 +208,7 @@ try {
     subject = "30400000-0000-4000-8000-000000000001",
     scope = "a".repeat(64),
     pendingRecord = null;
+  const athleteScope = "e".repeat(64);
   let voicePosts = 0,
     voiceAvailable = voiceMode,
     voiceStatusDelay = 0,
@@ -387,9 +388,11 @@ try {
       if (readinessDelay)
         await new Promise((resolve) => setTimeout(resolve, readinessDelay));
       const recover = url.searchParams.get("recover") === "1";
+      const athlete = url.searchParams.get("workspace") === "athlete";
       // Count logical journal reads whether combined or explicitly requested.
       if (
         recover &&
+        !athlete &&
         ![
           "hidden",
           "nonpremium",
@@ -425,7 +428,7 @@ try {
                             : mode === "unavailable"
                               ? "unavailable"
                               : "ready",
-                        scope,
+                        scope: athlete ? athleteScope : scope,
                         ...(configuredCapabilities
                           ? {
                               capabilities: {
@@ -434,7 +437,9 @@ try {
                               },
                             }
                           : {}),
-                        ...(recover ? { pending: pendingRecord } : {}),
+                        ...(recover
+                          ? { pending: athlete ? null : pendingRecord }
+                          : {}),
                         ...(mode === "limit"
                           ? { resetsAt: "2026-12-01T00:00:00+01:00" }
                           : {}),
@@ -451,11 +456,13 @@ try {
       {
         type: "text",
         text:
-          mode === "delayed"
-            ? "Late private reply"
-            : mode === "spoken-hours"
-              ? "Tuesday: 17:00–19:00 at Studio."
-              : "Your coach setup is ready for review.",
+          input.view === "athlete"
+            ? "Open Events to find a group session."
+            : mode === "delayed"
+              ? "Late private reply"
+              : mode === "spoken-hours"
+                ? "Tuesday: 17:00–19:00 at Studio."
+                : "Your coach setup is ready for review.",
       },
       ...(["clarification", "review"].includes(mode)
         ? [
@@ -537,8 +544,43 @@ try {
     accessDialog = () =>
       pageObject.getByRole("dialog", { name: "AI assistant", exact: true }),
     dialog = () => pageObject.getByRole("dialog", { name: "Coach assistant" }),
+    athleteDialog = () =>
+      pageObject.getByRole("dialog", { name: "MovX assistant" }),
     composer = () =>
       pageObject.getByRole("textbox", { name: "Message your assistant" });
+  actor.coachAccessStatus = "not-applied";
+  for (const width of [1440, 375, 320]) {
+    await pageObject.setViewportSize({ width, height: 852 });
+    await pageObject.goto(base + "/sessions/calendar", {
+      waitUntil: "domcontentloaded",
+      timeout: 90000,
+    });
+    await expect(pageObject.locator("html")).toHaveAttribute(
+      "data-assistant-fixture-hydrated",
+      "true",
+      { timeout: 30000 },
+    );
+    await expect(entry()).toBeVisible();
+    await entry().focus();
+    await pageObject.keyboard.press("Enter");
+    await expect(
+      athleteDialog().getByRole("heading", { name: "How can I help?" }),
+    ).toBeVisible();
+    await expect(athleteDialog()).not.toContainText("External athletes");
+    await composer().fill("How do I find a group session?");
+    await composer().press("Enter");
+    await expect(athleteDialog()).toContainText(
+      "Open Events to find a group session.",
+    );
+    assert.equal(inputs.at(-1)?.view, "athlete");
+    assert.equal(inputs.at(-1)?.scope, athleteScope);
+    await pageObject.keyboard.press("Escape");
+    await expect(entry()).toBeFocused();
+    pass(
+      `${width}px customer chat uses its own scope and discovery guidance with keyboard access`,
+    );
+  }
+  actor.coachAccessStatus = "approved";
   if (voiceMode)
     await rehearseAssistantVoiceUI({
       page: pageObject,
@@ -741,21 +783,13 @@ try {
       await entry().focus();
       await pageObject.keyboard.press("Enter");
       await expect(accessDialog()).toBeVisible();
-      const heading =
-        denied === "nonpremium"
-          ? "Available with Premium"
-          : denied === "pilot"
-            ? "Coach pilot access required"
-            : denied === "coachblocked"
-              ? "Approved coach access required"
-              : "Assistant temporarily unavailable";
       await expect(
-        accessDialog().getByRole("heading", { name: heading, exact: true }),
+        accessDialog().getByRole("heading", {
+          name: "Assistant temporarily unavailable",
+          exact: true,
+        }),
       ).toBeVisible();
-      if (denied !== "nonpremium")
-        await expect(accessDialog()).not.toContainText(
-          "The assistant requires Premium access",
-        );
+      await expect(accessDialog()).not.toContainText("Premium");
       await expect(composer()).toHaveCount(0);
       await expect(
         pageObject.getByRole("button", {
@@ -776,7 +810,7 @@ try {
       await expect(accessDialog()).not.toContainText("check again");
       assert.equal(posts, before);
       await pageObject.screenshot({
-        path: path.join(output, `premium-access-${denied}-${width}.png`),
+        path: path.join(output, `assistant-access-${denied}-${width}.png`),
       });
       if (["nonpremium", "pilot", "coachblocked"].includes(denied)) {
         const reads = readinessReads;
@@ -836,6 +870,8 @@ try {
           name: "Account menu for Fixture Coach",
         }),
       ).toHaveCount(0);
+      if (width <= 767 && (route === "/" || route === "/sign-in"))
+        await pageObject.locator(".public-mobile-menu > summary").click();
       await expect(entry()).toHaveCount(1);
       await entry().click();
       await expect(
@@ -848,7 +884,7 @@ try {
     sessionStatus = "signed-in";
     mode = "ready";
     pass(
-      `${width}px informational Premium gate without Check access, background recovery, guest sign-in and no private controls`,
+      `${width}px access recovery, guest sign-in and no private controls before verification`,
     );
   }
   mode = "ready";
@@ -1135,25 +1171,18 @@ try {
   });
   await expect(entry()).toHaveCount(1);
   await entry().click();
-  await expect(accessDialog()).toBeVisible();
   await expect(
-    accessDialog().getByRole("heading", {
-      name: "Open your coach workspace",
-      exact: true,
-    }),
+    athleteDialog().getByRole("heading", { name: "How can I help?" }),
   ).toBeVisible();
   assert.equal(
     commandReads,
     beforeAthleteReads,
     "Athlete view never discovers coach command receipts",
   );
-  await expect(composer()).toHaveCount(0);
+  await expect(composer()).toHaveValue("");
   await expect(
-    accessDialog().getByRole("link", {
-      name: "Open coach workspace",
-      exact: true,
-    }),
-  ).toBeVisible();
+    athleteDialog().getByRole("link", { name: "Find events" }),
+  ).toHaveAttribute("href", "/events");
   await pageObject.keyboard.press("Escape");
   await pageObject.goto(base + "/coach");
   await entry().click();

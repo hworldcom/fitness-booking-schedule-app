@@ -26,7 +26,6 @@ export async function rehearseAssistantStageOne({
     return response.json();
   };
   await control({ profile: coach.profileId });
-  await database`select app.set_premium_ai_access(${coach.profileId}::uuid,${coach.runId}::uuid,${coach.authId}::uuid,${randomUUID()}::uuid,0,true,'Disposable Stage 1 assistant pilot','MOV-304 fixture only')`;
   const readiness = await (
     await coach.context.request.get(base + "/api/assistant")
   ).json();
@@ -200,7 +199,7 @@ export async function rehearseAssistantStageOne({
     "ready",
   );
   pass(
-    "real Auth/premium/pilot-bound owner reads for hours, types, locations and external athletes",
+    "real Auth and coach-scoped owner reads for hours, types, locations and external athletes",
   );
 
   const defaults = await invoke(

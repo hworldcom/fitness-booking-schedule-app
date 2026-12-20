@@ -54,7 +54,6 @@ import {
   externalClientDetail,
   externalClientsPage,
 } from "@/server/db/external-clients/repository";
-import { assistantPremium } from "@/server/db/assistant/repository";
 import {
   AssistantError,
   type AssistantPrincipal,
@@ -173,6 +172,7 @@ async function owned<T>(
   principal: AssistantPrincipal,
   work: (tx: ActorDatabaseTransaction, coach: CoachProjection) => Promise<T>,
 ): Promise<T> {
+  if (principal.workspace === "athlete") throw new AssistantError("denied");
   const result = await withAuthorizedActor(
     async (tx, actor) => {
       if (
@@ -182,10 +182,7 @@ async function owned<T>(
       )
         throw new AssistantError("denied");
       const projection = await currentActorProjection(tx, actor);
-      if (
-        !["approved", "demo"].includes(projection.coachAccess.status) ||
-        !(await assistantPremium(tx))
-      )
+      if (!["approved", "demo"].includes(projection.coachAccess.status))
         throw new AssistantError("denied");
       const coach = await currentOwnedCoachProfileRecord(tx, actor);
       if (!coach) throw new AssistantError("denied");
@@ -217,6 +214,7 @@ export async function stageOnePending(
   tx: ActorDatabaseTransaction,
   principal: AssistantPrincipal,
 ) {
+  if (principal.workspace === "athlete") throw new AssistantError("denied");
   if (!(await currentOwnedCoachProfileRecord(tx, principal.actor)))
     throw new AssistantError("denied");
   return commandResult(

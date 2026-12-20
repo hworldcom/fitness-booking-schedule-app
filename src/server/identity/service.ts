@@ -8,8 +8,10 @@ import type {
 import { registrationProfileInput } from "@/auth/registration-profile";
 import type { AuthSessionSnapshot } from "@/auth/contracts";
 import type { DatabaseConnection } from "@/server/db/client";
+import type { VerifiedAuthContext } from "@/server/auth/session";
 import {
   currentApplicationProfile,
+  currentOrdinaryApplicationProfile,
   completeApplicationRegistration,
   UsernameTakenError,
   type ApplicationIdentityRecord,
@@ -79,11 +81,31 @@ export async function currentApplicationIdentity(
     });
   }
 
-  try {
-    const identity = await currentApplicationProfile(
+  return readApplicationIdentity(() =>
+    currentApplicationProfile(session.subject, connection),
+  );
+}
+
+export async function currentOrdinaryApplicationIdentity(
+  { session, authSessionId }: VerifiedAuthContext,
+  connection: DatabaseConnection,
+): Promise<ApplicationIdentitySnapshot> {
+  if (session.status !== "signed-in" || !authSessionId)
+    return { status: "signed-out" };
+  return readApplicationIdentity(() =>
+    currentOrdinaryApplicationProfile(
       session.subject,
+      authSessionId,
       connection,
-    );
+    ),
+  );
+}
+
+async function readApplicationIdentity(
+  read: () => Promise<ApplicationIdentityRecord | null>,
+): Promise<ApplicationIdentitySnapshot> {
+  try {
+    const identity = await read();
     return identity
       ? enrolledSnapshot(identity)
       : Object.freeze({ status: "profile-required" });

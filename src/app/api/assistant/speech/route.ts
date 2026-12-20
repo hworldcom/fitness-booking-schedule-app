@@ -6,12 +6,17 @@ import { assistantPressure } from "@/server/assistant/service";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 90;
-export async function GET() {
+export async function GET(request: Request) {
   const config = assistantSpeechConfig();
   return config
     ? withSpeechDependencies(
         config,
-        (deps, timing) => speechStatus(deps, timing),
+        (deps, timing) =>
+          speechStatus(
+            deps,
+            timing,
+            request.headers.get("x-assistant-scope") ?? undefined,
+          ),
         "status",
       )
     : assistantResponse({ state: "unavailable" }, 503);

@@ -1,5 +1,5 @@
 import "server-only";
-import { AssistantError } from "./contracts";
+import { AssistantError, type AssistantPrincipal } from "./contracts";
 import type { AssistantConfig } from "./config";
 import { assistantDependencies } from "./service";
 import { createRequestAccess } from "./request-access";
@@ -8,6 +8,7 @@ import {
   createAssistantBudgetConnection,
   reserveAssistantBudget,
   settleAssistantBudget,
+  withAssistantBudget,
 } from "@/server/db/assistant/repository";
 import { applicationAccessMode } from "@/server/authorization/env";
 
@@ -20,6 +21,7 @@ export async function createAssistantRequest(
     budget: createAssistantBudgetConnection,
     available: () => applicationAccessMode() === "database",
   },
+  access: "message" | "description" = "message",
 ) {
   if (!clients.available()) throw new AssistantError("unavailable");
   const runtime = clients.runtime();
@@ -39,14 +41,34 @@ export async function createAssistantRequest(
     const budget = clients.budget(config);
     worker = budget;
     const base = assistantDependencies(config);
+    const descriptionAccess =
+      access === "description"
+        ? createRequestAccess(config, runtime, {
+            budgetReadiness: false,
+            combinedIdentityRead: true,
+            purpose: "description",
+          })
+        : null;
+    let descriptionPrincipal: AssistantPrincipal | undefined;
     return {
       close,
+      checkBudgetWorker: () =>
+        withAssistantBudget(config, async () => {}, budget),
       dependencies: {
         ...base,
-        authorize: (scope?: string) =>
-          createRequestAccess(config, runtime, {
-            budgetReadiness: false,
-          }).authorize(scope),
+        authorize: async (scope?: string) => {
+          if (!descriptionAccess)
+            return createRequestAccess(config, runtime, {
+              budgetReadiness: false,
+            }).authorize(scope);
+          if (scope === undefined) {
+            descriptionPrincipal = await descriptionAccess.authorize();
+            return descriptionPrincipal;
+          }
+          if (scope !== descriptionPrincipal?.scope)
+            throw new AssistantError("denied");
+          return descriptionAccess.revalidate(descriptionPrincipal);
+        },
         reserve: (principal, operation, prepared, provider) =>
           reserveAssistantBudget(
             config,
@@ -70,4 +92,8 @@ export async function createAssistantRequest(
     await close();
     throw error;
   }
+}
+
+export function createBookingDescriptionRequest(config: AssistantConfig) {
+  return createAssistantRequest(config, undefined, "description");
 }

@@ -9,6 +9,7 @@ export async function speechReadiness(
   const r = await transport("/api/assistant/speech", {
     credentials: "same-origin",
     cache: "no-store",
+    headers: { "x-assistant-scope": scope },
     signal,
   });
   if (r.status === 403) throw new SpeechPlaybackError(true);

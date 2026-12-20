@@ -360,7 +360,10 @@ test("audio cost terms and disabled routes do not reuse a text policy or enable 
   const old = process.env.MOVX_ASSISTANT_VOICE_ENABLED;
   delete process.env.MOVX_ASSISTANT_VOICE_ENABLED;
   try {
-    assert.equal((await GET()).status, 503);
+    assert.equal(
+      (await GET(new Request(origin + "/api/assistant/voice"))).status,
+      503,
+    );
     assert.equal((await POST(request())).status, 503);
   } finally {
     if (old !== undefined) process.env.MOVX_ASSISTANT_VOICE_ENABLED = old;

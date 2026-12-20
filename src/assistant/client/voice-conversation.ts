@@ -91,6 +91,7 @@ type ConversationPorts = {
   context(): AssistantRequest["context"];
   visible(): boolean;
   ready(): boolean;
+  greeting?: string;
   speak(id: string, text: string, done: () => void, failed: () => void): void;
   stopSpeech(): void;
 };
@@ -201,7 +202,10 @@ export function createVoiceConversation(ports: ConversationPorts) {
   const prompt = (kind: "greeting" | "no-speech") => {
     if (!current()) return;
     const epoch = ++generation;
-    const text = kind === "greeting" ? VOICE_GREETING : VOICE_NO_SPEECH;
+    const text =
+      kind === "greeting"
+        ? (ports.greeting ?? VOICE_GREETING)
+        : VOICE_NO_SPEECH;
     let completed = false;
     publish({ phase: "speaking", prompt: kind, notice: text, transcript: "" });
     ports.voice.cancel();
