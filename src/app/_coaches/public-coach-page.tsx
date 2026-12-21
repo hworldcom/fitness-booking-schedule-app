@@ -21,7 +21,10 @@ import "@/features/coaches/public-schedule.css";
 import "@/features/coaches/website/coach-media.css";
 import { calendarDate } from "@/domain/coach-calendar";
 import { coachRedirectHref } from "@/domain/coach-public-url";
-import { coachCommunityMembership } from "@/server/coaches/community-service";
+import {
+  coachCommunityMembership,
+  publicCommunityMemberCount,
+} from "@/server/coaches/community-service";
 import { CoachCommunity } from "@/features/coaches/website/coach-community";
 import {
   publicScheduleSelection,
@@ -45,19 +48,34 @@ export async function loadCoachPagePresentation(
   } catch {
     catalogUnavailable = true;
   }
-  const [reviews, groups, summary, media, community] = await Promise.all([
-    publicCoachReviews(slug, null),
-    publicCoachWebsiteGroups(slug),
-    publicPrivateScheduleSummary(
-      slug,
-      catalog ?? null,
-      state.slots,
-      state.databaseTime,
-    ),
-    currentPublicCoachMedia(slug),
-    schedulePath ? null : coachCommunityMembership(slug),
-  ]);
+  const [reviews, groups, summary, media, community, memberCount] =
+    await Promise.all([
+      publicCoachReviews(slug, null),
+      publicCoachWebsiteGroups(slug),
+      publicPrivateScheduleSummary(
+        slug,
+        catalog ?? null,
+        state.slots,
+        state.databaseTime,
+      ),
+      currentPublicCoachMedia(slug),
+      schedulePath ? null : coachCommunityMembership(slug),
+      publicCommunityMemberCount(slug),
+    ]);
   const path = schedulePath ?? state.coach.publicPath ?? `/coaches/${slug}`;
+  const website =
+    !schedulePath && state.website
+      ? {
+          ...state.website,
+          content: {
+            ...state.website.content,
+            introduction: "",
+            approach: "",
+            experience: "",
+            faqs: [],
+          },
+        }
+      : state.website;
   const selection = publicScheduleSelection(query.date, state.databaseTime);
   const weekSlots = publicScheduleSlots(state.slots, state.databaseTime).filter(
     (slot) => selection.dates.includes(calendarDate(slot.startsAt)),
@@ -83,11 +101,12 @@ export async function loadCoachPagePresentation(
   return {
     status: "ready" as const,
     props: {
-      state: { ...state, slots: [] },
+      state: { ...state, website, slots: [] },
       catalog: catalog ?? null,
       reviews,
       groups,
       media,
+      memberCount,
       community:
         community && community.status !== "owner" ? (
           <CoachCommunity

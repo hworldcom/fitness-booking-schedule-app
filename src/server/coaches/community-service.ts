@@ -14,6 +14,7 @@ import {
   communityDirectoryRecord,
   currentCoachCommunityMembershipRecord,
   decideCommunityRequestRecord,
+  publicCommunityMemberCountRecord,
 } from "@/server/db/coaches/community-repository";
 import {
   authorizedActorScope,
@@ -21,6 +22,15 @@ import {
 } from "@/server/authorization/contracts";
 import { withAuthorizedActor } from "@/server/authorization/service";
 import { currentActorProjection } from "@/server/db/authorization/repository";
+
+export async function publicCommunityMemberCount(slug: string) {
+  try {
+    return await publicCommunityMemberCountRecord(slug);
+  } catch {
+    // The total is optional on older databases and when the read is unavailable.
+    return null;
+  }
+}
 
 function communityScope(slug: string, actor: AuthorizedActor) {
   return createHash("sha256")

@@ -13,10 +13,7 @@ export function publicWebsiteIdentity(
   const title = website?.content.brandLabel
     ? `${coach.displayName} · ${website.content.brandLabel}`
     : `${coach.displayName} · Coach`;
-  const description = (website?.content.introduction || coach.bio).slice(
-    0,
-    220,
-  );
+  const description = coach.bio.trim().slice(0, 220);
   const url = origin ? new URL(path, origin).href : null;
   const image = website?.banner?.hero.url || coach.portraitUrl;
   return {

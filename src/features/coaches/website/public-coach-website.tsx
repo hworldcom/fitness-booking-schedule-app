@@ -4,7 +4,7 @@ import {
   type ProfileEditField,
 } from "./profile-edit-region";
 import type { ReactNode } from "react";
-import { ArrowDown, ArrowLeft, MapPin } from "lucide-react";
+import { ArrowDown, ArrowLeft, MapPin, UsersRound } from "lucide-react";
 import { Avatar } from "@/components/ui";
 import { profileInitials } from "@/auth/profile-presentation";
 import type { PublicCoachProfileState } from "@/domain/coaches";
@@ -48,6 +48,7 @@ export function PublicCoachWebsite({
   origin = null,
   ownProfile = false,
   community,
+  memberCount = null,
   onEdit,
   mediaContent,
   ownerPreview = false,
@@ -70,6 +71,7 @@ export function PublicCoachWebsite({
   origin?: string | null;
   ownProfile?: boolean;
   community?: ReactNode;
+  memberCount?: number | null;
   media?: CoachMediaResult<PublicCoachMedia>;
 }) {
   const { coach, website } = state;
@@ -97,25 +99,9 @@ export function PublicCoachWebsite({
   const types = catalog?.enabled
     ? catalog.types.filter((type) => type.bookable && !type.archived)
     : [];
-  const intro =
-    content.introduction ||
-    (onEdit
-      ? "Add a short introduction"
-      : coach.bio.length > 220
-        ? `${coach.bio
-            .slice(0, 217)
-            .replace(/\s+\S*$/, "")
-            .trimEnd()}…`
-        : coach.bio);
-  const sections = [
-    ["private-schedule", "Schedule"],
-    ["about", "About me"],
-    ["services", "Sessions"],
-    ...(locations.length ? [["locations", "Locations"]] : []),
-    ["groups", "Group sessions"],
-    ["reviews", "Reviews"],
-    ...(content.faqs.length || onEdit ? [["questions", "FAQs"]] : []),
-  ];
+  const intro = onEdit
+    ? content.introduction || "Add a short introduction"
+    : coach.bio.trim();
   return (
     <PublicReviewsProvider
       key={coach.slug}
@@ -126,13 +112,22 @@ export function PublicCoachWebsite({
           <Link href="/explore">
             <ArrowLeft size={16} aria-hidden="true" /> Back to coaches
           </Link>
-          <span>
-            {coach.trustKind === "demo"
-              ? "DEMO COACH WEBSITE"
-              : "MOVX CLUB COACH"}
-          </span>
         </div>
         <div className="coach-website-hero">
+          <div className="coach-website-hero-art">
+            {region(
+              "banner",
+              "banner image",
+              <PublicWebsiteBanner
+                url={
+                  (ownerPreview ? draftBannerUrl : null) ??
+                  website?.banner?.hero.url ??
+                  null
+                }
+                name={coach.displayName}
+              />,
+            )}
+          </div>
           <header className="coach-website-identity">
             {region(
               "portrait",
@@ -167,13 +162,52 @@ export function PublicCoachWebsite({
                   : "Demo coach"}
               </p>
               <div className="coach-website-facts">
-                <a href="#locations">
-                  <MapPin size={16} aria-hidden="true" />
-                  {primary?.publicName ??
-                    coach.gymName ??
-                    "Independent training place"}{" "}
-                  · {primary?.location.label ?? coach.location.label}
+                {memberCount !== null && (
+                  <span>
+                    <UsersRound size={17} aria-hidden="true" />
+                    {new Intl.NumberFormat("en").format(memberCount)}{" "}
+                    {memberCount === 1 ? "member" : "members"}
+                  </span>
+                )}
+                {locations.length ? (
+                  <a href="#locations">
+                    <MapPin size={17} aria-hidden="true" />
+                    {primary?.location.label ?? coach.location.label}
+                  </a>
+                ) : (
+                  <span>
+                    <MapPin size={17} aria-hidden="true" />
+                    {coach.location.label}
+                  </span>
+                )}
+              </div>
+              <div className="coach-website-profile-actions">
+                <a
+                  className="coach-website-schedule-action"
+                  href="#private-schedule"
+                >
+                  View schedule <ArrowDown size={17} aria-hidden="true" />
                 </a>
+                {!ownProfile && !ownerPreview && community}
+                {!ownProfile && !ownerPreview && (
+                  <Link
+                    className="coach-website-secondary"
+                    href={`/messages?coach=${coach.profileId}`}
+                  >
+                    Message
+                  </Link>
+                )}
+                <a className="coach-website-secondary" href="#membership">
+                  Memberships
+                </a>
+                {!ownerPreview && (
+                  <PublicWebsiteShare
+                    url={identity.url}
+                    path={identity.path}
+                    title={identity.title}
+                    description={identity.description}
+                  />
+                )}
               </div>
               {intro &&
                 region(
@@ -181,129 +215,67 @@ export function PublicCoachWebsite({
                   "introduction",
                   <p className="coach-website-intro">{intro}</p>,
                 )}
-              <a
-                className="coach-website-schedule-action"
-                href="#private-schedule"
-              >
-                View schedule <ArrowDown size={17} aria-hidden="true" />
-              </a>
             </div>
           </header>
-          <div className="coach-website-hero-art">
-            {region(
-              "banner",
-              "banner image",
-              <PublicWebsiteBanner
-                url={
-                  (ownerPreview ? draftBannerUrl : null) ??
-                  website?.banner?.hero.url ??
-                  null
-                }
-                name={coach.displayName}
-              />,
-            )}
-          </div>
         </div>
-        <div className="coach-website-layout">
-          <section
-            className="coach-website-booking"
-            aria-labelledby="coach-booking-heading"
-          >
-            <div className="coach-booking-heading">
-              <h2 id="coach-booking-heading">Schedule</h2>
-              <CoachBookingFormatLinks />
-            </div>
-            <div className="coach-website-private-panel">{marketplace}</div>
-            <section
-              id="groups"
-              tabIndex={-1}
-              className="coach-website-group-panel"
-            >
-              <h3>Upcoming group sessions</h3>
-              {sectionControls?.groups}
-              {groups.status === "unavailable" ? (
-                <>
-                  <p role="status">
-                    We couldn’t load this coach’s group sessions.
-                  </p>
-                  <a href={`${identity.path}#groups`}>Retry group sessions</a>
-                </>
-              ) : groups.sessions.length ? (
-                <CoachGroupSchedule sessions={groups.sessions} />
-              ) : (
-                <p>No upcoming public group sessions right now.</p>
-              )}
-              <Link className="coach-website-browse-events" href="/events">
-                Browse all MovX events ↗
-              </Link>
-            </section>
-          </section>
-          <aside
-            className="coach-website-contact"
-            aria-label="Training and contact"
-          >
-            <h2>Booking information</h2>
-            {region(
-              "rate",
-              "starting rate",
-              website?.startingRate ? (
-                <>
+        <section
+          className="coach-website-booking"
+          aria-labelledby="coach-booking-heading"
+        >
+          <div className="coach-booking-heading">
+            <h2 id="coach-booking-heading">Schedule</h2>
+            <CoachBookingFormatLinks />
+          </div>
+          <div className="coach-website-private-panel">
+            {(website?.startingRate || onEdit) &&
+              region(
+                "rate",
+                "starting rate",
+                website?.startingRate ? (
                   <strong className="coach-website-rate">
                     {website.startingRate.label}
                   </strong>
-                  <p className="coach-website-note">
-                    Indicative starting rate. Individual sessions and groups may
-                    differ.
-                  </p>
-                </>
-              ) : (
-                <p>
-                  {onEdit
-                    ? "Add or edit your starting rate"
-                    : "Get in touch to discuss your training."}
+                ) : (
+                  placeholder("Add a starting rate")
+                ),
+              )}
+            {marketplace}
+          </div>
+          <section
+            id="groups"
+            tabIndex={-1}
+            className="coach-website-group-panel"
+          >
+            <h3>Upcoming group sessions</h3>
+            {sectionControls?.groups}
+            {groups.status === "unavailable" ? (
+              <>
+                <p role="status">
+                  We couldn’t load this coach’s group sessions.
                 </p>
-              ),
+                <a href={`${identity.path}#groups`}>Retry group sessions</a>
+              </>
+            ) : groups.sessions.length ? (
+              <CoachGroupSchedule sessions={groups.sessions} />
+            ) : (
+              <p>No upcoming public group sessions right now.</p>
             )}
-            {!ownProfile && (
-              <Link
-                className="coach-website-secondary"
-                href={`/messages?coach=${coach.profileId}`}
-              >
-                Message coach
-              </Link>
-            )}
-            {!ownProfile && !ownerPreview && community}
-            <div className="coach-website-membership">
-              <strong>Membership</strong>
-              <span>Coming soon</span>
-            </div>
-            {ownProfile && (
-              <p className="coach-website-note">
-                This is your public profile. You can’t book or message yourself.
-              </p>
-            )}
-            {!ownerPreview && (
-              <PublicWebsiteShare
-                url={identity.url}
-                path={identity.path}
-                title={identity.title}
-                description={identity.description}
-              />
-            )}
-          </aside>
-        </div>
-        <nav
-          className="coach-website-navigation"
-          aria-label="Coach website sections"
-        >
-          {sections.map(([id, label]) => (
-            <a href={`#${id}`} key={id}>
-              {label}
-            </a>
-          ))}
-        </nav>
+            <Link className="coach-website-browse-events" href="/events">
+              Browse all MovX events ↗
+            </Link>
+          </section>
+        </section>
         <div className="coach-website-details">
           <div className="coach-website-main">
+            <section
+              id="membership"
+              tabIndex={-1}
+              aria-labelledby="coach-website-membership-title"
+              className="coach-website-section coach-website-membership"
+            >
+              <h2 id="coach-website-membership-title">Membership</h2>
+              <p>Coming soon</p>
+            </section>
             {!!locations.length && (
               <div
                 id="locations"
@@ -318,10 +290,9 @@ export function PublicCoachWebsite({
               </div>
             )}
             <section id="about" tabIndex={-1} className="coach-website-section">
-              <span className="eyebrow">MEET YOUR COACH</span>
               <h2>Training with {coach.displayName}</h2>
-              {coach.bio &&
-                (onEdit || intro !== coach.bio) &&
+              {onEdit &&
+                coach.bio &&
                 region("bio", "biography", <p>{coach.bio}</p>)}
               {region(
                 "disciplines",
@@ -401,34 +372,29 @@ export function PublicCoachWebsite({
                   />
                 ),
               )}
-              {(content.approach || content.experience || onEdit) && (
+              {onEdit && (
                 <div className="coach-about-details">
-                  {(content.approach || onEdit) &&
-                    region(
-                      "approach",
-                      "approach",
-                      <div id="approach" tabIndex={-1}>
-                        <h3>My approach</h3>
-                        <p>
-                          {content.approach || "Add your coaching approach"}
-                        </p>
-                      </div>,
-                    )}
-                  {(content.experience || onEdit) &&
-                    region(
-                      "experience",
-                      "experience and qualifications",
-                      <div id="experience" tabIndex={-1}>
-                        <h3>Experience &amp; qualifications</h3>
-                        <p>
-                          {content.experience ||
-                            "Add experience and qualifications"}
-                        </p>
-                        <p className="coach-website-note">
-                          Coach-provided information.
-                        </p>
-                      </div>,
-                    )}
+                  {region(
+                    "approach",
+                    "approach",
+                    <div id="approach" tabIndex={-1}>
+                      <h3>My approach</h3>
+                      <p>{content.approach || "Add your coaching approach"}</p>
+                    </div>,
+                  )}
+                  {region(
+                    "experience",
+                    "experience and qualifications",
+                    <div id="experience" tabIndex={-1}>
+                      <h3>Experience &amp; qualifications</h3>
+                      <p>
+                        {content.experience || "Add experience and qualifications"}
+                      </p>
+                      <p className="coach-website-note">
+                        Coach-provided information.
+                      </p>
+                    </div>,
+                  )}
                 </div>
               )}
             </section>
@@ -437,7 +403,6 @@ export function PublicCoachWebsite({
               tabIndex={-1}
               className="coach-website-section"
             >
-              <span className="eyebrow">WAYS TO TRAIN</span>
               <h2>Sessions with me</h2>
               {sectionControls?.services}
               {types.length ? (
@@ -482,7 +447,7 @@ export function PublicCoachWebsite({
               slug={coach.slug}
               initial={reviews}
             />
-            {(!!content.faqs.length || onEdit) &&
+            {onEdit &&
               region(
                 "faqs",
                 "frequently asked questions",
@@ -491,7 +456,7 @@ export function PublicCoachWebsite({
                   tabIndex={-1}
                   className="coach-website-section"
                 >
-                  <h2>Good to know</h2>
+                  <h2>FAQs</h2>
                   {!content.faqs.length &&
                     placeholder("Add answers to common questions")}
                   {content.faqs.map((faq, index) => (

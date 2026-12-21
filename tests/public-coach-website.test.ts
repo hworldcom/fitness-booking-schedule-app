@@ -109,7 +109,7 @@ test("explicit public social links and languages render only when supplied; lega
   assert.match(owner, /Edit social profiles/);
 });
 
-test("training media belongs inside About me before approach and experience with no separate media navigation", () => {
+test("training media stays within the About section with no separate media navigation", () => {
   const id = "93290000-0000-4000-8000-000000000001";
   const html = page({
     media: {
@@ -129,38 +129,90 @@ test("training media belongs inside About me before approach and experience with
       },
     },
   });
+  assert.ok(html.indexOf(coach.bio) < html.indexOf('<section id="about"'));
   assert.ok(
-    html.indexOf(content.introduction) < html.indexOf("Training with me"),
+    html.indexOf('<section id="about"') < html.indexOf("Training with me"),
   );
-  assert.ok(html.indexOf("Training with me") < html.indexOf(content.approach));
-  assert.ok(html.indexOf(content.approach) < html.indexOf(content.experience));
-  assert.match(html, /href="#about"[^>]*>About me/);
+  assert.ok(html.indexOf("Training with me") < html.indexOf('id="services"'));
+  assert.match(html, /<section id="about"/);
   assert.doesNotMatch(html, /href="#(?:media|approach|experience)"/);
   assert.match(html, /loading="lazy"/);
 });
 
-test("real public content, optional sections, FAQ, safe external links and bounded trust render", () => {
+test("the public profile keeps schedule, sessions and reviews in the simplified layout", () => {
   const html = page({ reviews });
   for (const text of [
     content.brandLabel,
-    content.introduction,
-    content.approach,
-    content.experience,
+    coach.bio,
     content.focusLabels[0],
-    content.faqs[0].question,
-    "Coach-provided information",
     "Sessions start from",
     "45",
     "Consented athlete",
     "Fictional demo reviews",
   ])
     assert.ok(html.includes(text), text);
-  assert.match(html, /<details><summary>What should I bring/);
+  assert.match(
+    html,
+    /class="coach-website-private-panel"><strong class="coach-website-rate">Sessions start from/,
+  );
   assert.match(html, /rel="noopener noreferrer"/);
   assert.equal((html.match(/id="private-schedule"/g) ?? []).length, 1);
   assert.equal((html.match(/id="reviews"/g) ?? []).length, 1);
+  for (const id of [
+    "about",
+    "services",
+    "locations",
+    "groups",
+    "membership",
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+  assert.doesNotMatch(html, /aria-label="Coach website sections"/);
+  assert.doesNotMatch(
+    html,
+    /Booking information|MEET YOUR COACH|WAYS TO TRAIN|ATHLETE EXPERIENCES|Good to know|id="questions"/,
+  );
+  assert.ok(!html.includes(content.faqs[0].question));
+  assert.ok(!page({ ownerPreview: true }).includes(content.faqs[0].answer));
+  const editor = page({ ownerPreview: true, onEdit: () => {} });
+  assert.match(editor, /data-edit-field="faqs"/);
+  assert.ok(editor.includes(content.faqs[0].question));
   assert.match(html, /Existing booking engine/);
   assert.doesNotMatch(html, /api\/coach\/website/);
+});
+
+test("the public profile and Saved preview show the complete setup description once", () => {
+  const bio = `${"A description saved in Get Started. ".repeat(10)}Last line.`;
+  const state = {
+    status: "ready" as const,
+    coach: { ...coach, bio },
+    website,
+    slots: [],
+  };
+  for (const options of [{}, { ownProfile: true, ownerPreview: true }]) {
+    const html = page({ state, ...options });
+    assert.equal(html.split(bio).length, 2);
+    for (const previous of [
+      content.introduction,
+      content.approach,
+      content.experience,
+    ]) {
+      assert.ok(!html.includes(previous), previous);
+    }
+  }
+  const editing = page({
+    state,
+    ownProfile: true,
+    ownerPreview: true,
+    onEdit: () => {},
+  });
+  assert.ok(editing.includes(content.introduction));
+  assert.ok(editing.includes(content.approach));
+  assert.ok(editing.includes(content.experience));
+  assert.equal(
+    publicWebsiteIdentity(state.coach, website, null).description,
+    bio.slice(0, 220),
+  );
 });
 test("old profiles keep biography and omit empty optional sections, nav, images and amounts", () => {
   const html = page({
@@ -174,7 +226,7 @@ test("old profiles keep biography and omit empty optional sections, nav, images 
   for (const id of ["approach", "experience", "questions"])
     assert.ok(!html.includes(`href="#${id}"`) && !html.includes(`id="${id}"`));
   assert.doesNotMatch(html, /Sessions start from|<img|undefined|NaN/);
-  assert.match(html, /Make space for progress/);
+  assert.match(html, /coach-website-cover-brand.*brand-stacked.*MovX/);
 });
 test("zero rate remains Free; hidden rate never enters rendered content or share identity", () => {
   const hidden = projectCoachWebsite(content, 3, false, coach.slug);
@@ -206,7 +258,7 @@ test("canonical share identity uses confirmed path or legacy fallback without da
     "https://movx.test",
   );
   assert.equal(identity.url, "https://movx.test/@public_coach");
-  assert.equal(identity.description, content.introduction);
+  assert.equal(identity.description, coach.bio);
   assert.ok(identity.image?.startsWith("https://movx.test/api/coaches/"));
   assert.equal(publicWebsiteIdentity(coach, undefined, null).url, null);
   assert.equal(
@@ -303,10 +355,35 @@ test("review response parser bounds pages and strips private identity even from 
   );
 });
 
-test("the higher Membership tier is visible as coming soon without opening a signup", () => {
-  const match = page().match(
-    /<div class="coach-website-membership">([\s\S]*?)<\/div>/,
-  );
+test("Memberships links to the Membership placeholder without opening a signup", () => {
+  const html = page();
+  assert.match(html, /href="#membership">Memberships<\/a>/);
+  const match = html.match(/<section id="membership"[^>]*>([\s\S]*?)<\/section>/);
   assert.match(match?.[1] ?? "", /Membership.*Coming soon/);
   assert.doesNotMatch(match?.[1] ?? "", /<a |<button|<form/);
+});
+
+test("the public header reports a verified total, including zero, beside the public training location", () => {
+  const header = (memberCount: number | null) =>
+    page({ memberCount }).match(
+      /<header class="coach-website-identity">([\s\S]*?)<\/header>/,
+    )?.[1] ?? "";
+  assert.match(header(0), /0 members/);
+  assert.match(header(1), /1 member<\/span>/);
+  assert.match(header(1234), /1,234 members/);
+  assert.ok(header(0).includes(coach.location.label));
+  assert.doesNotMatch(header(null), /\d+ members?/);
+  assert.match(header(0), /More profile options.*Share profile.*Copy link/);
+});
+
+test("the public header offers one Message link to the exact coach and hides it in owner views", () => {
+  const destination = `href="/messages?coach=${coach.profileId}"`;
+  const html = page();
+  const header = html.match(
+    /<header class="coach-website-identity">([\s\S]*?)<\/header>/,
+  )?.[1];
+  assert.ok(header?.includes(`${destination}>Message</a>`));
+  assert.equal(html.split(destination).length, 2);
+  assert.ok(!page({ ownProfile: true }).includes(destination));
+  assert.ok(!page({ ownerPreview: true }).includes(destination));
 });

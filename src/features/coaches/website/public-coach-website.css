@@ -24,23 +24,18 @@
   align-items: center;
   font-weight: 700;
 }
-.coach-website-topline > span {
-  font-size: 10px;
-  letter-spacing: 0.1em;
-}
 .coach-website-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1fr);
-  min-height: 340px;
+  --website-profile-inset: clamp(16px, 3.3vw, 42px);
+  --website-profile-avatar: clamp(84px, 10vw, 130px);
+  border: 1px solid var(--website-line);
   border-radius: 26px;
-  overflow: hidden;
-  background: #2b1a3b;
-  color: #fffbf6;
+  background: #fffdf8;
 }
 .coach-website-hero-art {
   position: relative;
   min-width: 0;
-  min-height: 230px;
+  height: clamp(154px, 25vw, 278px);
+  border-radius: 25px 25px 0 0;
 }
 .coach-website-hero-art .profile-edit-region-banner {
   height: 100%;
@@ -58,6 +53,10 @@
 .coach-website-hero-art .coach-website-banner {
   position: absolute;
   inset: 0;
+  border-radius: inherit;
+}
+.coach-website-hero-art .profile-edit-region-banner {
+  border-radius: inherit;
 }
 .coach-website-banner img {
   width: 100%;
@@ -66,58 +65,82 @@
   object-fit: cover;
 }
 .coach-website-banner-fallback {
+  position: relative;
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-  padding: 8%;
-  background: radial-gradient(ellipse at 70% 40%, #6b4482, #38234e 78%);
-  color: #fbecff;
+  background: radial-gradient(ellipse at 5% 110%, #e8ff73 0%, transparent 57%),
+    linear-gradient(104deg, #fff4a8 9%, #ffdda7 42%, #f6aadc 76%, #a67bea 100%);
+  color: #351e53;
 }
-.coach-website-banner-fallback > span {
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  font-weight: 800;
+.coach-website-cover-brand {
+  position: absolute;
+  inset-inline-end: clamp(20px, 9.5vw, 114px);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: #351e53;
+  pointer-events: none;
 }
-.coach-website-banner-fallback p {
-  font-family: var(--font-display), sans-serif;
-  font-size: clamp(24px, 4vw, 48px);
-  line-height: 1.1;
-  max-width: 360px;
-  margin: 0;
+.coach-website-cover-brand .brand {
+  font-size: clamp(54px, 13vw, 153px);
+  line-height: 0.75;
+  letter-spacing: -0.08em;
+}
+.coach-website-cover-brand .brand-club {
+  font-size: 0.64em;
+  color: inherit;
+}
+.coach-website-banner-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(264deg, #27173a9c, transparent 56%);
+  pointer-events: none;
+}
+.coach-website-banner-photo .coach-website-cover-brand {
+  z-index: 1;
+  color: #fffdf8;
+  text-shadow: 0 2px 12px #27173a9c;
+}
+.coach-website-banner-photo .coach-website-cover-brand .brand {
+  font-size: clamp(37px, 7vw, 88px);
+}
+.coach-website-banner-fallback > small {
+  position: absolute;
+  top: 14px;
+  left: 14px;
 }
 .coach-website-identity {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
-  gap: 10px;
-  padding: clamp(20px, 3vw, 40px);
-  background: #2b1a3b;
+  gap: 6px;
+  padding: 0 var(--website-profile-inset) clamp(22px, 4vw, 38px);
 }
 .coach-website-identity .avatar {
-  width: 55px;
-  height: 55px;
+  width: var(--website-profile-avatar);
+  height: var(--website-profile-avatar);
   flex: none;
-  border: 1px solid #f5dffd66;
-  border-radius: 14px;
-  background: #5e3a72;
-  color: #f5dcfd;
-  font-size: 22px;
+  border: 5px solid #fffdf8;
+  border-radius: 50%;
+  background: #e7d8fc;
+  color: #4a2d68;
+  font-size: clamp(27px, 4vw, 44px);
+  box-shadow: 0 4px 12px #36224926;
 }
-.coach-website-identity .profile-edit-region-portrait {
+.coach-website-identity > :is(.avatar, .profile-edit-region-portrait) {
+  position: relative;
+  z-index: 1;
   flex: none;
+  margin: calc(-0.49 * var(--website-profile-avatar)) 0 7px;
 }
 .coach-website-identity .avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 13px;
+  border-radius: inherit;
 }
 .coach-website-name {
   min-width: 0;
-  padding-top: 0;
+  width: 100%;
 }
 .coach-website-name h1 {
   color: inherit;
@@ -129,39 +152,57 @@
 }
 .coach-website-trust {
   font-size: 12px;
-  color: #efe3f2;
-  margin: 0 0 10px;
+  color: var(--website-purple);
+  font-weight: 700;
+  margin: 0 0 12px;
 }
 .coach-website-name .coach-website-intro {
-  max-width: 42ch;
-  margin: 10px 0 0;
-  color: #f5ecf1;
+  max-width: 72ch;
+  margin: 16px 0 0;
+  color: var(--website-muted);
   font-size: 14px;
   line-height: 1.6;
+  white-space: pre-line;
 }
-.coach-personal-website .coach-website-name .eyebrow {
-  color: #efd8f9;
+.coach-website-profile-actions,
+.coach-website-profile-actions .coach-website-community {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.coach-website-profile-actions {
+  position: relative;
+  margin-top: 18px;
+}
+.coach-website-profile-actions :is(.coach-website-secondary, .coach-website-schedule-action) {
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  text-decoration: none;
+}
+.coach-website-profile-actions .coach-website-secondary:hover {
+  background: #f3ebfc;
+}
+.coach-website-profile-actions .coach-website-community > p {
+  margin: 0;
+  color: var(--website-muted);
+  font-size: 12px;
 }
 .coach-website-schedule-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 44px;
-  margin-top: 14px;
-  padding: 8px 17px;
-  border-radius: 999px;
   color: #251735;
   background: #e0fa75;
-  font-size: 13px;
   font-weight: 820;
-  text-decoration: none;
 }
 .coach-website-schedule-action:hover {
   background: #edff9b;
-}
-.coach-website-hero :is(a, button):focus-visible {
-  outline-color: #e3b7fd;
 }
 .coach-personal-website .eyebrow {
   color: var(--website-purple);
@@ -185,12 +226,12 @@
 }
 .coach-website-facts {
   display: flex;
-  gap: 14px 20px;
+  gap: 8px 18px;
   flex-wrap: wrap;
-  font-size: 12px;
-  color: #efe3f2;
+  font-size: 14px;
+  color: var(--website-muted);
 }
-.coach-website-facts a {
+.coach-website-facts :is(a, span) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -199,29 +240,8 @@
 .coach-website-facts svg {
   flex: none;
 }
-.coach-website-navigation {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  border-block: 1px solid var(--website-line);
-  padding: 10px 0;
-  margin-block: 35px 24px;
-}
-.coach-website-navigation a {
-  font-size: 12px;
-  font-weight: 700;
-  padding: 9px 12px;
-  border-radius: 8px;
-}
-.coach-website-navigation a:hover {
-  background: #f1ebf7;
-}
-.coach-website-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(230px, 0.36fr);
-  gap: 27px;
-  align-items: start;
-  margin-top: 28px;
+.coach-website-details {
+  margin-top: 32px;
 }
 .coach-website-main {
   min-width: 0;
@@ -260,29 +280,10 @@
   color: var(--website-muted);
   line-height: 1.7;
 }
-.coach-website-contact {
-  border: 1px solid var(--website-line);
-  background: #f3eaf6;
-  border-radius: 20px;
-  margin-top: 58px;
-  padding: 22px;
-  min-width: 0;
-}
-.coach-website-contact h2 {
-  font-family: var(--font-display), sans-serif;
-  font-size: 24px;
-  line-height: 1.15;
-  letter-spacing: -0.04em;
-  margin: 0 0 12px;
-}
-.coach-website-contact > p {
-  font-size: 14px;
-  line-height: 1.7;
-}
 .coach-website-rate {
   display: block;
-  font-size: 18px;
-  margin: 16px 0;
+  font-size: 14px;
+  margin: 0 0 12px;
 }
 .coach-website-secondary {
   display: flex;
@@ -428,24 +429,63 @@
   flex-shrink: 0;
   vertical-align: middle;
 }
-.coach-website-share {
-  border-top: 1px solid var(--website-line);
-  padding-top: 20px;
-  margin-top: 20px;
+.coach-personal-website .coach-website-share {
+  position: relative;
+  border: 0;
+  padding: 0;
 }
-.coach-website-share > div {
+.coach-website-share > summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #d3c6de;
+  border-radius: 50%;
+  list-style: none;
+  background: #fff;
+  color: var(--website-purple);
+}
+.coach-website-share > summary::-webkit-details-marker {
+  display: none;
+}
+.coach-website-share > summary:hover,
+.coach-website-share[open] > summary {
+  background: #f3ebfc;
+}
+.coach-website-share-panel {
+  position: absolute;
+  z-index: 3;
+  inset: calc(100% + 8px) 0 auto auto;
+  width: 224px;
+  padding: 7px;
+  border: 1px solid var(--website-line);
+  border-radius: 15px;
+  background: #fffdf8;
+  box-shadow: 0 12px 32px #38205624;
+}
+.coach-website-share-panel button {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  width: 100%;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--website-ink);
+  text-align: left;
 }
-.coach-website-share summary {
-  font-size: 11px;
+.coach-website-share-panel button:enabled:hover {
+  background: #f3ebfc;
+}
+.coach-website-share-panel label {
+  display: block;
+  margin: 8px 6px 0;
+  font-size: 12px;
 }
 .coach-website-share input {
   width: 100%;
   min-width: 0;
   padding: 9px;
-  margin-top: 10px;
+  margin-top: 5px;
   background: #fff;
   color: var(--website-ink);
   border: 1px solid var(--website-line);
@@ -454,11 +494,15 @@
 }
 .coach-website-share p {
   font-size: 12px;
-  line-height: 1.6;
-  margin-bottom: 0;
+  line-height: 1.45;
+  margin: 5px 6px 0;
+}
+.coach-website-share p:empty {
+  margin: 0;
 }
 .coach-website-booking {
   min-width: 0;
+  margin-top: 28px;
 }
 .coach-booking-heading {
   display: flex;
@@ -525,7 +569,7 @@
   font-size: 22px;
   margin: 0 0 10px;
 }
-.coach-personal-website :is(#private-schedule, #groups, #locations) {
+.coach-personal-website :is(#private-schedule, #groups, #locations, #membership) {
   scroll-margin-top: 124px;
 }
 .coach-website-booking :is(.public-schedule, .typed-public-booking) {
@@ -680,43 +724,15 @@
   border-color: var(--website-line);
   background: #fff;
 }
-@media (max-width: 1023px) {
-  .coach-website-layout {
-    gap: 20px;
-  }
-}
 @media (max-width: 767px) {
-  .coach-website-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
-  }
-  .coach-website-contact {
-    margin-top: 0;
-  }
-  .coach-website-contact h2 {
-    font-size: 26px;
-  }
   .coach-website-hero {
-    display: flex;
-    flex-direction: column;
     border-radius: 20px;
   }
   .coach-website-hero-art {
-    order: -1;
-    min-height: clamp(145px, 38vw, 230px);
-  }
-  .coach-website-identity {
-    padding: 16px;
+    border-radius: 19px 19px 0 0;
   }
   .coach-website-name h1 {
     font-size: 34px;
-  }
-  .coach-website-topline > span {
-    display: none;
-  }
-  .coach-website-navigation {
-    margin-bottom: 24px;
-    gap: 0;
   }
   .coach-booking-formats {
     width: 100%;
@@ -725,10 +741,6 @@
     min-width: 0;
     flex: 1;
     padding-inline: 5px;
-  }
-  .coach-website-navigation a {
-    padding: 10px;
-    font-size: 11px;
   }
   .coach-website-section {
     padding-bottom: 24px;
@@ -740,21 +752,14 @@
   .coach-website-booking :is(.public-schedule, .typed-public-booking) {
     padding: 16px;
   }
-  .coach-website-facts {
-    flex-direction: column;
-    gap: 12px;
-  }
   .coach-website-topline {
     margin-bottom: 14px;
   }
-  .coach-website-banner-fallback {
-    padding: 9%;
+  .coach-personal-website .coach-website-share {
+    position: static;
   }
-  .coach-website-banner-fallback p {
-    font-size: 27px;
-  }
-  .coach-website-share > div button {
-    flex: 1;
+  .coach-website-share-panel {
+    width: min(224px, 100%);
   }
 }
 
@@ -767,25 +772,13 @@
 }
 
 .coach-website-membership {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 10px 12px;
-  border: 1px solid #e3d6ef;
-  border-radius: 12px;
-  background: #f7effc;
-  color: #4a2d68;
-  font-size: 13px;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid var(--website-line);
+  border-radius: 18px;
+  background: #faf4ff;
 }
 
-.coach-website-membership strong {
+.coach-website-membership > p {
   margin: 0;
-  font-size: 13px;
-}
-
-.coach-website-community > p {
-  margin: 10px 0 0;
+  color: var(--website-muted);
 }

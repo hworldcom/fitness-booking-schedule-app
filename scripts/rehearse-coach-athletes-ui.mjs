@@ -292,11 +292,11 @@ export default nextConfig;`,
       await page.goto(base + "/coach/qa-community");
       await page.getByRole("button", { name: "Follow", exact: true }).press("Enter");
       await expect(page.getByRole("button", { name: "Unfollow" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Request to join" })).toBeVisible();
-      await page.getByRole("button", { name: "Request to join" }).press("Enter");
+      await expect(page.getByRole("button", { name: "Join community" })).toBeVisible();
+      await page.getByRole("button", { name: "Join community" }).press("Enter");
       await expect(page.getByRole("region", { name: "Coach community" }).getByRole("status")).toContainText("Request pending");
       await page.getByRole("button", { name: "Withdraw request" }).press("Enter");
-      await expect(page.getByRole("button", { name: "Request to join" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Join community" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Unfollow" })).toBeVisible();
       await page.goto(base + "/my-communities");
       await expect(page.getByRole("link", { name: "Fixture Coach" })).toBeVisible();

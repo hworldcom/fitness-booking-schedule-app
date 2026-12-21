@@ -19,6 +19,8 @@ const root = process.cwd();
 const scratch = await mkdtemp(path.join(tmpdir(), "movx-profile-canvas-"));
 const evidence = path.join(root, "test-results/profile-edit-canvas");
 const base = "http://127.0.0.1:3189";
+const savedDescription =
+  "Private coaching with deliberate practice and clear feedback for every session.";
 const checks = [],
   errors = [],
   measurements = [];
@@ -322,9 +324,7 @@ export const updateCoachTrainingLocationAction=createCoachTrainingLocationAction
   await canvas
     .getByRole("button", { name: "Saved preview", exact: true })
     .click();
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
-    website.content.introduction,
-  );
+  await expect(canvas.locator(".coach-website-intro")).toHaveText(savedDescription);
   await expect(edit("introduction")).toHaveCount(0);
   await canvas
     .getByRole("button", { name: "Back to editing", exact: true })
@@ -395,9 +395,7 @@ export const updateCoachTrainingLocationAction=createCoachTrainingLocationAction
   await canvas
     .getByRole("button", { name: "Saved preview", exact: true })
     .click();
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
-    "Another tab saved this introduction.",
-  );
+  await expect(canvas.locator(".coach-website-intro")).toHaveText(savedDescription);
   await canvas
     .getByRole("button", { name: "Back to editing", exact: true })
     .click();

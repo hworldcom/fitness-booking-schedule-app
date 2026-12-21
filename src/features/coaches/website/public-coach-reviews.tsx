@@ -99,7 +99,6 @@ export function PublicCoachReviews({
       className="coach-website-section"
       aria-labelledby="coach-reviews-title"
     >
-      <span className="eyebrow">ATHLETE EXPERIENCES</span>
       <h2 id="coach-reviews-title">Reviews</h2>
       {page && (
         <p>

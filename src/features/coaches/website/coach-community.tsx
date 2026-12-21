@@ -39,9 +39,9 @@ export function CoachCommunity({
         <Link
           className="coach-website-secondary"
           href={signIn}
-          aria-label="Sign in to request to join"
+          aria-label="Sign in to join community"
         >
-          Request to join
+          Join community
         </Link>
       </section>
     );
@@ -69,7 +69,7 @@ export function CoachCommunity({
   const joinLabel = {
     leave: "Leave community",
     withdraw: "Withdraw request",
-    request: "Request to join",
+    request: "Join community",
   }[joinIntent];
   const statusText = state.member
     ? "Community member"

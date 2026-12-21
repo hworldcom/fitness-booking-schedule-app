@@ -6,6 +6,18 @@ import type {
   MembershipCommand,
 } from "@/domain/coach-community";
 import type { ActorDatabaseTransaction } from "@/server/db/authorization/repository";
+import { withDatabaseConnection } from "@/server/db/client";
+
+export async function publicCommunityMemberCountRecord(slug: string) {
+  return withDatabaseConnection(async ({ db }) => {
+    const [row] = await db.execute<{ total: string | null }>(sql`
+      select app.public_coach_community_member_count(${slug}::text)::text as total
+    `);
+    if (!row?.total || !/^\d+$/.test(row.total)) return null;
+    const total = Number(row.total);
+    return Number.isSafeInteger(total) ? total : null;
+  });
+}
 
 export async function currentCoachCommunityMembershipRecord(
   tx: ActorDatabaseTransaction,
