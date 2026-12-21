@@ -72,6 +72,12 @@ const cases = [
   ["/coach/events", ["bookings"], "events"],
   ["/coach/events/new", [], "events"],
   ["/coach/events/example/edit", [], "events"],
+  ["/coach/marketing", ["bookings"], "marketing"],
+  ["/coach/marketing/campaigns", [], "marketing"],
+  ["/coach/marketing-other", [], null],
+  ["/coach/settings", ["bookings"], "settings"],
+  ["/coach/settings/email-notifications", [], "settings"],
+  ["/coach/settings-other", [], null],
   ["/coach/sessions/example", [], "bookings"],
   ["/coach/bookings/new", [], "bookings"],
   ["/coach/bookings/new-other", [], null],
@@ -120,6 +126,8 @@ test("desktop and mobile expose one selected coach destination without ambiguous
           "/coach?view=bookings",
           "/coach/athletes",
           "/coach/events",
+          "/coach/marketing",
+          "/coach/settings",
         ],
       );
     }
@@ -132,6 +140,6 @@ test("prerender fallback retains usable links without inventing query selection"
       viewValues: null,
     }),
   );
-  assert.equal((html.match(/<a /g) ?? []).length, 4);
+  assert.equal((html.match(/<a /g) ?? []).length, 6);
   assert.doesNotMatch(html, /aria-current/);
 });

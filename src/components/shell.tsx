@@ -133,7 +133,14 @@ function allNavigationForActor(
 ) {
   if (actor.status === "authorized") {
     return resolveWorkspaceView(actor, path, view) === "coach"
-      ? [...COACH_WORKSPACE_DESTINATIONS, messagesNavigation]
+      ? [
+          ...COACH_WORKSPACE_DESTINATIONS.filter(
+            ({ id }) =>
+              actor.coachAccessStatus !== "suspended" ||
+              (id !== "marketing" && id !== "settings"),
+          ),
+          messagesNavigation,
+        ]
       : [
           publicNavigationBeforeAccount[0],
           clientNavigation,

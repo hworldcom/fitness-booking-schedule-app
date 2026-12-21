@@ -20,14 +20,20 @@ const expect = playwrightExpect.configure({ timeout: 15000 });
 const refreshOnly = process.argv.includes("--refresh-recovery");
 const completionOnly = process.argv.includes("--booking-site-completion");
 const checklistOnly = process.argv.includes("--setup-checklist");
-const guideOnly = completionOnly || checklistOnly || process.argv.includes("--get-started");
+const settingsOnly = process.argv.includes("--business-settings");
+const marketingOnly = process.argv.includes("--marketing");
+const guideOnly = completionOnly || checklistOnly || settingsOnly || process.argv.includes("--get-started");
 const countsOnly = process.argv.includes("--connection-counts") || refreshOnly;
 const myCoachesOnly = process.argv.includes("--my-coaches") || countsOnly;
 const root = process.cwd(),
   port = 3196,
   base = `http://127.0.0.1:${port}`;
 const checkout = await mkdtemp(path.join(tmpdir(), "mov204-schedule-tabs-"));
-const output = path.join(root, "test-results", checklistOnly
+const output = path.join(root, "test-results", marketingOnly
+  ? "coach-marketing"
+  : settingsOnly
+  ? "coach-business-settings"
+  : checklistOnly
   ? "coach-setup-checklist"
   : completionOnly ? "booking-site-completion" : "coach-schedule-tabs");
 const coverPreviewUrl = "data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAADQCwCdASpAAXgAPm02mUmkIyKhIEgAgA2JaW7hdrEbQBPa9FXCDIIaqk122i4QZBDVUmu20XCDIIaqk122i4QZBDVUmu20XCDIIaqk122i4QZBDVUmu20XCDIIaqk122i4QZBDVTYAAP7/ii3/ztWx8mP/+tvor97YfXcD/QFAAAAAAAA=";
@@ -130,7 +136,10 @@ rehearsal: try {
       jar.set("mov204-booking-site-public","1");
       return {status:"live",slug:"schedule-coach",url:"/coaches/schedule-coach"} as const;
     }
-    export async function confirmedPublicBookingSitePath(slug:string){return "/coaches/" + slug;}
+    export async function confirmedPublicBookingSitePath(slug:string){
+      const {fault}=await fixtureScenario();
+      return fault==="public-link-unverified"?null:"/coaches/" + slug;
+    }
     export async function createOwnedCoachTrainingLocation(){throw new Error("Unexpected venue write");}
     export async function updateOwnedCoachTrainingLocation(){throw new Error("Unexpected venue write");}
     export async function setOwnedCoachPrimaryLocation(){throw new Error("Unexpected venue write");}
@@ -253,7 +262,7 @@ rehearsal: try {
       import { AVAILABILITY_COACH } from "@/tests-fixtures/availability-editor-data";
       export default async function Page() {
         const jar = await cookies();
-        if (jar.get("mov204-booking-site-public")?.value !== "1") notFound();
+        if (!${settingsOnly} && jar.get("mov204-booking-site-public")?.value !== "1") notFound();
         const coach = {
           ...AVAILABILITY_COACH,
           displayName: jar.get("mov204-booking-site-name")?.value ?? AVAILABILITY_COACH.displayName,
@@ -391,6 +400,8 @@ rehearsal: try {
   for (const name of [
     "src/app/coach/page.tsx",
     "src/app/coach/get-started/page.tsx",
+    "src/app/coach/settings/page.tsx",
+    "src/app/coach/marketing/page.tsx",
     "src/app/profile/coach/page.tsx",
     "src/app/profile/coach/actions.ts",
     "src/app/api/coach/booking-site-import/route.ts",
@@ -518,7 +529,7 @@ rehearsal: try {
       throw Error(`Fixture server stopped: ${log.slice(-3000)}`);
     try {
       if ((await fetch(
-        base + (completionOnly ? "/profile/coach?setup=import" : "/coach/session-types"),
+        base + (marketingOnly ? "/coach/marketing" : completionOnly ? "/profile/coach?setup=import" : "/coach/session-types"),
         completionOnly ? { headers: { cookie: "mov204-actor=owner; mov204-fault=hidden-profile" } } : undefined,
       )).ok) break;
     } catch {}
@@ -780,7 +791,7 @@ rehearsal: try {
   });
   const nav = () =>
     page.getByRole("navigation", { name: /^(Schedule|Bookings) sections$/ });
-  const open = (href) => page.goto(base + href, { waitUntil: completionOnly ? "domcontentloaded" : "networkidle" });
+  const open = (href) => page.goto(base + href, { waitUntil: completionOnly || marketingOnly ? "domcontentloaded" : "networkidle" });
   const cookie = async (actor = "owner", fault = "none") =>
     page.context().addCookies([
       { name: "mov204-actor", value: actor, url: base },
@@ -790,6 +801,142 @@ rehearsal: try {
     page
       .getByRole("button", { name: "Refresh fixture account", exact: true })
       .click();
+  if (marketingOnly) {
+    const marketingHref = "/coach/marketing";
+    const main = page.getByRole("main");
+    const title = main.getByRole("heading", { name: "Marketing", exact: true });
+    for (const width of [1440, 375, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await cookie(width === 375 ? "demo" : "owner");
+      await open(width === 1440 ? "/coach/settings" : marketingHref);
+      const menu = page.getByRole("navigation", {
+        name: width === 1440 ? "Main navigation" : "Mobile navigation",
+      });
+      const entry = menu.getByRole("link", { name: "Marketing", exact: true });
+      await expect(entry).toHaveAttribute("href", marketingHref);
+      if (width === 1440) await entry.press("Enter");
+      await expect(page).toHaveURL(base + marketingHref);
+      await expect(title).toBeVisible();
+      await expect(menu.locator('[aria-current="page"]')).toHaveCount(1);
+      await expect(entry).toHaveAttribute("aria-current", "page");
+      await expect(menu.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
+      await expect(main.getByRole("heading", { level: 2 })).toHaveText([
+        "Email campaigns",
+        "SMS campaigns",
+      ]);
+      await expect(main.getByText("Coming soon", { exact: true })).toHaveCount(2);
+      await expect(main.locator("form, a, button, input, select")).toHaveCount(0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const bounds = await entry.boundingBox();
+      assert(bounds && bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= width);
+      record(`${width}px coach Marketing navigation and email/SMS overview`);
+    }
+    for (const actor of ["athlete", "applicant", "rejected", "suspended"]) {
+      await cookie(actor);
+      await open(marketingHref);
+      await expect(title).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Marketing", exact: true })).toHaveCount(0);
+      await expect(page.locator(".coach-activation-gate")).toBeVisible();
+    }
+    await cookie("signed-out");
+    const guest = await page.request.get(base + marketingHref, { maxRedirects: 0 });
+    assert.equal(guest.status(), 307);
+    assert.equal(
+      new URL(guest.headers().location, base).searchParams.get("returnTo"),
+      marketingHref,
+    );
+    await cookie("owner", "workspace-unavailable");
+    await open(marketingHref);
+    await expect(main.getByRole("alert")).toContainText("We couldn’t verify your coach workspace right now.");
+    await expect(main.getByRole("link", { name: "Try again" })).toHaveAttribute("href", marketingHref);
+    await expect(title).toHaveCount(0);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+    record("coach access gates, sign-in continuation and retry");
+    success = true;
+    break rehearsal;
+  }
+  if (settingsOnly) {
+    const settingsHref = "/coach/settings";
+    const main = page.getByRole("main");
+    const title = main.getByRole("heading", { name: "Settings", exact: true });
+    const viewSite = main.getByRole("link", { name: "View booking site" });
+    const editSite = main.getByRole("link", { name: "Edit booking site" });
+    for (const width of [1440, 375, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await cookie(width === 375 ? "demo" : "owner");
+      await open("/coach/get-started");
+      const menu = page.getByRole("navigation", {
+        name: width === 1440 ? "Main navigation" : "Mobile navigation",
+      });
+      const entry = menu.getByRole("link", { name: "Settings", exact: true });
+      await expect(entry).toHaveAttribute("href", settingsHref);
+      await entry.press("Enter");
+      await expect(page).toHaveURL(base + settingsHref);
+      await expect(title).toBeVisible();
+      await expect(menu.locator('[aria-current="page"]')).toHaveCount(1);
+      await expect(entry).toHaveAttribute("aria-current", "page");
+      for (const [section, label] of [
+        ["Payments and fees", "Fees"],
+        ["Your community", "Email notifications"],
+        ["Tools", "Rooms and equipment"],
+      ]) {
+        const group = main.getByRole("region", { name: section });
+        await expect(group.getByRole("heading", { name: label, exact: true })).toBeVisible();
+        await expect(group.getByText("Coming soon")).toBeVisible();
+        await expect(group.locator("a, button, input, select")).toHaveCount(0);
+      }
+      await expect(viewSite).toHaveAttribute("target", "_blank");
+      await expect(viewSite).toHaveAttribute("href", "/coaches/schedule-coach");
+      await expect(editSite).toHaveAttribute("href", "/profile/coach");
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const bounds = await entry.boundingBox();
+      assert(bounds && bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= width);
+      if (width === 1440) {
+        const popup = page.waitForEvent("popup");
+        await viewSite.press("Enter");
+        const publicPage = await popup;
+        await expect(publicPage).toHaveURL(base + "/coaches/schedule-coach");
+        await expect(publicPage.getByRole("heading", { name: "Private session booking" })).toBeVisible();
+        await publicPage.close();
+        await editSite.press("Enter");
+        await expect(page).toHaveURL(base + "/profile/coach");
+      }
+      record(`${width}px coach Settings navigation, site actions and responsive placeholders`);
+    }
+    for (const [fault, description, editHref] of [
+      ["hidden-profile", "Publish your booking site to make it available to visitors.", "/profile/coach"],
+      ["missing-profile", "Create your booking site to get a public link.", "/profile/coach?setup=import"],
+      ["public-link-unverified", "The public link is temporarily unavailable.", "/profile/coach"],
+    ]) {
+      await cookie("owner", fault);
+      await open(settingsHref);
+      await expect(viewSite).toHaveCount(0);
+      await expect(main.getByRole("button", { name: "View booking site" })).toBeDisabled();
+      await expect(main.getByText(description)).toBeVisible();
+      await expect(editSite).toHaveAttribute("href", editHref);
+    }
+    for (const actor of ["athlete", "applicant", "rejected", "suspended"]) {
+      await cookie(actor);
+      await open(settingsHref);
+      await expect(title).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
+      await expect(page.locator(".coach-activation-gate")).toBeVisible();
+    }
+    await cookie("signed-out");
+    await open(settingsHref);
+    assert.equal(new URL(page.url()).searchParams.get("returnTo"), settingsHref);
+    await cookie("owner", "workspace-unavailable");
+    await open(settingsHref);
+    await expect(main.getByRole("alert")).toContainText("We couldn’t verify your coach workspace right now.");
+    await expect(main.getByRole("link", { name: "Try again" })).toHaveAttribute("href", settingsHref);
+    await expect(title).toHaveCount(0);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+    record("private, missing and unverified booking sites, coach access gates and retry");
+    success = true;
+    break rehearsal;
+  }
   if (completionOnly) {
     for (const [width, fault] of [[1440, "hidden-profile"], [375, "missing-profile"]]) {
       await page.setViewportSize({ width, height: 900 });

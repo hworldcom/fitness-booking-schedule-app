@@ -136,6 +136,8 @@ test("coach view exclusively exposes its existing authorized workspace", () => {
       "/coach",
       "/coach/get-started",
       "/coach/events/example",
+      "/coach/marketing",
+      "/coach/settings",
       "/coach/athletes",
       "/coach/athletes/example",
       "/profile/coach",
@@ -147,6 +149,11 @@ test("coach view exclusively exposes its existing authorized workspace", () => {
         { label: "My athletes", href: "/coach/athletes" },
         { label: "Events", href: "/coach/events" },
       ];
+      if (status !== "suspended")
+        expected.push(
+          { label: "Marketing", href: "/coach/marketing" },
+          { label: "Settings", href: "/coach/settings" },
+        );
       assert.deepEqual(
         navigationForActor(authorizedActor(status), path).map(
           ({ label, href }) => ({ label, href }),

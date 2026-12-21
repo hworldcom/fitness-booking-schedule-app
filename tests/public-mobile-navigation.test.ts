@@ -114,6 +114,8 @@ test("public bottom destinations retain the selected view without elevating ordi
         "/coach?view=bookings",
         "/coach/athletes",
         "/coach/events",
+        "/coach/marketing",
+        "/coach/settings",
       ],
     );
     for (const coachAccessStatus of [

@@ -1,11 +1,13 @@
 export const COACH_GET_STARTED_HREF = "/coach/get-started";
 export const COACH_CALENDAR_HREF = "/coach?view=schedule";
+export const COACH_MARKETING_HREF = "/coach/marketing";
+export const COACH_SETTINGS_HREF = "/coach/settings";
 
 export type FirstSessionProgress = "complete" | "incomplete" | "unavailable";
 
 export type CoachWorkspaceView = "schedule" | "bookings";
 export type CoachWorkspaceDestination =
-  CoachWorkspaceView | "athletes" | "events";
+  CoachWorkspaceView | "athletes" | "events" | "marketing" | "settings";
 
 export function resolveCoachWorkspaceView(
   value: string | string[] | undefined,
@@ -18,6 +20,8 @@ export function selectedCoachWorkspaceDestination(
   viewValues: readonly string[],
 ): CoachWorkspaceDestination | null {
   const within = (root: string) => path === root || path.startsWith(`${root}/`);
+  if (within(COACH_MARKETING_HREF)) return "marketing";
+  if (within(COACH_SETTINGS_HREF)) return "settings";
   if (within("/coach/events")) return "events";
   if (within("/coach/athletes")) return "athletes";
   if (within("/coach/sessions")) return "bookings";
