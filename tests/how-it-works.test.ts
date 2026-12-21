@@ -42,7 +42,7 @@ test("athlete and coach actions reach real discovery and application routes", ()
     ["Explore coaches", "/explore"],
     ["Explore group classes", "/events"],
     ["Find a group class", "/events"],
-    ["Become a coach", "/sign-in?intent=coach&returnTo=%2Fprofile%2Fcoach"],
+    ["Create a community", "/create-community"],
     ["Plan my routine", "/sessions/routine"],
     ["Open my calendar", "/sessions/calendar"],
     ["Connect Google Calendar", "/account?section=connected-calendars"],

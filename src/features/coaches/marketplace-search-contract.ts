@@ -6,7 +6,7 @@ import {
   type CoachDiscipline,
 } from "@/domain/coaches";
 
-import { marketplaceDiscipline } from "./discipline-search-contract";
+import { marketplaceDiscipline } from "@/domain/coach-discipline-search";
 
 function normalizedDisciplines(values: readonly string[]) {
   const selected = new Set(values.map(marketplaceDiscipline));

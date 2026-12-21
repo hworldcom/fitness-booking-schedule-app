@@ -40,6 +40,9 @@ export default async function Page({
   const content = (
     <section className="community-directory">
       <h1>My communities</h1>
+      <Link className="button secondary" href="/create-community">
+        Create a community
+      </Link>
       <nav
         className="workspace-section-navigation"
         aria-label="My communities sections"

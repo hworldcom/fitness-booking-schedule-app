@@ -23,6 +23,8 @@ const actor: Extract<ActorSnapshot, { status: "authorized" }> = {
 const browsing = [
   "/",
   "/explore",
+  "/explore/communities",
+  "/gyms/e45f0141-16c0-4b79-aac0-f4ae94744034",
   "/events",
   "/events/fixture",
   "/how-it-works",
@@ -55,12 +57,22 @@ test("public shell keeps exact browsing and Auth route boundaries while mobile b
     "/events/fixture/edit",
     "/privacy/other",
     "/explore-more",
+    "/explore/communities/edit",
+    "/gyms/e45f0141-16c0-4b79-aac0-f4ae94744034/edit",
     "/coach",
     "/sessions",
     "/@fixture_coach/edit",
   ]) {
     assert.equal(isPublicBrowsingPath(path), false, path);
     assert.equal(isPublicMarketplacePath(path), false, path);
+  }
+  for (const path of [
+    "/create-community",
+    "/create-community/coach",
+    "/create-community/gym",
+  ]) {
+    assert.equal(isPublicMarketplacePath(path), true, path);
+    assert.equal(isPublicBrowsingPath(path), false, path);
   }
 });
 

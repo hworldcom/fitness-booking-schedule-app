@@ -8,9 +8,13 @@ import { publicEventPresentations } from "./banner-service";
 
 export async function publicEventDirectory(
   filters: EventFilters,
+  { includeCommunity = true }: { includeCommunity?: boolean } = {},
 ): Promise<EventDirectoryPage | { status: "unavailable" }> {
   try {
-    const result = await publicGroupSessions(eventListQuery(filters), true);
+    const result = await publicGroupSessions(
+      eventListQuery(filters),
+      includeCommunity,
+    );
     if (result.status !== "ready") return { status: "unavailable" };
     const page = parseGroupSessionResult("public-list", result.value);
     const publicItems = page.items.filter(

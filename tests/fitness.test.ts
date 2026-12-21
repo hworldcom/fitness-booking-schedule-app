@@ -11,7 +11,7 @@ import {
 import {
   marketplaceDiscipline,
   DISCIPLINE_SEARCH_PATTERN,
-} from "@/features/coaches/discipline-search-contract";
+} from "@/domain/coach-discipline-search";
 import { legacyHomeDestination } from "@/features/coaches/home-marketplace-contract";
 import { PublicMarketplaceSearch } from "@/features/coaches/public-marketplace-search";
 import { fitnessDemoCoachSeedSql } from "../scripts/lib/demo-coach-fixtures";

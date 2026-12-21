@@ -1,0 +1,829 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  ArrowLeft,
+  Building2,
+  CalendarDays,
+  ChevronDown,
+  ChevronRight,
+  Map as MapIcon,
+  MapPin,
+  Search,
+  SlidersHorizontal,
+  UserRound,
+} from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+} from "react";
+import { addCalendarDays } from "@/domain/coach-calendar";
+import { COACH_DIRECTORY_QUERY_LIMIT } from "@/domain/coaches";
+import { CREATE_COMMUNITY_PATH } from "@/domain/gym-community";
+import { ExploreDatePicker, ExploreDialog, ExploreFilterForm } from "./dialogs";
+import {
+  exploreDateLimit,
+  exploreHosts,
+  exploreHref,
+  exploreListPageSize,
+  exploreParams,
+  explorePaths,
+  explorePriceCap,
+  type ExploreDate,
+  type ExploreFilters,
+  type ExploreHost,
+  type ExploreItem,
+  type ExploreResults,
+  type ExploreSection,
+} from "@/explore/contracts";
+
+const ResultsMap = dynamic(
+  () =>
+    import("@/location/components/location-results-map").then(
+      (module) => module.LocationResultsMap,
+    ),
+  { ssr: false },
+);
+const sectionLabels = {
+  activities: "Classes & events",
+  communities: "Communities",
+};
+const itemLabels = {
+  private: "Private class",
+  group: "Group class",
+  event: "Event",
+  coach: "Coach",
+  gym: "Gym",
+};
+const currency = new Intl.NumberFormat("en", {
+  style: "currency",
+  currency: "EUR",
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 0,
+});
+const dayLabel = new Intl.DateTimeFormat("en", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "Europe/Berlin",
+});
+const timeLabel = new Intl.DateTimeFormat("en-GB", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Europe/Berlin",
+});
+const subscribe = () => () => {};
+const sessionKey = (section: ExploreSection) => `movx-explore:${section}`;
+
+function dateLabel(date: ExploreDate) {
+  return `${dayLabel.format(new Date(`${date.date}T12:00:00Z`))}${date.startsAt ? ` · ${timeLabel.format(new Date(date.startsAt))}` : ""}`;
+}
+
+function plainClick(event: MouseEvent<HTMLAnchorElement>) {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey
+  );
+}
+
+function ExploreImage({
+  src,
+  className,
+  gym = false,
+}: {
+  src: string | null;
+  className: string;
+  gym?: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className={className} aria-hidden="true">
+      {src && !failed ? (
+        // URLs are already validated public-media projections, including same-origin routes.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
+      ) : gym ? (
+        <Building2 size={26} strokeWidth={1.4} />
+      ) : (
+        <UserRound size={24} strokeWidth={1.4} />
+      )}
+    </span>
+  );
+}
+
+function Card({
+  item,
+  onChooseDates,
+  compact = false,
+}: {
+  item: ExploreItem;
+  onChooseDates: (item: ExploreItem) => void;
+  compact?: boolean;
+}) {
+  const activity = "organizer" in item ? item : null;
+  const firstDate = activity?.dates[0];
+  const selectDate = activity && activity.dates.length > 1;
+  const price = activity?.priceCents;
+  const priceText =
+    price == null
+      ? null
+      : `${activity?.kind === "private" ? "From " : ""}${price === 0 ? "Free" : currency.format(price / 100)}`;
+  return (
+    <article
+      className={`explore-card ${compact ? "explore-card-compact" : ""}`}
+    >
+      <div className="explore-card-media">
+        <ExploreImage
+          key={item.cover}
+          src={item.cover}
+          className="explore-cover"
+          gym={item.kind === "gym"}
+        />
+        <span className="explore-card-kind">{itemLabels[item.kind]}</span>
+      </div>
+      <div className="explore-card-body">
+        <h3>
+          {selectDate ? (
+            <button
+              type="button"
+              className="explore-card-title"
+              onClick={() => onChooseDates(item)}
+              aria-haspopup="dialog"
+            >
+              {item.title}
+            </button>
+          ) : (
+            <Link
+              className="explore-card-title"
+              href={item.href}
+              prefetch={false}
+            >
+              {item.title}
+            </Link>
+          )}
+        </h3>
+        {activity ? (
+          <>
+            <Link
+              href={activity.organizer.href}
+              prefetch={false}
+              className="explore-organizer"
+            >
+              <ExploreImage
+                key={activity.organizer.avatar}
+                src={activity.organizer.avatar}
+                className="explore-avatar"
+              />
+              <span>{activity.organizer.name}</span>
+            </Link>
+            <p className="explore-card-place" title={item.place}>
+              {item.place}
+            </p>
+            <p className="explore-card-meta">
+              <span>
+                {firstDate
+                  ? `${dateLabel(firstDate)}${selectDate ? ` +${activity.dates.length - 1}` : ""}`
+                  : "Check schedule"}
+              </span>
+              {priceText && <strong>{priceText}</strong>}
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="explore-card-place" title={item.place}>
+              {[item.categories[0], item.place].filter(Boolean).join(" · ")}
+            </p>
+            {item.description && (
+              <p className="explore-card-description">{item.description}</p>
+            )}
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function PublicExplore({
+  section,
+  filters,
+  today,
+  results,
+}: {
+  section: ExploreSection;
+  filters: ExploreFilters;
+  today: string;
+  results: ExploreResults;
+}) {
+  const router = useRouter();
+  const search = useSearchParams();
+  const interactive = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+  const [dialog, setDialog] = useState<"dates" | "filters" | "area" | null>(
+    null,
+  );
+  const [itemDates, setItemDates] = useState<ExploreItem | null>(null);
+  const [mapError, setMapError] = useState(false);
+  const trigger = useRef<HTMLElement | null>(null);
+  const rail = useRef<HTMLDivElement>(null);
+  const pin = search?.get("pin");
+  const mapped = search
+    ? search.get("layout") === "map"
+    : filters.layout === "map";
+  const activeFilters: ExploreFilters = {
+    ...filters,
+    layout: mapped ? "map" : "cards",
+  };
+  const currentHref = exploreHref(section, activeFilters);
+  const cardsHref = exploreHref(section, { ...activeFilters, layout: "cards" });
+  const mapHref = exploreHref(section, { ...activeFilters, layout: "map" });
+  const showMap = mapped && interactive && !mapError;
+  const points = useMemo(
+    () => results.items.map(({ point }) => point),
+    [results.items],
+  );
+  const selected =
+    results.items.find(({ id }) => id === pin) ?? results.items[0];
+  const activeDates = filters.dates.length;
+  const filterCount =
+    filters.categories.length +
+    filters.formats.length +
+    Number(filters.min !== 0 || filters.max !== explorePriceCap);
+  const dateShortcuts = [0, 1, 2].map((offset) =>
+    addCalendarDays(today, offset),
+  );
+  const otherSection = section === "activities" ? "communities" : "activities";
+  const heading =
+    section === "communities"
+      ? "Communities"
+      : activeDates
+        ? "Selected dates"
+        : "Upcoming";
+  const emptyTitle = results.unavailable
+    ? "Results unavailable"
+    : section === "communities"
+      ? "No matching communities"
+      : "No matching activities";
+  const defaultFilters = {
+    ...activeFilters,
+    query: "",
+    area: "",
+    dates: [],
+    categories: [],
+    formats: [],
+    host: "all" as const,
+    min: 0,
+    max: explorePriceCap,
+    limit: exploreListPageSize,
+  };
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(sessionKey(section), currentHref);
+    } catch {
+      /* Tab storage can be disabled. */
+    }
+  }, [currentHref, section]);
+
+  function closeDialog() {
+    setDialog(null);
+    setItemDates(null);
+    const previous = trigger.current;
+    if (previous) window.requestAnimationFrame(() => previous.focus());
+    trigger.current = null;
+  }
+
+  function openDialog(name: "dates" | "filters" | "area", button: HTMLElement) {
+    trigger.current = button;
+    setDialog(name);
+  }
+
+  function openItemDates(item: ExploreItem) {
+    trigger.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setItemDates(item);
+  }
+
+  function apply(update: Partial<ExploreFilters>) {
+    closeDialog();
+    router.push(
+      exploreHref(section, {
+        ...activeFilters,
+        limit: exploreListPageSize,
+        ...update,
+      }),
+      { scroll: false },
+    );
+  }
+
+  function showOtherSection(event: MouseEvent<HTMLAnchorElement>) {
+    if (!plainClick(event)) return;
+    try {
+      const saved = window.sessionStorage.getItem(sessionKey(otherSection));
+      if (!saved) return;
+      const url = new URL(saved, window.location.origin);
+      if (
+        url.origin !== window.location.origin ||
+        url.pathname !== explorePaths[otherSection]
+      )
+        return;
+      event.preventDefault();
+      router.push(`${url.pathname}${url.search}`);
+    } catch {
+      /* The ordinary link is still available. */
+    }
+  }
+
+  function toggleMap(event: MouseEvent<HTMLAnchorElement>) {
+    if (!plainClick(event)) return;
+    event.preventDefault();
+    setMapError(false);
+    const parameters = exploreParams({
+      ...activeFilters,
+      layout: mapped ? "cards" : "map",
+    });
+    if (pin) parameters.set("pin", pin);
+    window.history.pushState(
+      null,
+      "",
+      `${explorePaths[section]}${parameters.size ? `?${parameters}` : ""}`,
+    );
+    window.scrollTo(0, 0);
+  }
+
+  function selectPin(id: string) {
+    const params = exploreParams(activeFilters);
+    params.set("pin", id);
+    window.history.replaceState(null, "", `${explorePaths[section]}?${params}`);
+    const container = rail.current;
+    const target = container?.querySelector<HTMLElement>(
+      `[data-rail-id="${CSS.escape(id)}"]`,
+    );
+    if (container && target) {
+      const top =
+        target.getBoundingClientRect().top -
+        container.getBoundingClientRect().top +
+        container.scrollTop;
+      container.scrollTo({ top, behavior: "instant" });
+    }
+  }
+
+  const locationButton = (
+    <button
+      className="explore-location-button"
+      type="button"
+      aria-haspopup="dialog"
+      onClick={(event) => openDialog("area", event.currentTarget)}
+    >
+      <MapPin size={17} aria-hidden="true" />
+      <span>{filters.area || "Berlin"}</span>
+      <ChevronDown size={13} aria-hidden="true" />
+    </button>
+  );
+  const more = results.hasMore && (
+    <Link
+      className="explore-chip explore-more"
+      href={exploreHref(section, {
+        ...activeFilters,
+        limit: filters.limit + exploreListPageSize,
+      })}
+      scroll={false}
+      prefetch={false}
+    >
+      Show more
+    </Link>
+  );
+
+  return (
+    <div
+      className={`public-explore ${showMap ? "public-explore-map-mode" : ""}`}
+    >
+      <h1 className="sr-only">Explore {sectionLabels[section]}</h1>
+      {!mapped && (
+        <div className="explore-top">
+          <div className="explore-search-wrap">
+            <div className="explore-search-pill">
+              <form
+                action={explorePaths[section]}
+                method="get"
+                aria-label="Search Explore"
+                key={currentHref}
+              >
+                {[...exploreParams(activeFilters)]
+                  .filter(([name]) => name !== "query" && name !== "limit")
+                  .map(([name, value]) => (
+                    <input
+                      key={`${name}:${value}`}
+                      type="hidden"
+                      name={name}
+                      value={value}
+                    />
+                  ))}
+                <input
+                  type="search"
+                  name="query"
+                  aria-label={
+                    section === "activities"
+                      ? "Search classes and events"
+                      : "Search communities"
+                  }
+                  placeholder={
+                    section === "activities"
+                      ? "Search classes and events"
+                      : "Search coaches and gyms"
+                  }
+                  defaultValue={filters.query}
+                  maxLength={COACH_DIRECTORY_QUERY_LIMIT}
+                />
+                <button
+                  className="explore-icon-button explore-search-submit"
+                  type="submit"
+                  aria-label="Search"
+                >
+                  <Search size={19} aria-hidden="true" />
+                </button>
+              </form>
+              {locationButton}
+            </div>
+            <a
+              className="explore-icon-button explore-map-toggle"
+              href={mapHref}
+              aria-label="Show map"
+              onClick={toggleMap}
+            >
+              <MapIcon size={20} aria-hidden="true" />
+            </a>
+          </div>
+          <nav className="explore-tabs" aria-label="Explore views">
+            {(Object.keys(explorePaths) as ExploreSection[]).map(
+              (destination) => (
+                <Link
+                  key={destination}
+                  href={
+                    destination === section
+                      ? currentHref
+                      : explorePaths[destination]
+                  }
+                  aria-current={destination === section ? "page" : undefined}
+                  onClick={
+                    destination === section ? undefined : showOtherSection
+                  }
+                  prefetch={false}
+                >
+                  {sectionLabels[destination]}
+                </Link>
+              ),
+            )}
+          </nav>
+        </div>
+      )}
+      <div className={`explore-toolbar ${mapped ? "explore-toolbar-map" : ""}`}>
+        {mapped && (
+          <div className="explore-map-actions">
+            <a
+              className="explore-icon-button explore-map-toggle"
+              href={cardsHref}
+              aria-label="Back to cards"
+              onClick={toggleMap}
+            >
+              <ArrowLeft size={20} aria-hidden="true" />
+            </a>
+            {locationButton}
+          </div>
+        )}
+        <div
+          className="explore-toolbar-group"
+          role="group"
+          aria-label={
+            section === "activities" ? "Activity filters" : "Community filters"
+          }
+        >
+          {section === "activities" ? (
+            <>
+              <Link
+                className="explore-chip"
+                aria-current={!activeDates ? "true" : undefined}
+                href={exploreHref(section, {
+                  ...activeFilters,
+                  dates: [],
+                  limit: exploreListPageSize,
+                })}
+                scroll={false}
+                prefetch={false}
+              >
+                Upcoming
+              </Link>
+              {dateShortcuts.map((date, index) => {
+                const active = filters.dates.includes(date);
+                const dates = active
+                  ? filters.dates.filter((item) => item !== date)
+                  : [...filters.dates, date].sort();
+                return (
+                  <Link
+                    key={date}
+                    className="explore-chip explore-date-shortcut"
+                    aria-current={active ? "true" : undefined}
+                    aria-disabled={
+                      !active && activeDates >= exploreDateLimit
+                        ? true
+                        : undefined
+                    }
+                    href={exploreHref(section, {
+                      ...activeFilters,
+                      dates:
+                        !active && activeDates >= exploreDateLimit
+                          ? filters.dates
+                          : dates,
+                      limit: exploreListPageSize,
+                    })}
+                    scroll={false}
+                    prefetch={false}
+                  >
+                    {index === 0 ? "Today" : dateLabel({ date, href: "" })}
+                  </Link>
+                );
+              })}
+              <button
+                type="button"
+                className="explore-chip"
+                aria-haspopup="dialog"
+                onClick={(event) => openDialog("dates", event.currentTarget)}
+              >
+                <CalendarDays size={16} aria-hidden="true" />
+                Choose dates
+                {activeDates > 0 && (
+                  <span className="explore-chip-count">{activeDates}</span>
+                )}
+              </button>
+            </>
+          ) : (
+            (Object.keys(exploreHosts) as ExploreHost[]).map((host) => (
+              <Link
+                key={host}
+                className="explore-chip"
+                aria-current={filters.host === host ? "true" : undefined}
+                href={exploreHref(section, {
+                  ...activeFilters,
+                  host,
+                  limit: exploreListPageSize,
+                })}
+                scroll={false}
+                prefetch={false}
+              >
+                {exploreHosts[host]}
+              </Link>
+            ))
+          )}
+          <span className="explore-filter-divider" aria-hidden="true" />
+          <button
+            className="explore-chip explore-filters-button"
+            type="button"
+            aria-haspopup="dialog"
+            onClick={(event) => openDialog("filters", event.currentTarget)}
+          >
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Filters
+            {filterCount > 0 && (
+              <span className="explore-chip-count">{filterCount}</span>
+            )}
+          </button>
+        </div>
+      </div>
+      {(results.unavailable ||
+        results.privateDatesLimited ||
+        (mapped && mapError)) && (
+        <div className="explore-notices" role="status">
+          {results.unavailable && (
+            <p>
+              Some results are temporarily unavailable.{" "}
+              <a href={currentHref}>Try again</a>
+            </p>
+          )}
+          {results.privateDatesLimited && (
+            <p>
+              Explore shows private training dates up to seven days ahead. Open
+              a coach’s schedule for later dates.
+            </p>
+          )}
+          {mapped && mapError && (
+            <p>
+              Map unavailable. Cards are still available.{" "}
+              <button
+                className="explore-text-button"
+                type="button"
+                onClick={() => setMapError(false)}
+              >
+                Retry map
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+      {showMap ? (
+        <section
+          className="explore-map"
+          aria-label={
+            section === "activities" ? "Activity map" : "Community map"
+          }
+        >
+          <div className="explore-map-canvas">
+            <ResultsMap
+              points={points}
+              selectedPointId={selected?.id ?? null}
+              onSelectPoint={selectPin}
+              onUnavailable={() => setMapError(true)}
+              canvasAriaLabel={
+                section === "activities"
+                  ? "Published training venues"
+                  : "Published community locations"
+              }
+              coincidentItemLabel={
+                section === "activities" ? "Activity" : "Community"
+              }
+              markerVariant="pin"
+              recenterOnSelection={false}
+              cooperativeGestures={false}
+            />
+          </div>
+          <aside className="explore-map-rail" aria-label="Map results">
+            <h2>
+              {heading} <span>{results.items.length}</span>
+            </h2>
+            <div className="explore-map-list" ref={rail}>
+              {!results.items.length && (
+                <p className="explore-empty">{emptyTitle}</p>
+              )}
+              {results.items.map((item) => (
+                <div
+                  key={item.id}
+                  data-rail-id={item.id}
+                  className="explore-map-result"
+                  data-selected={item.id === selected?.id}
+                >
+                  <Card item={item} compact onChooseDates={openItemDates} />
+                  <button
+                    className="explore-icon-button explore-select-pin"
+                    type="button"
+                    aria-label={`Select map pin for ${item.title}`}
+                    aria-pressed={item.id === selected?.id}
+                    onClick={() => selectPin(item.id)}
+                  >
+                    <MapPin size={16} />
+                  </button>
+                </div>
+              ))}
+              {more}
+            </div>
+          </aside>
+          <div className="explore-map-mobile-result" aria-live="polite">
+            {!selected && <p className="explore-empty">{emptyTitle}</p>}
+            {selected && (
+              <Card
+                key={selected.id}
+                item={selected}
+                compact
+                onChooseDates={openItemDates}
+              />
+            )}
+            {more}
+          </div>
+        </section>
+      ) : (
+        <section
+          className="explore-results"
+          aria-labelledby="explore-results-title"
+        >
+          <header className="explore-results-heading">
+            <h2 id="explore-results-title">{heading}</h2>
+            <span role="status">
+              {results.items.length}{" "}
+              {results.items.length === 1 ? "result" : "results"}
+            </span>
+          </header>
+          {results.items.length ? (
+            <div className="explore-grid">
+              {results.items.map((item) => (
+                <Card key={item.id} item={item} onChooseDates={openItemDates} />
+              ))}
+            </div>
+          ) : (
+            <div className="explore-empty">
+              <h3>{emptyTitle}</h3>
+              {!results.unavailable && (
+                <Link
+                  href={exploreHref(section, defaultFilters)}
+                  prefetch={false}
+                >
+                  Clear filters
+                </Link>
+              )}
+            </div>
+          )}
+          {more}
+          {section === "communities" && (
+            <>
+              <Link
+                className="explore-saved-link"
+                href={CREATE_COMMUNITY_PATH}
+                prefetch={false}
+              >
+                Create a community
+              </Link>
+              <Link
+                className="explore-saved-link"
+                href="/explore?view=list"
+                prefetch={false}
+              >
+                Saved coaches and places
+              </Link>
+            </>
+          )}
+        </section>
+      )}
+      {dialog === "dates" && (
+        <ExploreDialog title="Choose dates" onClose={closeDialog}>
+          <ExploreDatePicker
+            today={today}
+            dates={filters.dates}
+            onApply={(dates) => apply({ dates })}
+          />
+        </ExploreDialog>
+      )}
+      {dialog === "filters" && (
+        <ExploreDialog title="Filters" onClose={closeDialog}>
+          <ExploreFilterForm
+            section={section}
+            filters={filters}
+            onApply={apply}
+          />
+        </ExploreDialog>
+      )}
+      {dialog === "area" && (
+        <ExploreDialog title="Location" onClose={closeDialog}>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const area = new FormData(event.currentTarget).get("area");
+              apply({ area: typeof area === "string" ? area.trim() : "" });
+            }}
+          >
+            <div className="explore-dialog-body explore-area-field">
+              <label htmlFor="explore-area">City, neighbourhood or venue</label>
+              <input
+                id="explore-area"
+                name="area"
+                type="search"
+                defaultValue={filters.area}
+                placeholder="Berlin"
+                maxLength={120}
+              />
+            </div>
+            <footer>
+              <button
+                type="button"
+                className="explore-text-button"
+                onClick={() => apply({ area: "" })}
+              >
+                All of Berlin
+              </button>
+              <button type="submit" className="explore-primary-button">
+                Apply location
+              </button>
+            </footer>
+          </form>
+        </ExploreDialog>
+      )}
+      {itemDates && "dates" in itemDates && (
+        <ExploreDialog title={itemDates.title} onClose={closeDialog}>
+          <div className="explore-dialog-body">
+            <p>{itemDates.description}</p>
+            <ul className="explore-occurrences" aria-label="Available dates">
+              {itemDates.dates.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} prefetch={false} onClick={closeDialog}>
+                    {dateLabel(item)}{" "}
+                    <ChevronRight size={17} aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </ExploreDialog>
+      )}
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import { normalizeCoachDirectoryFilters } from "@/domain/coaches";
-import { marketplaceDiscipline } from "./discipline-search-contract";
+import { marketplaceDiscipline } from "@/domain/coach-discipline-search";
 import { coachDirectoryHref } from "./marketplace-search-contract";
 
 export type HomeSearchParams = Readonly<

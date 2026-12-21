@@ -1,0 +1,531 @@
+.gym-workspace-frame,
+.gym-listing-page,
+.gym-invitation-card {
+  --gym-paper: #fffdf6;
+  --gym-card: #fffefa;
+  --gym-ink: #27112f;
+  --gym-muted: #674f6c;
+  --gym-purple: #692784;
+  --gym-line: #e8dbeb;
+  --gym-wash: #f7eef9;
+  --gym-lime: #deff61;
+  --gym-gradient: linear-gradient(
+    116deg,
+    #f8fa91 0%,
+    #ffeb67 40%,
+    #f5a8d1 72%,
+    #b68bf1 100%
+  );
+  color: var(--gym-ink);
+}
+
+.gym-workspace-frame {
+  display: grid;
+  grid-template-columns: minmax(155px, 210px) minmax(0, 1fr);
+  width: min(100% - 32px, 1220px);
+  margin: 24px auto 48px;
+  min-height: 60vh;
+  background: var(--gym-paper);
+  border: 1px solid var(--gym-line);
+  border-radius: 22px;
+}
+
+.gym-workspace-frame h1,
+.gym-listing-page h1,
+.gym-invitation-card h1 {
+  margin: 0;
+  color: var(--gym-ink);
+  font-size: clamp(2.1rem, 5vw, 4rem);
+  line-height: 1.05;
+  letter-spacing: -0.055em;
+  overflow-wrap: anywhere;
+}
+
+.gym-workspace-frame h2,
+.gym-listing-page h2 {
+  margin: 0;
+  color: var(--gym-ink);
+  font-size: clamp(1.35rem, 3vw, 2rem);
+  letter-spacing: -0.04em;
+}
+
+.gym-workspace-frame h3,
+.gym-listing-page h3 {
+  margin: 0;
+  color: var(--gym-ink);
+  overflow-wrap: anywhere;
+}
+
+.gym-workspace-frame p,
+.gym-listing-page p,
+.gym-invitation-card p {
+  margin: 0;
+  color: var(--gym-muted);
+  overflow-wrap: anywhere;
+}
+
+.gym-workspace-frame > aside {
+  min-width: 0;
+  padding: clamp(14px, 2.5vw, 26px);
+  border-right: 1px solid var(--gym-line);
+}
+
+.gym-workspace-frame > aside > strong {
+  overflow-wrap: anywhere;
+}
+
+.gym-workspace-frame aside nav {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 21px;
+}
+
+.gym-workspace-frame aside nav a {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 10px;
+  color: var(--gym-ink);
+  font-size: 0.91rem;
+  font-weight: 720;
+  text-decoration: none;
+}
+
+.gym-workspace-frame aside nav a:hover {
+  background: var(--gym-wash);
+}
+
+.gym-workspace-frame aside nav a[aria-current="page"] {
+  color: var(--gym-purple);
+  background: #f1e4f5;
+  box-shadow: inset 3px 0 #853cb0;
+}
+
+.gym-workspace-content {
+  min-width: 0;
+  padding: clamp(16px, 4vw, 44px);
+}
+
+.gym-workspace-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.gym-workspace-stack,
+.gym-editor-grid,
+.gym-listing-cards {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+.gym-workspace-card {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  padding: clamp(15px, 3vw, 24px);
+  border: 1px solid var(--gym-line);
+  border-radius: 18px;
+  background: var(--gym-card);
+}
+
+.gym-workspace-card > .gym-action {
+  justify-self: start;
+}
+
+.gym-editor-grid {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+
+.gym-workspace-frame .gym-editor-title {
+  margin-bottom: 13px;
+}
+
+.gym-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  max-width: 480px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.gym-steps li {
+  border-top: 3px solid var(--gym-line);
+  color: var(--gym-muted);
+  padding-top: 6px;
+  font-size: 0.87rem;
+  font-weight: 700;
+}
+
+.gym-steps li[aria-current="step"] {
+  border-color: #903cb0;
+  color: var(--gym-purple);
+}
+
+.gym-fields,
+.gym-form-fields,
+.gym-field {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.gym-form-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.gym-field {
+  gap: 5px;
+  font-weight: 700;
+}
+
+.gym-field input,
+.gym-field select,
+.gym-field textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #aa91ad;
+  border-radius: 10px;
+  color: var(--gym-ink);
+  background: #fff;
+  font: inherit;
+  font-weight: 500;
+}
+
+.gym-field small {
+  color: var(--gym-muted);
+  font-weight: 500;
+}
+
+.gym-field textarea {
+  resize: vertical;
+}
+
+.gym-fields > button,
+.gym-form-fields > button {
+  justify-self: start;
+}
+
+.gym-split-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gym-inline-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gym-inline-field input {
+  width: 18px;
+  height: 18px;
+  min-height: auto;
+  accent-color: var(--gym-purple);
+}
+
+.gym-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid #8e7398;
+  border-radius: 10px;
+  background: var(--gym-card);
+  color: var(--gym-ink);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 740;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.gym-action:hover {
+  background: var(--gym-wash);
+}
+.gym-action.primary {
+  border-color: #778551;
+  background: var(--gym-lime);
+}
+.gym-action.primary:hover {
+  background: #efffa6;
+}
+.gym-action:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.gym-workspace-frame
+  :is(a, button, input, select, textarea, summary):focus-visible,
+.gym-listing-page :is(a, button):focus-visible,
+.gym-invitation-card :is(a, button):focus-visible {
+  outline: 3px solid #7927b4;
+  outline-offset: 3px;
+}
+
+.gym-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gym-workspace-frame .gym-form-error,
+.gym-invitation-card .gym-form-error {
+  color: #962752;
+  font-weight: 700;
+}
+
+.gym-back-link {
+  display: inline-flex;
+  margin-bottom: 12px;
+  color: var(--gym-purple, #692784);
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.gym-team-entry {
+  display: grid;
+  gap: 11px;
+  padding: 13px 0;
+  border-top: 1px solid var(--gym-line);
+}
+
+.gym-team-entry summary {
+  cursor: pointer;
+  color: var(--gym-purple);
+  font-weight: 700;
+}
+
+.gym-team-entry details p {
+  margin: 7px 0;
+}
+
+.gym-workspace-frame .gym-eyebrow {
+  margin-bottom: 8px;
+  color: var(--gym-purple);
+  font-weight: 700;
+}
+
+.gym-review-list {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.gym-listing-page {
+  display: grid;
+  gap: 17px;
+  width: min(100% - 32px, 925px);
+  margin: 24px auto 52px;
+}
+
+.gym-listing-page > .gym-back-link {
+  justify-self: start;
+  margin-bottom: 0;
+}
+
+.gym-listing-page > section h2 {
+  margin-bottom: 10px;
+  scroll-margin-top: 80px;
+}
+
+.gym-listing-identity,
+.gym-listing-card {
+  min-width: 0;
+}
+
+.gym-listing-cover,
+.gym-listing-card-cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--gym-gradient);
+}
+
+.gym-listing-cover::before,
+.gym-listing-card-cover::before {
+  position: absolute;
+  z-index: -1;
+  top: -50px;
+  right: -15px;
+  width: 230px;
+  height: 230px;
+  border: 1px solid #6b327e40;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 14px #c369bf20,
+    0 0 0 32px #793bbc1a,
+    0 0 0 51px #a25ec51c;
+  content: "";
+}
+
+.gym-listing-cover {
+  min-height: clamp(108px, 22vw, 190px);
+  border-radius: 18px;
+}
+
+.gym-listing-heading {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin-top: -26px;
+  padding-inline: 8px;
+}
+
+.gym-listing-heading > p:first-of-type {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.gym-listing-heading ul {
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 13px;
+  color: var(--gym-purple);
+  font-size: 0.9rem;
+  list-style: none;
+}
+
+.gym-listing-logo {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border: 3px solid var(--gym-card);
+  border-radius: 16px;
+  background: var(--gym-ink);
+  color: var(--gym-lime);
+  font-size: 1.42rem;
+  font-weight: 850;
+  overflow: hidden;
+}
+
+.gym-listing-nav {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--gym-line);
+}
+
+.gym-listing-rows {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.gym-listing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--gym-line);
+  border-radius: 12px;
+  background: var(--gym-card);
+}
+
+.gym-listing-row-details {
+  flex: 1 1 130px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gym-listing-row-details small,
+.gym-listing-row-details span {
+  display: block;
+  color: var(--gym-muted);
+}
+
+.gym-class-date {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--gym-wash);
+  color: var(--gym-purple);
+  font-size: 0.79rem;
+  font-weight: 720;
+}
+
+.gym-listing-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+}
+
+.gym-listing-card {
+  overflow: hidden;
+  border: 1px solid var(--gym-line);
+  border-radius: 16px;
+  background: var(--gym-card);
+}
+
+.gym-listing-card-cover {
+  display: flex;
+  align-items: flex-end;
+  min-height: 95px;
+  padding: 11px 15px;
+}
+
+.gym-listing-card-cover span {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--gym-card);
+  color: var(--gym-purple);
+  font-size: 0.78rem;
+  font-weight: 720;
+}
+
+.gym-listing-card-body {
+  display: grid;
+  gap: 7px;
+  padding: 13px 16px;
+}
+.gym-listing-card-body .gym-action {
+  justify-self: start;
+}
+
+.gym-invitation-card {
+  width: min(100% - 32px, 590px);
+  margin: 30px auto;
+}
+
+@media (max-width: 800px) {
+  .gym-workspace-frame {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gym-workspace-frame > aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--gym-line);
+  }
+
+  .gym-workspace-frame aside nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 9px;
+  }
+}
+
+@media (max-width: 560px) {
+  .gym-editor-grid,
+  .gym-split-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

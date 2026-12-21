@@ -29,6 +29,7 @@ import { Brand } from "./ui";
 const browseLinks = [
   { href: "/explore", label: "Explore" },
   { href: "/events", label: "Events" },
+  { href: "/create-community", label: "Create a community" },
 ];
 
 type PublicHeaderProps = {
@@ -76,10 +77,7 @@ function PublicNavigation({ pathname }: { pathname: string }) {
             <Building2 size={22} aria-hidden="true" />
             <span>
               <strong>Gyms &amp; studios</strong>
-              <small>
-                Talk to MovX about listing your venue and introducing your
-                coaches.
-              </small>
+              <small>Learn how to list your gym in Communities.</small>
             </span>
             <ArrowRight size={17} aria-hidden="true" />
           </a>

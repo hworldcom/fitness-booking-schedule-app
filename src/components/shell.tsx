@@ -1,5 +1,10 @@
 "use client";
 import { isPublicCoachProfilePath } from "@/domain/coach-public-url";
+import {
+  GYM_INVITATION_PREFIX,
+  GYM_WORKSPACE_PATH,
+  isGymBookingPath,
+} from "@/domain/gym-workspace";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -103,6 +108,7 @@ const messagesNavigation = {
 const publicBrowsingPaths = new Set([
   "/",
   "/explore",
+  "/explore/communities",
   "/events",
   "/how-it-works",
   "/privacy",
@@ -110,6 +116,8 @@ const publicBrowsingPaths = new Set([
 
 const publicAuthenticationPaths = new Set([
   GET_STARTED_PATH,
+  "/create-community",
+  "/create-community/coach",
   "/sign-in",
   "/register",
   "/check-email",
@@ -245,13 +253,21 @@ export function isPublicBrowsingPath(path: string) {
     : "";
   return (
     publicBrowsingPaths.has(path) ||
+    /^\/gyms\/[0-9a-f-]{36}$/u.test(path) ||
+    isGymBookingPath(path) ||
     isPublicCoachProfilePath(path) ||
     (eventSlug.length > 0 && !eventSlug.includes("/"))
   );
 }
 
 export function isPublicMarketplacePath(path: string) {
-  return publicAuthenticationPaths.has(path) || isPublicBrowsingPath(path);
+  return (
+    path === "/create-community/gym" ||
+    path === GYM_WORKSPACE_PATH ||
+    path.startsWith(GYM_INVITATION_PREFIX) ||
+    publicAuthenticationPaths.has(path) ||
+    isPublicBrowsingPath(path)
+  );
 }
 
 export function shouldRenderMobileNavigation(
@@ -495,7 +511,7 @@ export function Shell({ children }: { children: ReactNode }) {
           id="main-content"
           className={`page-content ${
             publicShell ? "" : "authenticated-page-content"
-          } ${path === "/" ? "home-page-content" : ""} ${path === "/explore" ? "explore-page-content" : ""} ${path === "/events" ? "events-page-content" : ""}`}
+          } ${path === "/" ? "home-page-content" : ""} ${path === "/explore" || path === "/explore/communities" ? "explore-page-content" : ""} ${path === "/events" ? "events-page-content" : ""}`}
           tabIndex={-1}
         >
           {children}

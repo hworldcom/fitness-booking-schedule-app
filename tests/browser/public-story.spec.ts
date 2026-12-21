@@ -24,23 +24,23 @@ test("Home opens Explore and Events from one discovery hero", async ({
   const form = main.getByRole("form", { name: "Search coaches" });
   const input = form.getByRole("searchbox", { name: "Search coach or focus" });
   const search = form.getByRole("button", { name: "Search", exact: true });
-  await expect(form).toHaveAttribute("action", "/explore");
+  await expect(form).toHaveAttribute("action", "/explore/communities");
   await expect(input).toHaveAttribute("maxlength", "80");
   await expect(search).toBeInViewport();
   await input.fill("  Muay  Thai & Boxing  ");
   await input.press("Enter");
   await expect(page).toHaveURL(
-    /\/explore\?q=Muay\+Thai\+%26\+Boxing(?:&view=(?:list|map))?$/,
+    /\/explore\/communities\?query=Muay\+Thai\+%26\+Boxing$/,
   );
   await expect(
-    page.getByRole("searchbox", { name: "Search coach or focus" }),
+    page.getByRole("searchbox", { name: "Search communities" }),
   ).toHaveValue("Muay Thai & Boxing");
 
   for (const blank of ["", "   "]) {
     await page.goto("/");
     await input.fill(blank);
     await search.click();
-    await expect(page).toHaveURL(/\/explore(?:\?view=(?:list|map))?$/);
+    await expect(page).toHaveURL(/\/explore\/communities$/);
   }
 
   await page.goto("/");
@@ -67,6 +67,7 @@ test("public pages reuse one header with Get Started and partner navigation", as
   for (const path of [
     "/",
     "/explore",
+    "/explore/communities",
     "/events",
     "/how-it-works",
     "/privacy",
@@ -98,16 +99,16 @@ test("public pages reuse one header with Get Started and partner navigation", as
     await expect(
       header.getByRole("link", { name: "Get Started", exact: true }),
     ).toHaveAttribute("href", "/get-started");
-    await expect(
-      header.getByRole("link", { name: "Become a coach" }),
-    ).toHaveCount(0);
     const menu = header.locator(".public-mobile-menu > summary");
     if (await menu.isVisible()) await menu.click();
+    await expect(
+      header.getByRole("link", { name: "Create a community", exact: true }),
+    ).toHaveAttribute("href", "/create-community");
     await expect(
       header.locator(".public-partner-menu > summary:visible"),
     ).toBeVisible();
 
-    if (path === "/explore") {
+    if (path.startsWith("/explore")) {
       await expect(
         header.getByRole("link", { name: "Explore", exact: true }),
       ).toHaveCSS("color", "rgb(222, 255, 97)");
@@ -145,25 +146,26 @@ test("Get Started brings athletes, coaches and gyms to the real destinations", a
   await expect(page).toHaveURL(/\/explore(?:\?view=(?:list|map))?$/);
 
   await page.goto("/get-started");
-  await chooser.getByRole("link", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(
-    /\/sign-in\?returnTo=%2Fprofile%2Fcoach&intent=coach$/,
-  );
+  await chooser
+    .getByRole("link", { name: "Create a community", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/create-community$/);
+  await chooser.getByRole("link", { name: /^Coach Offer training/ }).click();
   await expect(
-    page.getByRole("heading", { name: "Welcome back.", exact: true }),
-  ).toBeVisible();
-  await page.goto("/get-started");
-  await chooser.getByRole("link", { name: "Apply to coach" }).click();
+    chooser.getByRole("link", { name: "Sign in", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "/sign-in?returnTo=%2Fprofile%2Fcoach&intent=coach",
+  );
+  await chooser.getByRole("link", { name: "Create an account" }).click();
   await expect(page).toHaveURL(
     /\/register\?returnTo=%2Fprofile%2Fcoach&intent=coach$/,
   );
+  await page.goto("/create-community");
+  await chooser.getByRole("link", { name: /^Gym or studio Apply/ }).click();
   await expect(
-    page.getByRole("heading", { name: "Create your account" }),
-  ).toBeVisible();
-  await page.goto("/get-started");
-  await chooser.getByRole("link", { name: /Partner with MovX/ }).click();
-  await expect(page).toHaveURL(/\/how-it-works#gyms$/);
-  await expect(page.locator("#gyms")).toBeFocused();
+    chooser.getByRole("link", { name: "Create an account" }),
+  ).toHaveAttribute("href", "/register?returnTo=%2Fcreate-community%2Fgym");
 });
 
 test("contextual registration and the partner menu keep their destinations", async ({
@@ -198,11 +200,10 @@ test("contextual registration and the partner menu keep their destinations", asy
   await expect(page).toHaveURL(/\/how-it-works#gyms$/);
   await expect(page.locator("#gyms")).toBeFocused();
   await expect(
-    page.getByRole("link", { name: "Contact MovX" }),
-  ).toHaveAttribute(
-    "href",
-    "mailto:hello@movx.club?subject=Gym%20or%20studio%20interest",
-  );
+    page
+      .locator("#gyms")
+      .getByRole("link", { name: "Create a community", exact: true }),
+  ).toHaveAttribute("href", "/create-community");
 
   await page.goto("/");
   partners = await openPublicPartners(page);
@@ -211,11 +212,8 @@ test("contextual registration and the partner menu keep their destinations", asy
   await expect(page).toHaveURL(/\/how-it-works#coaches$/);
   await expect(page.locator("#coaches")).toBeFocused();
   await expect(
-    page.locator("#coaches").getByRole("link", { name: "Become a coach" }),
-  ).toHaveAttribute(
-    "href",
-    "/sign-in?intent=coach&returnTo=%2Fprofile%2Fcoach",
-  );
+    page.locator("#coaches").getByRole("link", { name: "Create a community" }),
+  ).toHaveAttribute("href", "/create-community");
 });
 
 test("Home fits the approved widths with motion off and failed artwork", async ({
@@ -338,8 +336,10 @@ test("Home links and native partner disclosure work without JavaScript", async (
     });
     await input.fill("  strength  ");
     await input.press("Enter");
-    await expect(page).toHaveURL(/\/explore\?q=strength$/);
-    await expect(input).toHaveValue("strength");
+    await expect(page).toHaveURL(/\/explore\/communities\?query=strength$/);
+    await expect(
+      page.getByRole("searchbox", { name: "Search communities" }),
+    ).toHaveValue("strength");
   } finally {
     await context.close();
   }
@@ -369,11 +369,8 @@ test("how it works guides athletes and coaches through real training choices", a
   await expect(
     page
       .locator("#coaches")
-      .getByRole("link", { name: "Become a coach", exact: true }),
-  ).toHaveAttribute(
-    "href",
-    "/sign-in?intent=coach&returnTo=%2Fprofile%2Fcoach",
-  );
+      .getByRole("link", { name: "Create a community", exact: true }),
+  ).toHaveAttribute("href", "/create-community");
   await navigation.getByRole("link", { name: "Common questions" }).click();
   const confirmation = page
     .locator("summary")

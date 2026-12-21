@@ -10,11 +10,13 @@ export function MembershipDirectoryAccess({
   subject,
   actorIdentity,
   href,
+  label = "My communities",
   children,
 }: {
   subject: string;
   actorIdentity: string;
   href: string;
+  label?: string;
   children: ReactNode;
 }) {
   const { session } = useAuthSession();
@@ -30,11 +32,11 @@ export function MembershipDirectoryAccess({
         <section className="availability-notice" role="status">
           <p>
             {access === "pending"
-              ? "Verifying your account before showing memberships."
+              ? "Verifying your account before showing this page."
               : "Your account or workspace changed."}
           </p>
           <Link className="button secondary" href={href}>
-            Reload My communities
+            Reload {label}
           </Link>
         </section>
       )}

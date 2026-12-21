@@ -80,10 +80,12 @@ export function CoachLocationPicker({
   initialLocation,
   searchConfiguration,
   suggestedAddress = "",
+  purpose = "coach",
 }: {
   initialLocation: CoachProjection["location"] | null;
   searchConfiguration: LocationSearchConfiguration;
   suggestedAddress?: string;
+  purpose?: "coach" | "gym";
 }) {
   const existing = initialDraft(initialLocation);
   const startsWithSearch =
@@ -303,7 +305,9 @@ export function CoachLocationPicker({
             <small>
               {entryMode === "facility"
                 ? "Search by name for any facility within Berlin. If yours is missing, choose Own address."
-                : "Search for your own meeting address within Berlin, then select and confirm it. You can also enter coordinates manually."}
+                : purpose === "gym"
+                  ? "Search for your gym’s address within Berlin, then select and confirm it. You can also enter coordinates manually."
+                  : "Search for your own meeting address within Berlin, then select and confirm it. You can also enter coordinates manually."}
             </small>
             <small>
               <LocationSearchAttribution />
@@ -398,8 +402,11 @@ export function CoachLocationPicker({
                 </div>
               )}
               <p>
-                Drag the pin only to clarify the coach-selected meeting point,
-                then confirm what will be public.
+                Drag the pin to clarify{" "}
+                {purpose === "gym"
+                  ? "the gym entrance"
+                  : "the coach-selected meeting point"}
+                , then confirm what will be public.
               </p>
             </div>
           )}

@@ -1,0 +1,267 @@
+import { isCanonicalUuid } from "./coach-bookings";
+import {
+  gymApplicationRevision,
+  gymCommunityPath,
+  type PublicGymCommunity,
+} from "./gym-community";
+import { parsePublicCoachStartingRate } from "./coach-starting-rate";
+
+export const GYM_WORKSPACE_PATH = "/gym-workspace";
+export const GYM_INVITATION_PREFIX = "/gym-team/invitations/";
+export const GYM_TIME_ZONE = "Europe/Berlin";
+export const GYM_VIEWS = [
+  "activities",
+  "appointments",
+  "marketing",
+  "team",
+  "settings",
+] as const;
+export type GymView = (typeof GYM_VIEWS)[number];
+
+export function gymWorkspacePath(view: GymView) {
+  return `${GYM_WORKSPACE_PATH}?view=${view}`;
+}
+
+export function gymBookingPath(
+  gymId: string,
+  appointmentId: string,
+  memberId: string,
+) {
+  return `${gymCommunityPath(gymId)}/appointments/${appointmentId}/${memberId}`;
+}
+
+export type GymSelection = Readonly<{ memberId: string; typeId: string }>;
+export type GymOffer = GymSelection &
+  Readonly<{
+    coachName: string;
+    coachSlug: string;
+    typeName: string;
+    durationMinutes: number;
+    locationId: string;
+    startingRate: unknown;
+  }>;
+export type GymTeamMember = Readonly<{
+  id: string;
+  name: string;
+  revision: number;
+  status: "name-only" | "invited" | "linked";
+  invitationId: string | null;
+}>;
+export type GymClass = Readonly<{
+  id: string;
+  name: string;
+  instructor: string;
+  startsAt: string;
+  durationMinutes: number;
+  amountCents: number;
+}>;
+export type OwnedGymClass = GymClass &
+  Readonly<{
+    instructorId: string;
+    published: boolean;
+    revision: number;
+  }>;
+export type GymAppointment = Readonly<{
+  id: string;
+  name: string;
+  description: string;
+}>;
+export type OwnedGymAppointment = GymAppointment &
+  Readonly<{
+    published: boolean;
+    revision: number;
+    selections: readonly GymSelection[];
+  }>;
+export type PublicGymActivities = Readonly<{
+  classes: readonly GymClass[];
+  appointments: readonly (GymAppointment & { offers: readonly GymOffer[] })[];
+}>;
+export type GymWorkspace = PublicGymCommunity &
+  Readonly<{
+    published: boolean;
+    venueEnabled: boolean;
+    team: readonly GymTeamMember[];
+    classes: readonly OwnedGymClass[];
+    eligibleOffers: readonly GymOffer[];
+    appointments: readonly OwnedGymAppointment[];
+  }>;
+export type GymInvitation = Readonly<{
+  gymId: string;
+  gymName: string;
+  memberName: string;
+  accepted: boolean;
+}>;
+
+export const gymStartingRate = (offer: GymOffer) =>
+  parsePublicCoachStartingRate(offer.startingRate);
+
+export type GymCommand =
+  | { action: "venue" }
+  | { action: "add-team"; id: string; name: string }
+  | { action: "invite"; id: string; revision: number; email: string }
+  | { action: "clear-link" | "hide-appointment"; id: string; revision: number }
+  | {
+      action: "class";
+      id: string;
+      revision: number;
+      name: string;
+      instructorId: string;
+      localStart: string;
+      durationMinutes: number;
+      amountCents: number;
+      published: boolean;
+    }
+  | {
+      action: "appointment";
+      id: string;
+      revision: number;
+      name: string;
+      description: string;
+      published: boolean;
+      selections: readonly GymSelection[];
+    };
+
+export function gymSelectionKey(offer: GymSelection) {
+  return `${offer.memberId}:${offer.typeId}`;
+}
+
+function formValue(form: FormData, key: string) {
+  const values = form.getAll(key);
+  return values.length === 1 && typeof values[0] === "string"
+    ? values[0].trim()
+    : "";
+}
+
+function gymAmountCents(value: string) {
+  if (!/^\d{1,5}(?:[.,]\d{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ""] = value.split(/[.,]/);
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return cents <= 1_000_000 ? cents : null;
+}
+
+function readSelections(values: readonly FormDataEntryValue[]) {
+  if (values.length < 1 || values.length > 12) return null;
+  const selections: GymSelection[] = [];
+  for (const value of values) {
+    if (typeof value !== "string") return null;
+    const [memberId, typeId, extra] = value.split(":");
+    if (
+      extra !== undefined ||
+      !isCanonicalUuid(memberId) ||
+      !isCanonicalUuid(typeId) ||
+      selections.some((selection) => selection.memberId === memberId)
+    )
+      return null;
+    selections.push({ memberId, typeId });
+  }
+  return selections.sort((left, right) =>
+    left.memberId.localeCompare(right.memberId),
+  );
+}
+
+export function readGymCommand(
+  form: FormData,
+): { command: GymCommand } | { error: string } {
+  const action = formValue(form, "operation");
+  if (action === "venue") return { command: { action } };
+
+  const id = formValue(form, "id");
+  if (!isCanonicalUuid(id))
+    return { error: "Reload this page before trying again." };
+
+  const name = formValue(form, "name");
+  const validName =
+    name.length >= 2 && name.length <= 80 && !/[\x00-\x1f\x7f]/u.test(name);
+  if (action === "add-team")
+    return validName
+      ? { command: { action, id, name } }
+      : { error: "Enter a coach name between 2 and 80 characters." };
+
+  const revision = gymApplicationRevision(formValue(form, "revision"));
+  if (revision === null)
+    return { error: "Reload this page before trying again." };
+
+  if (action === "invite") {
+    const email = formValue(form, "email").toLowerCase();
+    return email.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/u.test(email)
+      ? { command: { action, id, revision, email } }
+      : { error: "Enter the email address the coach will use to sign in." };
+  }
+  if (action === "clear-link" || action === "hide-appointment")
+    return { command: { action, id, revision } };
+
+  if (!validName) return { error: "Enter a name between 2 and 80 characters." };
+  const publish = formValue(form, "published");
+  if (publish !== "true" && publish !== "false")
+    return { error: "Choose whether to publish." };
+  const published = publish === "true";
+
+  if (action === "appointment") {
+    const description = formValue(form, "description");
+    if (description.length > 1000)
+      return { error: "Keep the description to 1,000 characters." };
+    const selections = readSelections(form.getAll("selection"));
+    return selections
+      ? {
+          command: {
+            action,
+            id,
+            revision,
+            name,
+            description,
+            published,
+            selections,
+          },
+        }
+      : {
+          error: "Choose at least one eligible coach and one offer per coach.",
+        };
+  }
+  if (action === "class") {
+    const instructorId = formValue(form, "instructorId");
+    const localStart = formValue(form, "localStart");
+    const duration = formValue(form, "durationMinutes");
+    const durationMinutes = Number(duration);
+    const amountCents = gymAmountCents(formValue(form, "price"));
+    if (!isCanonicalUuid(instructorId))
+      return { error: "Choose an instructor from your Team." };
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u.test(localStart))
+      return { error: "Enter the start date and time in Berlin." };
+    if (
+      !/^\d{2,3}$/.test(duration) ||
+      durationMinutes < 15 ||
+      durationMinutes > 180
+    )
+      return { error: "Enter a duration between 15 and 180 minutes." };
+    if (amountCents === null)
+      return { error: "Enter a valid EUR price, or 0 for a free class." };
+    return {
+      command: {
+        action,
+        id,
+        revision,
+        name,
+        instructorId,
+        localStart,
+        durationMinutes,
+        amountCents,
+        published,
+      },
+    };
+  }
+  return { error: "Choose a gym workspace action." };
+}
+
+export function gymMoney(amountCents: number) {
+  return new Intl.NumberFormat("en-DE", {
+    style: "currency",
+    currency: "EUR",
+    maximumFractionDigits: amountCents % 100 ? 2 : 0,
+  }).format(amountCents / 100);
+}
+
+const gymBookingPathPattern =
+  /^\/gyms\/[0-9a-f-]{36}\/appointments\/[0-9a-f-]{36}(?:\/[0-9a-f-]{36})?$/u;
+export function isGymBookingPath(path: string) {
+  return gymBookingPathPattern.test(path);
+}

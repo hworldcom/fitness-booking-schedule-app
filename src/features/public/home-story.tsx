@@ -11,14 +11,14 @@ export function HomeStory() {
         </h1>
         <p>Book private training and find events near you.</p>
         <form
-          action="/explore"
+          action="/explore/communities"
           method="get"
           className="movx-search-form"
           aria-label="Search coaches"
         >
           <input
             type="search"
-            name="q"
+            name="query"
             aria-label="Search coach or focus"
             placeholder="Coach or focus"
             maxLength={COACH_DIRECTORY_QUERY_LIMIT}
