@@ -16,6 +16,7 @@ export type AssistantConfig = Readonly<{
 }>;
 export function assistantConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
+  purpose: "assistant" | "booking-description" = "assistant",
 ): AssistantConfig | null {
   if (env.MOVX_ASSISTANT_ENABLED !== "true") return null;
   try {
@@ -54,9 +55,41 @@ export function assistantConfig(
     const a = new URL(ordinary.connectionString),
       b = new URL(worker.connectionString);
     const topology = env.MOVX_ASSISTANT_BUDGET_TOPOLOGY ?? "same-dataset";
-    if (!["same-dataset", "shared-dev"].includes(topology)) return null;
-    const sharedBudget = topology === "shared-dev";
-    if (sharedBudget) {
+    if (
+      !["same-dataset", "shared-dev", "local-description-shared-dev"].includes(
+        topology,
+      )
+    )
+      return null;
+    const localDescription = topology === "local-description-shared-dev";
+    const sharedBudget = topology === "shared-dev" || localDescription;
+    if (localDescription) {
+      if (
+        purpose !== "booking-description" ||
+        env.NODE_ENV !== "development" ||
+        env.MOVX_HOSTED_ENVIRONMENT ||
+        env.NEXT_PUBLIC_SITE_URL !== "http://localhost:3100" ||
+        new URL(env.NEXT_PUBLIC_SUPABASE_URL ?? "").href !==
+          "http://127.0.0.1:55321/" ||
+        profiles.length !== 1 ||
+        environment !== "uat-shared" ||
+        a.hostname !== "127.0.0.1" ||
+        a.port !== "55322" ||
+        a.pathname !== "/postgres" ||
+        a.username !== "repx_runtime_login" ||
+        a.search ||
+        a.hash ||
+        b.username !==
+          "movx_local_description_ai_login." + environments.dev.projectRef ||
+        b.port !== "6543" ||
+        !b.password ||
+        b.pathname !== "/postgres" ||
+        !b.hostname.endsWith(".pooler.supabase.com") ||
+        b.search ||
+        b.hash
+      )
+        return null;
+    } else if (sharedBudget) {
       // Only the explicitly selected prod -> central-dev financial topology.
       // The ordinary actor/domain connection remains production-only.
       if (
