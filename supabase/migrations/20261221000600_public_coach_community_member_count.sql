@@ -1,8 +1,12 @@
--- MOV-426. Expose one total for the exact published coach profile.
+-- MOV-426, MOV-470. Expose one total for the exact published coach profile.
 create function app.public_coach_community_member_count(requested_slug text)
-returns bigint language sql stable security definer
-set search_path = ''
-set app.group_session_management = 'on' as $$
+returns bigint language plpgsql stable security definer
+set search_path = '' as $$
+declare
+  previous_group text := coalesce(current_setting('app.group_session_management', true), '');
+  member_count bigint;
+begin
+  perform set_config('app.group_session_management', 'on', true);
   with hosts as materialized (
     select c.run_id, c.profile_id
     from app.coach_profiles c
@@ -20,7 +24,10 @@ set app.group_session_management = 'on' as $$
     join app.profiles profile on profile.id = m.member_profile_id
     where m.active and participant.status = 'active'
       and profile.record_source = 'user' and profile.claimed_at is not null
-  ) end;
+  ) end into member_count;
+  perform set_config('app.group_session_management', previous_group, true);
+  return member_count;
+end;
 $$;
 
 alter function app.public_coach_community_member_count(text) owner to app_owner;
