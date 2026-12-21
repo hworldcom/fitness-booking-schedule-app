@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronDown, X } from "lucide-react";
 import { COACH_DISCIPLINES } from "@/domain/coaches";
+import { berlinWeekStart } from "@/domain/group-recurrence";
 import { eventPageHref } from "@/events/queries";
 import type { EventSearch } from "@/events/contracts";
 import { EventsUnavailable } from "@/features/events/event-ui";
@@ -27,10 +28,13 @@ export default async function Page({
   const directory = parseEventDirectory(await searchParams);
   const filters = directory?.filters;
   const result = filters ? await publicEventDirectory(filters) : null;
+  const thisWeek = berlinWeekStart();
+  const nextWeek = berlinWeekStart(new Date(), 1);
   const activeFilters = Boolean(
     filters?.discipline ||
     filters?.location ||
     filters?.sessionTypeId ||
+    filters?.week ||
     filters?.after,
   );
   return (
@@ -65,6 +69,20 @@ export default async function Page({
             submitLabel="Find sessions"
           />
           <div className="directory-filter-row">
+            <label className="directory-select-filter">
+              <span className="sr-only">Week</span>
+              <select name="week" defaultValue={filters?.week ?? ""}>
+                <option value="">All upcoming dates</option>
+                <option value={thisWeek}>This week</option>
+                <option value={nextWeek}>Next week</option>
+                {filters?.week &&
+                  filters.week !== thisWeek &&
+                  filters.week !== nextWeek && (
+                    <option value={filters.week}>Week of {filters.week}</option>
+                  )}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </label>
             <label className="directory-select-filter">
               <span className="sr-only">Discipline</span>
               <select

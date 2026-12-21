@@ -62,7 +62,7 @@ test("malformed connection identities, recipients, names and read states fail cl
     assert.throws(() => parseNotificationPage(page({ ...notice, ...invalid })));
 });
 
-test("bell reads and explicit writes opt into version6 without caller-chosen recipients", async (t) => {
+test("current bell reads and writes omit retired alerts and still scope by the signed-in actor", async (t) => {
   const original = globalThis.fetch;
   const requests: RequestInit[] = [];
   t.after(() => {
@@ -72,19 +72,19 @@ test("bell reads and explicit writes opt into version6 without caller-chosen rec
     requests.push(init!);
     return Response.json({
       status: "ready",
-      value: init?.method === "POST" ? {} : page(notice),
+      value:
+        init?.method === "POST"
+          ? {}
+          : { ...page(notice), items: [], unreadCount: 0 },
     });
   };
   const signal = new AbortController().signal;
-  assert.equal(
-    (await notificationList({}, signal)).items[0].kind,
-    "connection-request",
-  );
+  assert.deepEqual((await notificationList({}, signal)).items, []);
   await notificationWrite({ action: "read", args: { id } }, signal);
   for (const request of requests) {
     assert.equal(
       new Headers(request.headers).get("x-movx-notification-version"),
-      "6",
+      "5",
     );
     assert.equal(request.credentials, "same-origin");
   }

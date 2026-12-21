@@ -765,3 +765,27 @@
   margin-bottom: 20px;
   color: var(--website-ink);
 }
+
+.coach-website-membership {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  border: 1px solid #e3d6ef;
+  border-radius: 12px;
+  background: #f7effc;
+  color: #4a2d68;
+  font-size: 13px;
+}
+
+.coach-website-membership strong {
+  margin: 0;
+  font-size: 13px;
+}
+
+.coach-website-community > p {
+  margin: 10px 0 0;
+}

@@ -99,7 +99,7 @@ test("mobile website navigation requires an authorized actor and excludes Auth a
     "/coach",
     "/coach/athletes",
     "/sessions/calendar",
-    "/my-coaches",
+    "/my-communities",
   ])
     for (const a of [actor, { status: "preview" } as const])
       assert.equal(shouldRenderMobileNavigation(a, path), true);
@@ -129,11 +129,11 @@ test("public bottom destinations retain the selected view without elevating ordi
           path,
           "coach",
         ).map((x) => x.href),
-        ["/", "/sessions/calendar", "/sessions", "/my-coaches"],
+        ["/", "/sessions/calendar", "/sessions", "/my-communities"],
       );
     assert.deepEqual(
       mobileNavigationForActor(actor, path, "athlete").map((x) => x.href),
-      ["/", "/sessions/calendar", "/sessions", "/my-coaches"],
+      ["/", "/sessions/calendar", "/sessions", "/my-communities"],
     );
   }
 });

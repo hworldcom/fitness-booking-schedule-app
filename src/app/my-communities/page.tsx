@@ -1,0 +1,127 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { signInHref } from "@/auth/return-to";
+import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
+import { communityPageCursor } from "@/domain/coach-community";
+import { CoachCommunity } from "@/features/coaches/website/coach-community";
+import { PendingInvitationNotice } from "@/features/external-clients/pending-invitation-notice";
+import { joinedCommunities } from "@/server/coaches/community-service";
+import { currentPendingCoachInvitation } from "@/server/external-clients/pending-invitation";
+import "@/features/coaches/website/public-coach-website.css";
+import "@/features/connections/connections.css";
+import "@/features/communities/directory.css";
+
+export const metadata: Metadata = { title: "My communities" };
+
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    after?: string | string[];
+    view?: string | string[];
+  }>;
+}) {
+  const query = await searchParams;
+  const view = query.view === "following" ? "following" : "joined";
+  const firstPage =
+    view === "following" ? "/my-communities?view=following" : "/my-communities";
+  const after = communityPageCursor(query.after);
+  if (after === false) redirect(firstPage);
+  const href = after
+    ? `${firstPage}${view === "following" ? "&" : "?"}after=${after}`
+    : firstPage;
+  const [result, invitation] = await Promise.all([
+    joinedCommunities(after, view),
+    currentPendingCoachInvitation(),
+  ]);
+  if (result.status === "signed-out") redirect(signInHref(href));
+
+  const content = (
+    <section className="community-directory">
+      <h1>My communities</h1>
+      <nav
+        className="workspace-section-navigation"
+        aria-label="My communities sections"
+      >
+        <Link
+          href="/my-communities"
+          aria-current={view === "joined" ? "page" : undefined}
+        >
+          Community access
+        </Link>
+        <Link
+          href="/my-communities?view=following"
+          aria-current={view === "following" ? "page" : undefined}
+        >
+          Following
+        </Link>
+      </nav>
+      <PendingInvitationNotice invitation={invitation} />
+      {result.status === "preview" ? (
+        <Link className="button dark" href={signInHref(href)}>
+          Sign in to see your memberships
+        </Link>
+      ) : result.status !== "ready" ? (
+        <p role="status">
+          We couldn’t verify your memberships. <a href={href}>Try again</a>
+        </p>
+      ) : (
+        <>
+          {result.page.items.length ? (
+            <ul className="community-directory-list">
+              {result.page.items.map(({ id, slug, name, membership }) => (
+                <li key={id}>
+                  {name ? (
+                    <Link href={`/coaches/${slug}`}>{name}</Link>
+                  ) : (
+                    <strong>Community unavailable</strong>
+                  )}
+                  <CoachCommunity
+                    key={`${view}:${membership.scope}:${membership.revision}:${membership.followRevision}`}
+                    slug={slug}
+                    pathname={href}
+                    initial={membership}
+                    view={view}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : !after ? (
+            <p>
+              {view === "following"
+                ? "You aren’t following any coaches yet."
+                : "You haven’t joined a community yet."}
+            </p>
+          ) : (
+            <p>No more communities on this page.</p>
+          )}
+          <div className="community-directory-links">
+            <Link className="button secondary" href="/explore">
+              Explore coaches
+            </Link>
+            {after && <Link href={firstPage}>Back to first page</Link>}
+            {result.page.nextCursor && (
+              <Link
+                href={`${firstPage}${view === "following" ? "&" : "?"}after=${result.page.nextCursor}`}
+              >
+                More communities
+              </Link>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+  return result.status === "ready" ? (
+    <MembershipDirectoryAccess
+      subject={result.subject}
+      actorIdentity={result.actorIdentity}
+      href={href}
+    >
+      {content}
+    </MembershipDirectoryAccess>
+  ) : (
+    content
+  );
+}

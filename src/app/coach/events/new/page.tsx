@@ -55,7 +55,6 @@ export default async function Page({
         scope={state.context.scope}
       >
         <header className="events-heading">
-          <span className="eyebrow">NEW GROUP TRAINING</span>
           <h1>
             {kind === "class"
               ? "Create a group class"
@@ -63,10 +62,7 @@ export default async function Page({
                 ? "Create an event"
                 : "Create a group session"}
           </h1>
-          <p>
-            Save a private draft, then review its actual time, venue, capacity
-            and price before publishing.
-          </p>
+          <p>Set up a session athletes can request from your booking page.</p>
         </header>
         {state.context.canDraft &&
         state.context.locations.length &&
@@ -77,6 +73,7 @@ export default async function Page({
             context={state.context}
             initial={draftValues()}
             permalink={permalink}
+            kind={kind}
           />
         ) : (
           <section className="coach-event-notice">

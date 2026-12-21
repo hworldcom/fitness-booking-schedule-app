@@ -1,7 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import {
-  isConnectionDecision,
   isConnectionRole,
   isConnectionSection,
   isConnectionCursor,
@@ -13,7 +12,6 @@ import {
   currentConnectionPage,
   currentBookingConnectionContext,
   decideCoachAthleteConnection,
-  sendCoachAthleteConnection,
 } from "@/server/connections/service";
 import {
   connectionSectionsForView,
@@ -79,24 +77,13 @@ export async function mutateConnectionAction(
   )
     return state("invalid", "Choose a valid coach account.");
   const action = form.get("intent");
-  let result;
-  if (action === "send") {
-    const previous = form.get("previousId");
-    if (previous !== null && typeof previous !== "string")
-      return state("invalid", "Choose a valid connection request.");
-    result = await sendCoachAthleteConnection(
-      String(form.get("bookingId") ?? ""),
-      String(form.get("operationId") ?? ""),
-      previous || null,
-      ownerScope ?? undefined,
-    );
-  } else if (isConnectionDecision(action)) {
-    result = await decideCoachAthleteConnection(
-      String(form.get("connectionId") ?? ""),
-      action,
-      ownerScope ?? undefined,
-    );
-  } else return state("invalid", "Choose a valid connection action.");
+  if (action !== "disconnect")
+    return state("invalid", "Connection requests have ended.");
+  const result = await decideCoachAthleteConnection(
+    String(form.get("connectionId") ?? ""),
+    action,
+    ownerScope ?? undefined,
+  );
   if (result.status !== "ready") {
     if (result.status === "invalid")
       return state("invalid", "Choose a valid connection request.");
@@ -117,18 +104,7 @@ export async function mutateConnectionAction(
   revalidatePath("/coach");
   revalidatePath("/coach/athletes");
   revalidatePath("/sessions");
-  revalidatePath("/my-coaches");
-  const message =
-    result.value.status === "pending"
-      ? "Connection request pending acceptance."
-      : result.value.status === "accepted"
-        ? "Connected."
-        : result.value.status === "removed"
-          ? "Disconnected. Shared history is retained."
-          : result.value.status === "declined"
-            ? "Connection request declined."
-            : "Connection request withdrawn.";
-  return state("saved", message, result.value);
+  return state("saved", "Scheduling permission revoked.", result.value);
 }
 export async function loadConnectionPageAction(
   role: unknown,

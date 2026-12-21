@@ -1,0 +1,30 @@
+.community-directory {
+  max-width: 760px;
+}
+
+.community-directory-list {
+  padding: 0;
+  list-style: none;
+}
+
+.community-directory-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.community-directory-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  margin-top: 20px;
+}
+
+.community-directory-list .community-directory-links {
+  margin-top: 0;
+}

@@ -1,0 +1,305 @@
+.session-creation-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
+  align-items: start;
+  gap: clamp(18px, 3vw, 36px);
+  min-width: 0;
+}
+
+.coach-event-form.session-creation-layout,
+.session-type-editor.session-creation-layout {
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.session-creation-main {
+  min-width: 0;
+}
+.session-creation-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.session-creation-formats {
+  display: inline-flex;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--lilac, #e9e2f6);
+}
+
+.session-creation-formats :is(a, span) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  color: #4a2d68;
+  font-weight: 800;
+}
+
+.session-creation-formats [aria-current="page"] {
+  background: #fffdfa;
+  box-shadow: 0 1px 3px #44245219;
+}
+
+.session-creation-audience {
+  position: relative;
+  margin-inline-start: auto;
+}
+.session-creation-audience summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  min-height: 36px;
+  border-radius: 999px;
+  background: #f0e7f9;
+  color: #57278c;
+  font-weight: 800;
+  list-style: none;
+  cursor: pointer;
+}
+
+.session-creation-audience summary::-webkit-details-marker {
+  display: none;
+}
+.session-creation-audience summary:hover,
+.session-creation-audience[open] summary {
+  background: #eadcf6;
+}
+
+.session-creation-audience-options {
+  position: absolute;
+  z-index: 4;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  width: min(295px, calc(100vw - 42px));
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  background: #fffdfa;
+  border: 1px solid #e6daf0;
+  border-radius: 14px;
+  box-shadow: 0 9px 24px #44245229;
+}
+
+.session-creation-audience-options li > :is(button, div) {
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr);
+  gap: 9px;
+  padding: 9px;
+  border-radius: 9px;
+}
+
+.session-creation-audience-options li > button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-creation-audience-options li[aria-current] > *,
+.session-creation-audience-options li > button:hover {
+  background: #f4edfc;
+}
+.session-creation-audience-options .session-creation-audience-unavailable {
+  color: var(--muted);
+}
+.session-creation-audience-options :is(strong, small) {
+  display: block;
+}
+.session-creation-audience-options small {
+  line-height: 1.4;
+}
+
+.session-creation-layout label.session-creation-title {
+  gap: 1px;
+  margin-top: 0;
+}
+
+.session-creation-layout .session-creation-title input {
+  padding: 4px 0 9px;
+  color: var(--ink);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  font: 800 clamp(28px, 4vw, 50px)/1.12 var(--font-display);
+  letter-spacing: -0.05em;
+}
+
+.session-creation-section {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin-block: 10px;
+  padding: 15px;
+  background: #fffdfa;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.session-creation-section h2,
+.session-creation-section p,
+.session-creation-section label {
+  margin: 0;
+}
+.session-creation-section h2 {
+  font-size: 15px;
+}
+.session-creation-preview {
+  min-width: 0;
+  padding: 15px;
+  background: #f2eafb;
+  border: 1px solid #e5d7f0;
+  border-radius: 19px;
+}
+
+.session-creation-preview h2 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  margin: 0 0 10px;
+}
+.session-creation-preview-card {
+  overflow: hidden;
+  background: #fffdfa;
+  border-radius: 12px;
+}
+.session-creation-preview-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: end;
+  aspect-ratio: 4 / 5;
+  max-width: 240px;
+  margin: 12px auto 0;
+  padding: 16px;
+  border-radius: 10px;
+  background: linear-gradient(
+    145deg,
+    #f8f498 5%,
+    var(--lime, #d1ef75) 47%,
+    #dabaf7
+  );
+  color: #292137;
+}
+
+.session-creation-preview-cover span {
+  background: #fffdfaaf;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.session-creation-preview-cover h3 {
+  margin: 8px 0 0;
+  font: 800 clamp(24px, 4vw, 36px)/1.02 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.session-creation-preview-details {
+  padding: 14px;
+}
+.session-creation-preview-details p {
+  margin: 0 0 5px;
+}
+.session-creation-preview-venue {
+  font-weight: 800;
+}
+.session-creation-preview-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.session-creation-preview-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+.session-creation-preview .event-banner-editor {
+  margin: 12px 0 0;
+  padding: 12px;
+}
+
+.session-description-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.session-description-tools > .button {
+  gap: 6px;
+}
+.session-description-dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100dvh - 30px);
+  margin: auto;
+  overflow: auto;
+  padding: 0;
+  border: 1px solid #e6daf0;
+  border-radius: 17px;
+  background: #fffdfa;
+  color: var(--ink);
+}
+
+.session-description-dialog::backdrop {
+  background: #2a163a67;
+}
+.session-description-dialog-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 13px 17px;
+  background: #f0e7f9;
+}
+
+.session-description-dialog-heading h2 {
+  margin: 0;
+  font: 800 24px/1.1 var(--font-display);
+}
+.session-description-dialog-fields {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+.session-description-dialog-fields > label {
+  margin: 0;
+}
+.session-description-dialog-fields > label > :is(select, textarea) {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #d5c9dd;
+  border-radius: 8px;
+  background: #fffdfa;
+  font: inherit;
+}
+.session-description-suggestion {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f4edfc;
+}
+.session-description-suggestion p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 740px) {
+  .session-creation-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .session-creation-preview-cover {
+    width: min(100% - 24px, 210px);
+  }
+}

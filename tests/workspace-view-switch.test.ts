@@ -63,7 +63,7 @@ test("the opposite view follows explicit routes instead of a stale preference an
   for (const [pathname, view, label, href] of [
     ["/sessions", "coach", "coach", "/coach"],
     ["/sessions/calendar", "coach", "coach", "/coach"],
-    ["/my-coaches", "athlete", "coach", "/coach"],
+    ["/my-communities", "athlete", "coach", "/coach"],
     ["/coach", "athlete", "athlete", "/sessions/calendar"],
     ["/coach/athletes", "athlete", "athlete", "/sessions/calendar"],
     ["/profile", "coach", "coach", "/profile/coach"],
@@ -80,7 +80,7 @@ test("the opposite view follows explicit routes instead of a stale preference an
 
 test("desktop and mobile navigation keep one current destination and the switch last after a horizontal separator", () => {
   for (const mobile of [false, true])
-    for (const pathname of ["/coach/athletes", "/my-coaches"]) {
+    for (const pathname of ["/coach/athletes", "/my-communities"]) {
       const html = renderToStaticMarkup(
         createElement(
           "nav",

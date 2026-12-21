@@ -1,5 +1,6 @@
 import type { GroupSession } from "@/domain/group-sessions";
 import type { OwnerMutation } from "@/events/contracts";
+import { sameGroupRecurrence } from "@/domain/group-recurrence";
 type Draft = Extract<OwnerMutation, { action: "save-draft" }>;
 type Reply = {
   status: string;
@@ -26,6 +27,10 @@ export function sameGroupDraft(session: GroupSession, draft: Draft) {
     session.minimumParticipants === a.minimumParticipants &&
     session.maximumParticipants === a.maximumParticipants &&
     session.priceCents === a.priceCents &&
+    (a.audience === undefined ||
+      (session.audience ?? "everyone") === a.audience) &&
+    (a.recurrence === undefined ||
+      sameGroupRecurrence(session.recurrence, a.recurrence)) &&
     (session.sessionType?.id ?? null) === (a.sessionTypeId ?? null)
   );
 }

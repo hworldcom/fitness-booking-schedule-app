@@ -173,6 +173,14 @@ try {
     .getByLabel("Session title", { exact: true })
     .fill("Fixture new footwork");
   await page
+    .getByRole("complementary", { name: "Booking page preview" })
+    .getByRole("heading", { name: "Fixture new footwork" })
+    .waitFor();
+  assert.equal(await page.getByLabel("Intended level").count(), 0);
+  await page.getByLabel("Visibility, Everyone").click();
+  await page.getByText("Community", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await page
     .getByLabel("Description", { exact: true })
     .fill("Literal <script>text</script> — bring gloves.");
   await page.getByLabel("Starts at", { exact: true }).fill("2027-07-21T18:00");
@@ -270,7 +278,7 @@ try {
       .getByLabel("Coach decision deadline", { exact: true })
       .fill("2027-09-20T18:00");
     const formPath = page.url();
-    await page.getByRole("button", { name: "Submit", exact: true }).focus();
+    await page.getByRole("button", { name: "Publish", exact: true }).focus();
     await page.keyboard.press("Enter");
     if (fault === "schedule-conflict") {
       await page
@@ -283,7 +291,7 @@ try {
         true,
       );
       await cookie("fault", "none");
-      await page.getByRole("button", { name: "Submit", exact: true }).click();
+      await page.getByRole("button", { name: "Publish", exact: true }).click();
     } else {
       const retry = page.getByRole("button", {
         name: "Retry same submission",
@@ -526,7 +534,7 @@ try {
     "Fixture native free session",
   );
   await np.getByLabel("Minimum participants", { exact: true }).fill("2");
-  await np.getByRole("button", { name: "Submit", exact: true }).focus();
+  await np.getByRole("button", { name: "Publish", exact: true }).focus();
   await np.keyboard.press("Enter");
   await np.waitForURL(/\/coach\/events\/[a-f0-9-]{36}$/);
   await np

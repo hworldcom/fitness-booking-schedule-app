@@ -28,6 +28,18 @@ export function publicWebsiteIdentity(
   };
 }
 
+export type CoachPublicGroupDate = Pick<
+  GroupSession,
+  | "slug"
+  | "title"
+  | "discipline"
+  | "intendedLevel"
+  | "startsAt"
+  | "endsAt"
+  | "priceCents"
+  | "currency"
+> & { venue: Pick<GroupSession["venue"], "name" | "label"> };
+
 export type CoachPublicGroups =
-  | { status: "ready"; sessions: readonly GroupSession[] }
+  | { status: "ready"; sessions: readonly CoachPublicGroupDate[] }
   | { status: "unavailable" };

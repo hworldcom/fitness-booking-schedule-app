@@ -24,9 +24,15 @@ export function appendEventPage(
   if (current.queryKey !== next.queryKey)
     throw new Error("Different event filters.");
   const items = new Map(
-    current.page.items.map((session) => [session.id, session]),
+    current.page.items.map((session) => [
+      session.seriesId ?? session.id,
+      session,
+    ]),
   );
-  for (const session of next.page.items) items.set(session.id, session);
+  for (const session of next.page.items) {
+    if (session.seriesId && items.has(session.seriesId)) continue;
+    items.set(session.seriesId ?? session.id, session);
+  }
   return {
     ...next,
     page: { items: [...items.values()], nextCursor: next.page.nextCursor },

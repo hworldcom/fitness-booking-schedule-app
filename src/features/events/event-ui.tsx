@@ -82,7 +82,14 @@ export function EventCard({
       </Link>
       <div className="event-card-top">
         <span className="event-discipline">{session.discipline}</span>
-        <EventStatus session={session} />
+        {session.audience === "community" && (
+          <span className="event-discipline">Community</span>
+        )}
+        {session.seriesDates ? (
+          <span className="event-discipline">Recurring class</span>
+        ) : (
+          <EventStatus session={session} />
+        )}
       </div>
       <p className="event-card-date">
         <CalendarDays size={18} aria-hidden="true" />
@@ -102,41 +109,62 @@ export function EventCard({
           <small>{session.venue.label}</small>
         </span>
       </p>
+      {session.seriesDates && (
+        <div
+          className="event-series-dates"
+          aria-label="Bookable dates in this series"
+        >
+          <strong>Choose a date</strong>
+          <ul>
+            {session.seriesDates.map((date) => (
+              <li key={date.slug}>
+                <Link href={`/events/${date.slug}`}>
+                  {eventDate(date.startsAt)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="event-card-footer">
-        <span>
-          <UsersRound size={17} aria-hidden="true" />
-          {session.participantCount} / {session.maximumParticipants} seats
-          reserved
-        </span>
+        {!session.seriesDates && (
+          <span>
+            <UsersRound size={17} aria-hidden="true" />
+            {session.participantCount} / {session.maximumParticipants} seats
+            reserved
+          </span>
+        )}
         <strong>{eventPrice(session.priceCents)}</strong>
       </div>
       {session.priceCents > 0 && (
         <p className="event-price-note">Pay at session</p>
       )}
-      <div className="event-card-enrollment">
-        <strong>
-          {session.displayStatus === "confirmed" ||
-          session.displayStatus === "ended"
-            ? "Initial minimum"
-            : "Minimum"}{" "}
-          {session.minimumParticipants}{" "}
-          {session.minimumParticipants === 1 ? "participant" : "participants"}
-        </strong>
-        {waitingForCoach && (
-          <p>
-            {participantsNeeded > 0
-              ? `${participantsNeeded} more approved ${participantsNeeded === 1 ? "participant" : "participants"} needed before coach confirmation.`
-              : "Approved minimum reached. Awaiting coach confirmation."}
-          </p>
-        )}
-        {canInvite && (
-          <p className="event-card-invite">
-            {waitingForCoach && participantsNeeded > 0
-              ? "Invite a friend to help this class happen."
-              : "Training is better together. Invite a friend."}
-          </p>
-        )}
-      </div>
+      {!session.seriesDates && (
+        <div className="event-card-enrollment">
+          <strong>
+            {session.displayStatus === "confirmed" ||
+            session.displayStatus === "ended"
+              ? "Initial minimum"
+              : "Minimum"}{" "}
+            {session.minimumParticipants}{" "}
+            {session.minimumParticipants === 1 ? "participant" : "participants"}
+          </strong>
+          {waitingForCoach && (
+            <p>
+              {participantsNeeded > 0
+                ? `${participantsNeeded} more approved ${participantsNeeded === 1 ? "participant" : "participants"} needed before coach confirmation.`
+                : "Approved minimum reached. Awaiting coach confirmation."}
+            </p>
+          )}
+          {canInvite && (
+            <p className="event-card-invite">
+              {waitingForCoach && participantsNeeded > 0
+                ? "Invite a friend to help this class happen."
+                : "Training is better together. Invite a friend."}
+            </p>
+          )}
+        </div>
+      )}
       {onShowOnMap && (
         <button
           className="event-show-map"
@@ -180,11 +208,8 @@ export function EventTerms({ session }: { session: GroupSession }) {
         </dd>
       </div>
       <div>
-        <dt>Discipline and level</dt>
-        <dd>
-          {session.discipline}
-          <small>{session.intendedLevel}</small>
-        </dd>
+        <dt>Discipline</dt>
+        <dd>{session.discipline}</dd>
       </div>
       <div>
         <dt>{session.status === "draft" ? "Capacity" : "Reserved seats"}</dt>

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import {
   saveCoachEventDraftAction,
@@ -13,8 +13,17 @@ import {
   type DraftValues,
   berlinLocalInstant,
   berlinLocalInput,
+  submittedDraftValues,
 } from "./contract";
 import type { CoachEventContext } from "@/events/contracts";
+import type { EventBannerResult } from "@/domain/event-banners";
+import {
+  SessionCreationControls,
+  SessionCreationPreview,
+} from "@/features/session-types/session-creation-layout";
+import { EventBannerEditor } from "./banner-editor";
+import { SessionDescriptionTools } from "@/features/session-types/session-description-tools";
+import { GROUP_DEADLINE_HOURS } from "@/domain/group-recurrence";
 
 function Submit({
   children,
@@ -47,9 +56,13 @@ export function CoachEventDraftForm({
   initial,
   permalink,
   sessionType,
+  kind,
+  banner,
 }: {
   id: string;
   sessionType?: import("@/domain/session-types").SessionType | null;
+  kind?: "class" | "event";
+  banner?: EventBannerResult;
   revision: number | null;
   context: CoachEventContext;
   initial: DraftValues;
@@ -65,6 +78,30 @@ export function CoachEventDraftForm({
     permalink,
   );
   const values = state.values ?? initial;
+  const [selectedAudience, setSelectedAudience] = useState(
+    initial.audience === "community"
+      ? ("community" as const)
+      : ("everyone" as const),
+  );
+  const [weekly, setWeekly] = useState(initial.recurrenceMode === "weekly");
+  const [weekdays, setWeekdays] = useState(
+    () => initial.recurrenceWeekdays?.split(",") ?? [],
+  );
+  const descriptionField = useRef<HTMLTextAreaElement>(null);
+  const [changed, setChanged] = useState<DraftValues | null>(null);
+  const preview = changed ?? values;
+  const venue = context.locations.find(
+    ({ id }) => id === (preview.locationId || context.locations[0]?.id),
+  );
+  const startsAt = berlinLocalInstant(preview.startsAt);
+  const timing =
+    startsAt &&
+    new Intl.DateTimeFormat("en", {
+      timeZone: "Europe/Berlin",
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(startsAt));
+  const label = kind === "event" ? "Event" : "Group class";
   if (
     state.issue &&
     ["actor-changed", "forbidden", "signed-out"].includes(state.issue)
@@ -79,123 +116,123 @@ export function CoachEventDraftForm({
       </section>
     );
   return (
-    <form action={action} className="coach-event-form">
-      {state.issue && (
-        <p role="alert">
-          {state.pending
-            ? "Submission outcome is unverified. Retry the same submission to check it before editing."
-            : ownerIssueMessage(state.issue)}{" "}
-          <Link href={coachEventHref(id)}>Check saved session</Link>
-        </p>
-      )}
-      <fieldset className="coach-event-draft-fields" disabled={!!state.pending}>
-        <input type="hidden" name="intent" value="save-draft" />
-        <label>
-          Session type
-          <select
-            name="sessionTypeId"
-            value={selectedType}
-            onChange={(e) => setSelectedType(e.target.value)}
-          >
-            <option value="">Custom group · no type</option>
-            {context.sessionTypes
-              ?.filter((t) => t.format === "group" && !t.archived)
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} · {t.durationMinutes} min
-                  {!t.bookable ? " · Coach draft only" : ""}
-                </option>
-              ))}
-            {sessionType?.archived && (
-              <option value={sessionType.id}>
-                {sessionType.name} · Removed
-              </option>
-            )}
-          </select>
-        </label>
-        <input
-          type="hidden"
-          name="sessionTypeRevision"
-          value={type?.revision ?? ""}
+    <form
+      action={action}
+      className="coach-event-form session-creation-layout"
+      onChange={(event) => {
+        if (
+          event.target instanceof HTMLInputElement &&
+          event.target.type === "file"
+        )
+          return;
+        setChanged(submittedDraftValues(new FormData(event.currentTarget)));
+      }}
+    >
+      <div className="session-creation-main">
+        <SessionCreationControls
+          format="group"
+          locked={!!state.pending}
+          hasChanges={!!changed}
+          showFormats={revision === null}
+          audience={selectedAudience}
+          onAudienceChange={
+            context.supportsCommunityAudience && !state.pending
+              ? (audience) => {
+                  setSelectedAudience(audience);
+                  setChanged({ ...preview, audience });
+                }
+              : undefined
+          }
         />
-        {type && (
-          <button
-            type="button"
-            className="button secondary"
-            onClick={(e) => {
-              const form = e.currentTarget.form;
-              if (!form) return;
-              const set = (name: string, value: string) => {
-                const field = form.elements.namedItem(name);
-                if (
-                  field instanceof HTMLInputElement ||
-                  field instanceof HTMLTextAreaElement ||
-                  field instanceof HTMLSelectElement
-                )
-                  field.value = value;
-              };
-              set("title", type.name);
-              set("description", type.description);
-              if (type.defaultLocationId)
-                set("locationId", type.defaultLocationId);
-              const start = form.elements.namedItem("startsAt");
-              if (start instanceof HTMLInputElement) {
-                const instant = berlinLocalInstant(start.value);
-                if (instant)
-                  set(
-                    "endsAt",
-                    berlinLocalInput(
-                      new Date(
-                        Date.parse(instant) + type.durationMinutes * 60000,
-                      ).toISOString(),
-                    ),
-                  );
-              }
-            }}
-          >
-            Use type defaults
-          </button>
-        )}
-        {type && (
-          <p>
-            Prefills title, description and default venue. Choose a start first
-            to prefill the {type.durationMinutes}-minute end. Capacity, deadline
-            and publication remain subject to validation.
+        {state.issue && (
+          <p role="alert">
+            {state.pending
+              ? "Submission outcome is unverified. Retry the same submission to check it before editing."
+              : ownerIssueMessage(state.issue)}{" "}
+            <Link href={coachEventHref(id)}>Check saved session</Link>
           </p>
         )}
-        <input type="hidden" name="sessionId" value={id} />
-        <input
-          type="hidden"
-          name="revision"
-          value={state.revision ?? revision ?? ""}
-        />
-        <input type="hidden" name="actorScope" value={context.scope} />
-        <label>
-          Session title
+        <fieldset
+          className="coach-event-draft-fields"
+          disabled={!!state.pending}
+        >
+          <input type="hidden" name="intent" value="save-draft" />
+          <input type="hidden" name="sessionId" value={id} />
           <input
-            name="title"
-            required
-            minLength={3}
-            maxLength={120}
-            defaultValue={values.title}
+            type="hidden"
+            name="revision"
+            value={state.revision ?? revision ?? ""}
           />
-        </label>
-        <label>
-          Description
-          <textarea
-            name="description"
-            aria-label="Description"
-            aria-describedby="coach-event-description-help"
-            rows={4}
-            maxLength={2000}
-            defaultValue={values.description}
+          <input type="hidden" name="actorScope" value={context.scope} />
+          {context.supportsCommunityAudience && (
+            <input type="hidden" name="audience" value={selectedAudience} />
+          )}
+          <input
+            type="hidden"
+            name="intendedLevel"
+            value={values.intendedLevel}
           />
-          <small id="coach-event-description-help">
-            Plain text, up to 2,000 characters. Include what athletes should
-            bring.
-          </small>
-        </label>
-        <div className="coach-event-fields">
+          <label className="session-creation-title">
+            Session title
+            <input
+              name="title"
+              required
+              minLength={3}
+              maxLength={120}
+              defaultValue={values.title}
+            />
+          </label>
+          <label>
+            Training venue
+            <select
+              name="locationId"
+              required
+              defaultValue={values.locationId || context.locations[0]?.id}
+            >
+              {!context.locations.some(
+                (location) => location.id === values.locationId,
+              ) &&
+                values.locationId && (
+                  <option value={values.locationId} disabled>
+                    Previously selected venue is inactive — choose a current
+                    venue
+                  </option>
+                )}
+              {context.locations.map((location) => (
+                <option key={location.id} value={location.id}>
+                  {location.name} · {location.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Description
+            <textarea
+              ref={descriptionField}
+              name="description"
+              aria-label="Description"
+              aria-describedby="coach-event-description-help"
+              rows={4}
+              maxLength={2000}
+              defaultValue={values.description}
+            />
+            <small id="coach-event-description-help">
+              Plain text, up to 2,000 characters. Include what athletes should
+              bring.
+            </small>
+          </label>
+          <SessionDescriptionTools
+            format="group"
+            name={preview.title}
+            description={preview.description}
+            onUse={(value) => {
+              const field = descriptionField.current;
+              if (!field) return;
+              field.value = value;
+              if (field.form)
+                setChanged(submittedDraftValues(new FormData(field.form)));
+            }}
+          />
           <label>
             Discipline
             <select
@@ -208,153 +245,315 @@ export function CoachEventDraftForm({
               ))}
             </select>
           </label>
-          <label>
-            Intended level
-            <input
-              name="intendedLevel"
-              required
-              maxLength={80}
-              defaultValue={values.intendedLevel}
-            />
-          </label>
-        </div>
-        <label>
-          Training venue
-          <select
-            name="locationId"
-            required
-            defaultValue={values.locationId || context.locations[0]?.id}
+          <section
+            className="session-creation-section"
+            aria-label="Reusable session type"
           >
-            {!context.locations.some(
-              (location) => location.id === values.locationId,
-            ) &&
-              values.locationId && (
-                <option value={values.locationId} disabled>
-                  Previously selected venue is inactive — choose a current venue
-                </option>
-              )}
-            {context.locations.map((location) => (
-              <option key={location.id} value={location.id}>
-                {location.name} · {location.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="coach-event-hint">
-          All times use Europe/Berlin. Choose a decision deadline before the
-          session starts. Times skipped or repeated when clocks change cannot be
-          used.
+            <label>
+              Session type
+              <select
+                name="sessionTypeId"
+                value={selectedType}
+                onChange={(e) => setSelectedType(e.target.value)}
+              >
+                <option value="">Custom group · no type</option>
+                {context.sessionTypes
+                  ?.filter((t) => t.format === "group" && !t.archived)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} · {t.durationMinutes} min
+                      {!t.bookable ? " · Coach draft only" : ""}
+                    </option>
+                  ))}
+                {sessionType?.archived && (
+                  <option value={sessionType.id}>
+                    {sessionType.name} · Removed
+                  </option>
+                )}
+              </select>
+            </label>
+            <input
+              type="hidden"
+              name="sessionTypeRevision"
+              value={type?.revision ?? ""}
+            />
+            {type && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={(e) => {
+                  const form = e.currentTarget.form;
+                  if (!form) return;
+                  const set = (name: string, value: string) => {
+                    const field = form.elements.namedItem(name);
+                    if (
+                      field instanceof HTMLInputElement ||
+                      field instanceof HTMLTextAreaElement ||
+                      field instanceof HTMLSelectElement
+                    )
+                      field.value = value;
+                  };
+                  set("title", type.name);
+                  set("description", type.description);
+                  if (type.defaultLocationId)
+                    set("locationId", type.defaultLocationId);
+                  const start = form.elements.namedItem("startsAt");
+                  if (start instanceof HTMLInputElement) {
+                    const instant = berlinLocalInstant(start.value);
+                    if (instant)
+                      set(
+                        "endsAt",
+                        berlinLocalInput(
+                          new Date(
+                            Date.parse(instant) + type.durationMinutes * 60000,
+                          ).toISOString(),
+                        ),
+                      );
+                  }
+                  setChanged(submittedDraftValues(new FormData(form)));
+                }}
+              >
+                Use type defaults
+              </button>
+            )}
+            {type && (
+              <p>
+                Prefills title, description and default venue. Choose a start
+                first to prefill the {type.durationMinutes}-minute end.
+                Capacity, deadline and publication remain subject to validation.
+              </p>
+            )}
+          </section>
+          <section
+            className="session-creation-section"
+            aria-labelledby="coach-session-date"
+          >
+            <h2 id="coach-session-date">Date and time</h2>
+            {context.supportsRecurring && kind !== "event" && (
+              <label>
+                Schedule
+                <select
+                  name="recurrenceMode"
+                  value={weekly ? "weekly" : "once"}
+                  onChange={(event) =>
+                    setWeekly(event.target.value === "weekly")
+                  }
+                >
+                  <option value="once">One-time</option>
+                  <option value="weekly">Recurring</option>
+                </select>
+              </label>
+            )}
+            {weekly && (
+              <>
+                <fieldset className="session-creation-weekdays">
+                  <legend>Repeat weekly on</legend>
+                  <input
+                    type="hidden"
+                    name="recurrenceWeekdays"
+                    value={weekdays.join(",")}
+                  />
+                  {[
+                    ["1", "Mon"],
+                    ["2", "Tue"],
+                    ["3", "Wed"],
+                    ["4", "Thu"],
+                    ["5", "Fri"],
+                    ["6", "Sat"],
+                    ["7", "Sun"],
+                  ].map(([day, label]) => (
+                    <label key={day}>
+                      <input
+                        type="checkbox"
+                        checked={weekdays.includes(day)}
+                        onChange={(event) => {
+                          setWeekdays(
+                            event.target.checked
+                              ? [...weekdays, day].sort()
+                              : weekdays.filter((value) => value !== day),
+                          );
+                        }}
+                      />{" "}
+                      {label}
+                    </label>
+                  ))}
+                </fieldset>
+                <label>
+                  Last date in the series
+                  <input
+                    name="recurrenceUntil"
+                    type="date"
+                    required
+                    defaultValue={values.recurrenceUntil ?? ""}
+                  />
+                  <small>
+                    Choose an end date within 12 weeks of the first class.
+                  </small>
+                </label>
+              </>
+            )}
+            <p className="coach-event-hint">
+              All times use Europe/Berlin. Choose a decision deadline before the
+              session starts. Times skipped or repeated when clocks change
+              cannot be used.
+            </p>
+            <div className="coach-event-fields">
+              <label>
+                Starts at
+                <input
+                  type="datetime-local"
+                  name="startsAt"
+                  required
+                  defaultValue={values.startsAt}
+                />
+              </label>
+              <label>
+                Ends at
+                <input
+                  type="datetime-local"
+                  name="endsAt"
+                  required
+                  defaultValue={values.endsAt}
+                />
+              </label>
+            </div>
+            {weekly ? (
+              <label>
+                Registration closes before each class
+                <input type="hidden" name="decisionDeadlineAt" value="" />
+                <select
+                  name="recurrenceLead"
+                  defaultValue={values.recurrenceLead ?? "6"}
+                >
+                  {GROUP_DEADLINE_HOURS.map((hours) => (
+                    <option key={hours} value={hours}>
+                      {hours === 1 ? "1 hour before" : `${hours} hours before`}
+                    </option>
+                  ))}
+                </select>
+                <small>
+                  Athletes choose a date. You approve requests and confirm each
+                  class separately.
+                </small>
+              </label>
+            ) : (
+              <label>
+                Coach decision deadline
+                <input
+                  type="datetime-local"
+                  name="decisionDeadlineAt"
+                  aria-label="Coach decision deadline"
+                  aria-describedby="coach-event-deadline-help"
+                  required
+                  defaultValue={values.decisionDeadlineAt}
+                />
+                <small id="coach-event-deadline-help">
+                  Without your explicit confirmation before this time, the
+                  session becomes Not confirmed.
+                </small>
+              </label>
+            )}
+          </section>
+          <section
+            className="session-creation-section"
+            aria-labelledby="coach-session-capacity"
+          >
+            <h2 id="coach-session-capacity">Participants and price</h2>
+            <div className="coach-event-fields">
+              <label>
+                Minimum participants
+                <input
+                  type="number"
+                  name="minimumParticipants"
+                  required
+                  min={1}
+                  max={100}
+                  step={1}
+                  defaultValue={values.minimumParticipants}
+                />
+              </label>
+              <label>
+                Maximum participants
+                <input
+                  type="number"
+                  name="maximumParticipants"
+                  required
+                  min={1}
+                  max={100}
+                  step={1}
+                  defaultValue={values.maximumParticipants}
+                />
+              </label>
+            </div>
+            <label>
+              Price per person (EUR)
+              <input
+                name="price"
+                aria-label="Price per person (EUR)"
+                aria-describedby="coach-event-price-help"
+                inputMode="decimal"
+                required
+                pattern="(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,2})?"
+                defaultValue={values.price}
+              />
+              <small id="coach-event-price-help">
+                Enter 0 for Free, or an amount such as 15.50. Include all
+                required venue/participation costs. Athletes pay you at the
+                session; MovX does not collect or verify payment.
+              </small>
+            </label>
+          </section>
+        </fieldset>
+        <div className="coach-event-actions">
+          {state.pending ? (
+            <Submit value={state.pending.submission ?? "draft"}>
+              Retry same submission
+            </Submit>
+          ) : (
+            <>
+              <Submit value="draft" secondary>
+                Save draft
+              </Submit>
+              <Submit
+                value="submit"
+                disabled={
+                  !context.canPublish ||
+                  Boolean(type && (!type.bookable || type.archived))
+                }
+              >
+                Publish
+              </Submit>
+            </>
+          )}
+          <Link href="/coach/events">Back to Events</Link>
+        </div>
+        <p>
+          Save draft keeps this session private. Publishing opens registration
+          and reserves the time. You confirm the session separately.
         </p>
-        <div className="coach-event-fields">
-          <label>
-            Starts at
-            <input
-              type="datetime-local"
-              name="startsAt"
-              required
-              defaultValue={values.startsAt}
-            />
-          </label>
-          <label>
-            Ends at
-            <input
-              type="datetime-local"
-              name="endsAt"
-              required
-              defaultValue={values.endsAt}
-            />
-          </label>
-        </div>
-        <label>
-          Coach decision deadline
-          <input
-            type="datetime-local"
-            name="decisionDeadlineAt"
-            aria-label="Coach decision deadline"
-            aria-describedby="coach-event-deadline-help"
-            required
-            defaultValue={values.decisionDeadlineAt}
-          />
-          <small id="coach-event-deadline-help">
-            Without your explicit confirmation before this time, the session
-            becomes Not confirmed.
-          </small>
-        </label>
-        <div className="coach-event-fields">
-          <label>
-            Minimum participants
-            <input
-              type="number"
-              name="minimumParticipants"
-              required
-              min={1}
-              max={100}
-              step={1}
-              defaultValue={values.minimumParticipants}
-            />
-          </label>
-          <label>
-            Maximum participants
-            <input
-              type="number"
-              name="maximumParticipants"
-              required
-              min={1}
-              max={100}
-              step={1}
-              defaultValue={values.maximumParticipants}
-            />
-          </label>
-        </div>
-        <label>
-          Price per person (EUR)
-          <input
-            name="price"
-            aria-label="Price per person (EUR)"
-            aria-describedby="coach-event-price-help"
-            inputMode="decimal"
-            required
-            pattern="(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,2})?"
-            defaultValue={values.price}
-          />
-          <small id="coach-event-price-help">
-            Enter 0 for Free, or an amount such as 15.50. Include all required
-            venue/participation costs. Athletes pay you at the session; MovX
-            does not collect or verify payment.
-          </small>
-        </label>
-      </fieldset>
-      <div className="coach-event-actions">
-        {state.pending ? (
-          <Submit value={state.pending.submission ?? "draft"}>
-            Retry same submission
-          </Submit>
-        ) : (
-          <>
-            <Submit value="draft" secondary>
-              Save draft
-            </Submit>
-            <Submit
-              value="submit"
-              disabled={
-                !context.canPublish ||
-                Boolean(type && (!type.bookable || type.archived))
-              }
-            >
-              Submit
-            </Submit>
-          </>
-        )}
-        <Link href="/coach/events">Back to Events</Link>
       </div>
-      <p>
-        Save draft keeps this session private and reserves no time. Submit
-        publishes it for registration and reserves the time; final coach
-        confirmation is still required later.
-      </p>
-      {revision === null && (
-        <p>After saving the draft, you can add its optional event banner.</p>
-      )}
+      <SessionCreationPreview
+        kind={label}
+        title={preview.title}
+        description={preview.description}
+        venue={venue?.name}
+        timing={timing || "Set a date and time"}
+        booking={
+          preview.maximumParticipants
+            ? `${preview.minimumParticipants}–${preview.maximumParticipants} participants · ${Number(preview.price) === 0 ? "Free" : `€${preview.price} per person`}`
+            : undefined
+        }
+      >
+        {banner && !state.pending ? (
+          <EventBannerEditor eventId={id} initial={banner} />
+        ) : (
+          revision === null && (
+            <p className="session-creation-preview-note">
+              Save a draft to add an optional cover photo.
+            </p>
+          )
+        )}
+      </SessionCreationPreview>
     </form>
   );
 }

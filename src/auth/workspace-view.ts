@@ -19,6 +19,7 @@ export function workspaceViewForPath(path: string): WorkspaceView | null {
   if (within(path, "/coach") || within(path, "/profile/coach")) return "coach";
   if (
     within(path, "/sessions") ||
+    within(path, "/my-communities") ||
     within(path, "/my-coaches") ||
     within(path, "/profile")
   )

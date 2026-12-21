@@ -609,6 +609,9 @@ export function CoachExploreResults({
     >
       <div className="directory-heading">
         <h1>Explore</h1>
+        <Link className="directory-heading-action" href="/events">
+          Classes and events
+        </Link>
         <button
           type="button"
           className="explore-browser-places directory-heading-action"

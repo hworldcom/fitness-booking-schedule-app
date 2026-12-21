@@ -13,7 +13,6 @@ import {
 } from "@/features/coach-events/screens";
 import { ownedGroupEvent } from "@/server/group-sessions/owner-service";
 import { currentEventBanner } from "@/server/group-sessions/banner-service";
-import { EventBannerEditor } from "@/features/coach-events/banner-editor";
 
 export const metadata = { title: "Edit group draft" };
 export default async function Page({
@@ -60,8 +59,8 @@ export default async function Page({
           context={state.context}
           initial={draftValues(session)}
           permalink={permalink}
+          banner={banner}
         />
-        <EventBannerEditor eventId={id} initial={banner} />
       </CoachEventsAccess>
     </CoachEventsFrame>
   );

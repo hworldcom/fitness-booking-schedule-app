@@ -47,10 +47,13 @@ export async function publicCoachWebsiteMetadata(
 }
 export async function publicCoachWebsiteGroups(slug: string) {
   return loadCoachPublicGroups(slug, async (after) => {
-    const result = await publicGroupSessions({
-      action: "list",
-      args: { after },
-    });
+    const result = await publicGroupSessions(
+      {
+        action: "list",
+        args: { after },
+      },
+      true,
+    );
     return result.status === "ready" && "items" in result.value
       ? result.value
       : null;

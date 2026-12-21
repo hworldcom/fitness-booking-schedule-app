@@ -1,5 +1,10 @@
 import { parseSessionTypes, type SessionType } from "./session-types";
 import { COACH_DISCIPLINES, type CoachDiscipline } from "./coaches";
+import {
+  parseGroupRecurrence,
+  validCalendarDate,
+  type GroupRecurrence,
+} from "./group-recurrence";
 
 export const GROUP_SESSION_STATUSES = [
   "draft",
@@ -29,7 +34,18 @@ export type GroupVenue = Readonly<{
   latitude: number;
   longitude: number;
 }>;
+export const GROUP_AUDIENCES = ["everyone", "community"] as const;
+export type GroupAudience = (typeof GROUP_AUDIENCES)[number];
+
 export type GroupSession = Readonly<{
+  audience?: GroupAudience;
+  seriesId?: string;
+  recurrence?: GroupRecurrence;
+  seriesDates?: readonly Readonly<{
+    slug: string;
+    startsAt: string;
+    endsAt: string;
+  }>[];
   sessionType?: SessionType | null;
   id: string;
   slug: string;
@@ -92,6 +108,8 @@ export type GroupPage<T> = Readonly<{
   nextCursor: GroupCursor | null;
 }>;
 export type GroupDraftInput = Readonly<{
+  audience?: GroupAudience;
+  recurrence?: GroupRecurrence | null;
   sessionTypeId?: string | null;
   sessionTypeRevision?: number | null;
   id: string;
@@ -137,6 +155,7 @@ export type PublicGroupQuery =
       args: {
         discipline?: CoachDiscipline | null;
         sessionTypeId?: string | null;
+        week?: string;
         location?: string;
         after?: GroupCursor | null;
       };
@@ -320,8 +339,17 @@ export function parseGroupSessionCommand(
       const r = object(command.args, draftKeys, [
         "sessionTypeId",
         "sessionTypeRevision",
+        "recurrence",
+        "audience",
       ]);
+      const recurrence = parseGroupRecurrence(r.recurrence);
+      if (r.recurrence !== undefined && r.recurrence !== null && !recurrence)
+        return null;
       const args: GroupDraftInput = {
+        ...(r.audience !== undefined
+          ? { audience: enumeration(r.audience, GROUP_AUDIENCES) }
+          : {}),
+        ...(r.recurrence !== undefined ? { recurrence } : {}),
         ...(r.sessionTypeId !== undefined
           ? {
               sessionTypeId:
@@ -420,11 +448,20 @@ export function parsePublicGroupQuery(value: unknown): PublicGroupQuery | null {
     const r = object(
       c.args,
       [],
-      ["discipline", "location", "after", "sessionTypeId"],
+      ["discipline", "location", "after", "sessionTypeId", "week"],
     );
+    const week = r.week;
+    if (
+      week !== undefined &&
+      (typeof week !== "string" ||
+        !validCalendarDate(week) ||
+        new Date(week).getUTCDay() !== 1)
+    )
+      return null;
     return {
       action: "list",
       args: {
+        ...(typeof week === "string" ? { week } : {}),
         ...(r.sessionTypeId ? { sessionTypeId: uuid(r.sessionTypeId) } : {}),
         discipline:
           r.discipline == null
@@ -474,8 +511,32 @@ export function parseGroupSession(value: unknown): GroupSession {
       "canCancel",
       "canEdit",
     ],
-    ["sessionType"],
+    ["sessionType", "seriesId", "recurrence", "seriesDates", "audience"],
   );
+  let seriesDates: GroupSession["seriesDates"];
+  if (r.seriesDates !== undefined) {
+    if (
+      !r.seriesId ||
+      !Array.isArray(r.seriesDates) ||
+      r.seriesDates.length < 1 ||
+      r.seriesDates.length > 7
+    )
+      throw new GroupSessionResultError();
+    seriesDates = r.seriesDates.map((value) => {
+      const occurrence = object(value, ["slug", "startsAt", "endsAt"]);
+      const slug = text(occurrence.slug, 38, 38);
+      if (!/^group-[a-f0-9]{32}$/.test(slug))
+        throw new GroupSessionResultError();
+      const startsAt = time(occurrence.startsAt);
+      const endsAt = time(occurrence.endsAt);
+      if (Date.parse(endsAt) <= Date.parse(startsAt))
+        throw new GroupSessionResultError();
+      return { slug, startsAt, endsAt };
+    });
+  }
+  const recurrence = parseGroupRecurrence(r.recurrence);
+  if (r.recurrence !== undefined && !recurrence)
+    throw new GroupSessionResultError();
   const v = object(r.venue, [
     "id",
     "name",
@@ -495,6 +556,12 @@ export function parseGroupSession(value: unknown): GroupSession {
   )
     throw new GroupSessionResultError();
   const result: GroupSession = {
+    ...(r.audience !== undefined
+      ? { audience: enumeration(r.audience, GROUP_AUDIENCES) }
+      : {}),
+    ...(seriesDates ? { seriesDates } : {}),
+    ...(r.seriesId !== undefined ? { seriesId: uuid(r.seriesId) } : {}),
+    ...(recurrence ? { recurrence } : {}),
     id: uuid(r.id),
     slug: text(r.slug, 38, 38),
     title: text(r.title, 3, 120),

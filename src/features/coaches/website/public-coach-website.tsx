@@ -47,6 +47,7 @@ export function PublicCoachWebsite({
   reviews = { status: "unavailable" },
   origin = null,
   ownProfile = false,
+  community,
   onEdit,
   mediaContent,
   ownerPreview = false,
@@ -68,6 +69,7 @@ export function PublicCoachWebsite({
   reviews?: ReviewPageResult;
   origin?: string | null;
   ownProfile?: boolean;
+  community?: ReactNode;
   media?: CoachMediaResult<PublicCoachMedia>;
 }) {
   const { coach, website } = state;
@@ -227,22 +229,7 @@ export function PublicCoachWebsite({
                   <a href={`${identity.path}#groups`}>Retry group sessions</a>
                 </>
               ) : groups.sessions.length ? (
-                <CoachGroupSchedule
-                  sessions={groups.sessions.map((session) => ({
-                    slug: session.slug,
-                    title: session.title,
-                    discipline: session.discipline,
-                    intendedLevel: session.intendedLevel,
-                    startsAt: session.startsAt,
-                    endsAt: session.endsAt,
-                    priceCents: session.priceCents,
-                    currency: session.currency,
-                    venue: {
-                      name: session.venue.name,
-                      label: session.venue.label,
-                    },
-                  }))}
-                />
+                <CoachGroupSchedule sessions={groups.sessions} />
               ) : (
                 <p>No upcoming public group sessions right now.</p>
               )}
@@ -285,6 +272,11 @@ export function PublicCoachWebsite({
                 Message coach
               </Link>
             )}
+            {!ownProfile && !ownerPreview && community}
+            <div className="coach-website-membership">
+              <strong>Membership</strong>
+              <span>Coming soon</span>
+            </div>
             {ownProfile && (
               <p className="coach-website-note">
                 This is your public profile. You can’t book or message yourself.

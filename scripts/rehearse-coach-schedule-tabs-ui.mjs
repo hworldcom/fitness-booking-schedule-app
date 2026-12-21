@@ -661,8 +661,21 @@ rehearsal: try {
       url.pathname === "/api/coach/session-types" &&
       request.method() === "POST"
     ) {
-      catalogCommands.push(request.postDataJSON());
+      const command = request.postDataJSON();
+      catalogCommands.push(command);
+      if (completionOnly && catalogCommands.length === 2) {
+        const { commandId, action, expectedRevision, ...type } = command;
+        assert.match(commandId, /^[0-9a-f-]{36}$/);
+        assert.equal(action, "save");
+        assert.equal(expectedRevision, -1);
+        return route.fulfill({ json: { status: "saved", types: [{ ...type, archived: false, revision: 1 }] } });
+      }
       return route.fulfill({ status: 503, json: { status: "unavailable" } });
+    }
+    if (completionOnly && url.pathname === "/api/coach/session-description" && request.method() === "POST") {
+      const { format, tone, length } = request.postDataJSON();
+      assert.deepEqual({ format, tone, length }, { format: "private", tone: "energetic", length: "brief" });
+      return route.fulfill({ json: { status: "ready", description: "Practice balanced movement with focused one-to-one drills." } });
     }
     if (url.pathname === "/api/coach/booking-site-import") {
       bookingSiteRequests++;
@@ -1017,11 +1030,30 @@ rehearsal: try {
       await expect(page.locator(".coach-guide-steps").locator('a[href="/coach?view=schedule&section=availability"]')).toBeVisible();
       if (width === 1440) {
         await open("/coach/session-types?create=private");
-        await expect(page.getByRole("heading", { name: "New session type" })).toBeVisible();
-        await expect(page.getByRole("combobox", { name: "Format" })).toHaveValue("private");
+        await expect(page.getByRole("heading", { name: "Create a session" })).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Session format" }).getByText("Private", { exact: true })).toHaveAttribute("aria-current", "page");
         await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("");
-        await expect(page.getByRole("button", { name: "Save type" })).toBeEnabled();
+        await expect(page.getByRole("button", { name: "Save session", exact: true })).toBeEnabled();
         assert.deepEqual(catalogCommands, []);
+        await page.getByRole("textbox", { name: "Name", exact: true }).fill("Fixture private footwork");
+        const description = page.getByRole("textbox", { name: "Description", exact: true });
+        await description.fill("Bring gloves.");
+        await page.getByRole("button", { name: "Write with AI" }).press("Enter");
+        const composer = page.getByRole("dialog", { name: "Write with AI" });
+        await composer.getByLabel("Tone").selectOption("energetic");
+        await composer.getByLabel("Length").selectOption("brief");
+        await composer.getByRole("button", { name: "Generate draft" }).click();
+        await composer.getByRole("button", { name: "Use draft" }).click();
+        await expect(description).toHaveValue("Practice balanced movement with focused one-to-one drills.");
+        await page.getByRole("button", { name: "Undo AI draft" }).click();
+        await expect(description).toHaveValue("Bring gloves.");
+        await page.getByRole("button", { name: "Save session", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Save session", exact: true })).toBeDisabled();
+        await page.getByRole("button", { name: "Retry the same save" }).click();
+        await expect(page.getByRole("heading", { name: "Fixture private footwork" })).toBeVisible();
+        assert.equal(catalogCommands.length, 2);
+        assert.deepEqual(catalogCommands[1], catalogCommands[0]);
+        record("private creation saves through an exact retry and AI draft insertion can be undone (explicit response fixtures)");
         for (const [kind, title] of [["class", "Create a group class"], ["event", "Create an event"]]) {
           await open("/coach/events/new?kind=" + kind);
           const query = new URL(page.url()).searchParams;

@@ -21,6 +21,8 @@ import "@/features/coaches/public-schedule.css";
 import "@/features/coaches/website/coach-media.css";
 import { calendarDate } from "@/domain/coach-calendar";
 import { coachRedirectHref } from "@/domain/coach-public-url";
+import { coachCommunityMembership } from "@/server/coaches/community-service";
+import { CoachCommunity } from "@/features/coaches/website/coach-community";
 import {
   publicScheduleSelection,
   publicScheduleSlots,
@@ -43,7 +45,7 @@ export async function loadCoachPagePresentation(
   } catch {
     catalogUnavailable = true;
   }
-  const [reviews, groups, summary, media] = await Promise.all([
+  const [reviews, groups, summary, media, community] = await Promise.all([
     publicCoachReviews(slug, null),
     publicCoachWebsiteGroups(slug),
     publicPrivateScheduleSummary(
@@ -53,6 +55,7 @@ export async function loadCoachPagePresentation(
       state.databaseTime,
     ),
     currentPublicCoachMedia(slug),
+    schedulePath ? null : coachCommunityMembership(slug),
   ]);
   const path = schedulePath ?? state.coach.publicPath ?? `/coaches/${slug}`;
   const selection = publicScheduleSelection(query.date, state.databaseTime);
@@ -85,6 +88,19 @@ export async function loadCoachPagePresentation(
       reviews,
       groups,
       media,
+      community:
+        community && community.status !== "owner" ? (
+          <CoachCommunity
+            key={
+              community.status === "ready"
+                ? `${community.scope}:${community.revision}:${community.followRevision}`
+                : community.status
+            }
+            slug={slug}
+            pathname={path}
+            initial={community}
+          />
+        ) : null,
       origin: publicWebsiteOrigin(),
       ownProfile:
         actor.status === "authorized" &&

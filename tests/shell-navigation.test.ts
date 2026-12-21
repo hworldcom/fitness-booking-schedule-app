@@ -106,14 +106,14 @@ test("athlete view keeps Home first and direct booking access for every account"
       "/sessions",
       "/sessions/preview",
       "/sessions/groups/example",
-      "/my-coaches",
-      "/my-coaches/history",
+      "/my-communities",
+      "/my-communities/history",
     ]) {
       const expected = [
         { label: "Home", href: "/" },
         { label: "My training", href: "/sessions/calendar" },
         { label: "Bookings", href: "/sessions" },
-        { label: "My coaches", href: "/my-coaches" },
+        { label: "My communities", href: "/my-communities" },
       ];
       assert.deepEqual(
         navigationForActor(actor, path, "athlete").map(({ label, href }) => ({
@@ -173,7 +173,7 @@ test("coach view exclusively exposes its existing authorized workspace", () => {
       navigationForActor(authorizedActor(status), "/coach", "coach").map(
         ({ href }) => href,
       ),
-      ["/", "/sessions/calendar", "/sessions", "/my-coaches"],
+      ["/", "/sessions/calendar", "/sessions", "/my-communities"],
     );
   }
 });
@@ -189,7 +189,7 @@ test("workspace routes use exact segment boundaries without confusing public coa
     "/profile-other",
     "/profiles",
     "/sessions-other",
-    "/my-coaches-other",
+    "/my-communities-other",
   ]) {
     assert.deepEqual(
       navigationForActor(actor, path),
@@ -236,7 +236,7 @@ test("public shell mode is restricted to the adopted marketplace routes", () => 
     "/coaches/daniel-park/schedule",
     "/sessions/calendar",
     "/sessions/groups",
-    "/my-coaches",
+    "/my-communities",
     "/events/example/nested",
     "/coach",
     "/profile",

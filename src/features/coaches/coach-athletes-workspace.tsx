@@ -2,18 +2,11 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ClipboardList, UsersRound } from "lucide-react";
+import { UserRoundCheck, UsersRound } from "lucide-react";
 import {
   coachAthletesHref,
   type CoachAthletesSection,
 } from "@/domain/coach-athletes-navigation";
-import {
-  ConnectionRequestCountProvider,
-  ConnectionRequestCountBadge,
-  ConnectionRequestCountRetry,
-  connectionRequestCountLabel,
-  useConnectionRequestCount,
-} from "@/features/connections/connection-request-count";
 
 export function CoachAthletesWorkspace({
   active,
@@ -27,26 +20,22 @@ export function CoachAthletesWorkspace({
   headingActions?: ReactNode;
 }) {
   return (
-    <ConnectionRequestCountProvider role="coach" viewKey={active}>
-      <div className="coach-workspace coach-athletes-workspace">
-        <header className="coach-workspace-header">
-          <div>
-            <span className="eyebrow">YOUR ATHLETES</span>
-            <h1>My athletes</h1>
-          </div>
-          {headingActions && (
-            <div className="coach-workspace-header-actions">
-              {headingActions}
-            </div>
-          )}
-        </header>
-        <CoachAthletesNavigation
-          active={active}
-          navigationDisabled={navigationDisabled}
-        />
-        {children}
-      </div>
-    </ConnectionRequestCountProvider>
+    <div className="coach-workspace coach-athletes-workspace">
+      <header className="coach-workspace-header">
+        <div>
+          <span className="eyebrow">YOUR ATHLETES</span>
+          <h1>My athletes</h1>
+        </div>
+        {headingActions && (
+          <div className="coach-workspace-header-actions">{headingActions}</div>
+        )}
+      </header>
+      <CoachAthletesNavigation
+        active={active}
+        navigationDisabled={navigationDisabled}
+      />
+      {children}
+    </div>
   );
 }
 
@@ -57,7 +46,6 @@ export function CoachAthletesNavigation({
   active: CoachAthletesSection;
   navigationDisabled?: boolean;
 }) {
-  const { count } = useConnectionRequestCount();
   return (
     <nav
       className="workspace-section-navigation"
@@ -66,7 +54,7 @@ export function CoachAthletesNavigation({
       {(
         [
           ["connected", "All athletes", UsersRound],
-          ["requests", "Connection requests", ClipboardList],
+          ["members", "Community members", UserRoundCheck],
         ] as const
       ).map(([section, label, Icon]) => (
         <Link
@@ -75,15 +63,10 @@ export function CoachAthletesNavigation({
           aria-current={
             (
               section === "connected"
-                ? active !== "requests"
+                ? active !== "members"
                 : active === section
             )
               ? "page"
-              : undefined
-          }
-          aria-label={
-            section === "requests"
-              ? connectionRequestCountLabel(count)
               : undefined
           }
           aria-disabled={navigationDisabled || undefined}
@@ -97,10 +80,8 @@ export function CoachAthletesNavigation({
         >
           <Icon size={16} aria-hidden="true" />
           {label}
-          {section === "requests" && <ConnectionRequestCountBadge />}
         </Link>
       ))}
-      <ConnectionRequestCountRetry />
     </nav>
   );
 }

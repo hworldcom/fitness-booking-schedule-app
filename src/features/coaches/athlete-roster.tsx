@@ -5,11 +5,6 @@ import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { loadCoachAthletesAction } from "@/app/coach/athletes/actions";
 import {
-  mutateConnectionAction,
-  type ConnectionActionState,
-} from "@/app/connections/actions";
-import type { ConnectionDecision } from "@/domain/coach-athlete-connections";
-import {
   mergeCoachAthletes,
   type CoachAthlete,
   type CoachAthleteFilter,
@@ -17,17 +12,11 @@ import {
 } from "@/domain/coach-athletes";
 import { useRefreshOnReturn } from "@/components/use-refresh-on-return";
 import { ClientForm } from "@/features/external-clients/client-form";
-import { useConnectionRequestCount } from "@/features/connections/connection-request-count";
 import { CoachAthletesWorkspace } from "./coach-athletes-workspace";
 import { CoachAthleteRosterList } from "./athlete-roster-list";
 import "./athlete-roster.css";
 import "@/features/session-types/session-types.css";
 
-const idle: ConnectionActionState = {
-  status: "idle",
-  message: "",
-  connection: null,
-};
 export function CoachAthleteRoster({
   scope,
   filter,
@@ -91,7 +80,6 @@ function RosterBody({
   onBlockedChange: (blocked: boolean) => void;
 }) {
   const router = useRouter();
-  const { refresh: refreshCount } = useConnectionRequestCount();
   const [page, setPage] = useState(initialPage);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(
@@ -100,16 +88,13 @@ function RosterBody({
   const [notice, setNotice] = useState("");
   const [savedHref, setSavedHref] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
-  const [pendingCommand, setPendingCommand] = useState<
-    readonly [string, string][] | null
-  >(null);
   const [contactPending, setContactPending] = useState(false);
   const [contactDirty, setContactDirty] = useState(false);
   const lock = useRef(false),
     alive = useRef(true),
     root = useRef<HTMLDivElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
-  const blocked = busy || !!pendingCommand || contactPending;
+  const blocked = busy || contactPending;
   const pendingChanged = useCallback(
     (value: boolean) => setContactPending(value),
     [],
@@ -136,13 +121,13 @@ function RosterBody({
       ?.focus();
   }, [addOpen]);
   useEffect(() => {
-    if (!contactDirty && !contactPending && !pendingCommand) return;
+    if (!contactDirty && !contactPending) return;
     const leave = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
     window.addEventListener("beforeunload", leave);
     return () => window.removeEventListener("beforeunload", leave);
-  }, [contactDirty, contactPending, pendingCommand]);
+  }, [contactDirty, contactPending]);
   async function read(append = false) {
     const target = append ? 0 : Math.max(20, page?.items.length ?? 20);
     let cursor = append ? (page?.nextCursor ?? null) : null;
@@ -155,7 +140,6 @@ function RosterBody({
         if (["signed-out", "forbidden", "preview"].includes(result.status)) {
           setDenied(true);
           setPage(null);
-          setPendingCommand(null);
         }
         setError(
           "Athletes could not be refreshed. Previously verified rows are kept when access is still valid.",
@@ -173,8 +157,7 @@ function RosterBody({
     setError("");
   }
   async function refresh(append = false, afterContactSave = false) {
-    if (lock.current || pendingCommand || (addOpen && !afterContactSave))
-      return;
+    if (lock.current || (addOpen && !afterContactSave)) return;
     lock.current = true;
     setBusy(true);
     try {
@@ -188,91 +171,9 @@ function RosterBody({
     }
   }
   useRefreshOnReturn(
-    () => {
-      if (
-        root.current?.querySelector(
-          "details[open], .coach-connection-confirmation",
-        )
-      )
-        return;
-      void refresh();
-    },
+    () => void refresh(),
     !!page && !blocked && !addOpen && !denied && !error,
   );
-  async function mutate(entries: readonly [string, string][]) {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    setSavedHref(null);
-    setPendingCommand(entries);
-    const form = new FormData();
-    for (const [key, value] of entries) form.set(key, value);
-    let result: ConnectionActionState;
-    try {
-      result = await mutateConnectionAction(idle, form);
-    } catch {
-      if (alive.current) {
-        setError(
-          "The outcome is unverified. Retry this same connection action.",
-        );
-        setBusy(false);
-      }
-      lock.current = false;
-      return;
-    }
-    if (!alive.current) {
-      lock.current = false;
-      return;
-    }
-    if (result.status === "unavailable")
-      setError("The outcome is unverified. Retry this same connection action.");
-    else {
-      setPendingCommand(null);
-      refreshCount();
-      if (result.status === "saved") {
-        setNotice(result.message);
-        try {
-          await read();
-        } catch {
-          if (alive.current)
-            setError(
-              "Connection saved, but athletes could not be refreshed. Try again.",
-            );
-        }
-      } else {
-        setError(result.message);
-        if (["signed-out", "forbidden"].includes(result.status)) {
-          setDenied(true);
-          setPage(null);
-        }
-      }
-    }
-    lock.current = false;
-    if (alive.current) setBusy(false);
-  }
-  function connect(athlete: CoachAthlete) {
-    if (blocked || !mayInitiate || !athlete.canSend || !athlete.bookingId)
-      return;
-    void mutate([
-      ["intent", "send"],
-      ["ownerScope", scope],
-      ["bookingId", athlete.bookingId],
-      ["operationId", crypto.randomUUID()],
-      ...(athlete.connection
-        ? [["previousId", athlete.connection.id] as [string, string]]
-        : []),
-    ]);
-  }
-  function decide(athlete: CoachAthlete, intent: ConnectionDecision) {
-    if (blocked || !athlete.connection) return;
-    void mutate([
-      ["intent", intent],
-      ["ownerScope", scope],
-      ["connectionId", athlete.connection.id],
-    ]);
-  }
   function closeAdd() {
     if (contactPending) return;
     if (contactDirty && !confirm("Discard this unsaved athlete?")) return;
@@ -321,11 +222,9 @@ function RosterBody({
             type="button"
             className="button secondary"
             disabled={busy || contactPending}
-            onClick={() =>
-              pendingCommand ? void mutate(pendingCommand) : void refresh()
-            }
+            onClick={() => void refresh()}
           >
-            {pendingCommand ? "Retry same connection action" : "Try again"}
+            Try again
           </button>
         </p>
       )}
@@ -350,8 +249,6 @@ function RosterBody({
             }}
           >
             <option value="all">All athletes</option>
-            <option value="connected">Connected</option>
-            <option value="unconnected">Not connected</option>
             <option value="external">External</option>
           </select>
         </label>
@@ -361,8 +258,6 @@ function RosterBody({
           athletes={page.items}
           busy={blocked || addOpen}
           mayInitiate={mayInitiate}
-          onConnect={connect}
-          onDecision={decide}
         />
       )}
       {page?.nextCursor && (

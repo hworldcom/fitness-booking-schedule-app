@@ -9,24 +9,12 @@ import {
   UsersRound,
 } from "lucide-react";
 import { addCalendarDays, calendarDate } from "@/domain/coach-calendar";
-import type { GroupSession } from "@/domain/group-sessions";
+import type { CoachPublicGroupDate } from "@/coaches/public-website";
 import { BookingDayStrip } from "../booking-day-strip";
 import {
   publicScheduleDateLabel,
   publicScheduleTimeLabel,
 } from "../public-schedule-model";
-
-type GroupScheduleItem = Pick<
-  GroupSession,
-  | "slug"
-  | "title"
-  | "discipline"
-  | "intendedLevel"
-  | "startsAt"
-  | "endsAt"
-  | "priceCents"
-  | "currency"
-> & { venue: Pick<GroupSession["venue"], "name" | "label"> };
 
 function startOfWeek(date: string) {
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
@@ -36,9 +24,9 @@ function startOfWeek(date: string) {
 export function CoachGroupSchedule({
   sessions,
 }: {
-  sessions: readonly GroupScheduleItem[];
+  sessions: readonly CoachPublicGroupDate[];
 }) {
-  const sessionsByDate = new Map<string, GroupScheduleItem[]>();
+  const sessionsByDate = new Map<string, CoachPublicGroupDate[]>();
   for (const session of sessions) {
     const date = calendarDate(session.startsAt);
     const day = sessionsByDate.get(date) ?? [];

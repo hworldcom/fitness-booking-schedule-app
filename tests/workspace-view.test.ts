@@ -26,7 +26,7 @@ test("explicit private routes override preferences; neutral public pages use onl
   for (const path of [
     "/sessions",
     "/sessions/groups/one",
-    "/my-coaches/history",
+    "/my-communities/history",
     "/profile",
     "/profile/details",
   ])

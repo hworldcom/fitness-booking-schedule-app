@@ -32,7 +32,7 @@ test("athlete bookings and personal planning select exactly one desktop/mobile d
     ["/sessions/preview", "/sessions"],
     ["/sessions/preview/booking-id", "/sessions"],
     ["/sessions/calendar-other", "/sessions"],
-    ["/my-coaches/history", "/my-coaches"],
+    ["/my-communities/history", "/my-communities"],
     ["/sessions-other", null],
     ["/coaches/fixture", null],
   ] as const) {

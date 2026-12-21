@@ -34,7 +34,7 @@ export default async function Page({
   const id = eventIdFromSlug(slug);
   if (!id) notFound();
   const [publicState, viewer] = await Promise.all([
-    publicGroupSessions({ action: "detail", args: { slug } }),
+    publicGroupSessions({ action: "detail", args: { slug } }, true),
     athleteEventDetail(id),
   ]);
   const publicSession =
@@ -60,7 +60,12 @@ export default async function Page({
         ← All group sessions
       </Link>
       <header className="events-heading">
-        <span className="eyebrow">{session.discipline} · GROUP SESSION</span>
+        <span className="eyebrow">
+          {session.discipline} ·{" "}
+          {session.audience === "community"
+            ? "COMMUNITY GROUP SESSION"
+            : "GROUP SESSION"}
+        </span>
         <h1>{session.title}</h1>
         <EventStatus session={session} />
         <p>

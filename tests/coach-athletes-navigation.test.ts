@@ -28,8 +28,9 @@ function renderWorkspace(props: Parameters<typeof CoachAthletesWorkspace>[0]) {
   );
 }
 
-test("My athletes keeps its legacy default key for All athletes; only explicit requests selects requests", () => {
+test("My athletes keeps its legacy default key for All athletes; maps community members and keeps the legacy request key for redirect", () => {
   assert.equal(coachAthletesSection("requests"), "requests");
+  assert.equal(coachAthletesSection("members"), "members");
   for (const value of [
     undefined,
     "connected",
@@ -57,15 +58,17 @@ test("My athletes keeps its legacy default key for All athletes; only explicit r
 });
 
 test("My athletes sections preserve URLs, one page heading/current tab and pending-save navigation fences", () => {
-  for (const active of ["connected", "external", "requests"] as const) {
+  for (const active of ["connected", "external", "members"] as const) {
     const html = renderWorkspace({ active });
     assert.deepEqual(
       [...html.matchAll(/href="([^"]+)"/g)].map((x) => x[1]),
-      ["/coach/athletes", "/coach/athletes?section=requests"],
+      ["/coach/athletes", "/coach/athletes?section=members"],
     );
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
     assert.equal((html.match(/<h1>/g) ?? []).length, 1);
     assert.ok(html.includes("All athletes"));
+    assert.ok(html.includes("Community members"));
+    assert.doesNotMatch(html, /Connection requests/);
     assert.doesNotMatch(html, /Connected athletes|>External athletes</);
   }
   const blocked = renderWorkspace({

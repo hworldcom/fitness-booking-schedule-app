@@ -2,6 +2,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { SessionActorBoundary } from "./actor-boundary";
+import {
+  SessionCreationControls,
+  SessionCreationPreview,
+} from "./session-creation-layout";
+import { SessionDescriptionTools } from "./session-description-tools";
 import { useRefreshOnReturn } from "@/components/use-refresh-on-return";
 import { useAssistantCommit } from "@/components/use-assistant-commit";
 import { COACH_CALENDAR_HREF } from "@/domain/coach-workspace";
@@ -46,12 +51,16 @@ export function SessionTypeManager({
   const Heading = embedded ? "h2" : "h1";
   return (
     <section
-      className={`session-types-page${embedded ? " schedule-tab-content" : ""}`}
+      className={`session-types-page${embedded ? " schedule-tab-content" : ""}${startPrivate ? " session-types-create" : ""}`}
     >
       <header>
         {!embedded && <Link href={COACH_CALENDAR_HREF}>← Schedule</Link>}
-        <Heading>Session types</Heading>
-        <p>Create classes athletes can choose when requesting a session.</p>
+        <Heading>{startPrivate ? "Create a session" : "Session types"}</Heading>
+        <p>
+          {startPrivate
+            ? "Offer one-to-one training clients can request during your working hours."
+            : "Create classes athletes can choose when requesting a session."}
+        </p>
       </header>
       <SessionActorBoundary>
         {(identity) => <Catalog key={identity} startPrivate={startPrivate} />}
@@ -158,6 +167,15 @@ function Catalog({ startPrivate }: { startPrivate: boolean }) {
     }
   }
   const types = state && "types" in state ? state.types : [];
+  const privateCreation =
+    startPrivate && draft?.revision === -1 && draft.format === "private";
+  const editingLocked = busy || (privateCreation && (!!pending || needsReload));
+  const draftVenue =
+    state && "locations" in state
+      ? state.locations?.find(
+          (location) => location.id === draft?.defaultLocationId,
+        )
+      : undefined;
   return (
     <>
       <div className="session-type-toolbar">
@@ -229,9 +247,10 @@ function Catalog({ startPrivate }: { startPrivate: boolean }) {
       )}
       {draft && (
         <form
-          className="session-type-editor"
+          className={`session-type-editor${privateCreation ? " session-creation-layout" : ""}`}
           onSubmit={(e) => {
             e.preventDefault();
+            if (editingLocked) return;
             void mutate({
               commandId: crypto.randomUUID(),
               action: "save",
@@ -247,134 +266,189 @@ function Catalog({ startPrivate }: { startPrivate: boolean }) {
             });
           }}
         >
-          <h2>
-            {draft.revision < 0 ? "New session type" : `Edit ${draft.name}`}
-          </h2>
-          <label>
-            Name
-            <input
-              required
-              maxLength={80}
-              value={draft.name}
-              disabled={busy}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            />
-          </label>
-          <div className="session-type-fields">
-            <label>
-              Format
-              <select
-                disabled={busy || draft.revision >= 0}
-                aria-label="Format"
-                value={draft.format}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    format: e.target.value as SessionType["format"],
-                  })
+          <div
+            className={privateCreation ? "session-creation-main" : undefined}
+          >
+            {privateCreation ? (
+              <SessionCreationControls
+                format="private"
+                locked={busy || !!pending}
+                hasChanges={
+                  !!(
+                    draft.name ||
+                    draft.description ||
+                    draft.defaultLocationId ||
+                    draft.durationMinutes !== 60 ||
+                    draft.color !== "#2563eb" ||
+                    !draft.bookable
+                  )
                 }
-              >
-                <option value="private">Private</option>
-                <option value="group">Group</option>
-              </select>
-            </label>
-            <label>
-              Duration
-              <select
-                disabled={busy}
-                aria-label="Duration"
-                value={draft.durationMinutes}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    durationMinutes: Number(
-                      e.target.value,
-                    ) as SessionType["durationMinutes"],
-                  })
-                }
-              >
-                {SESSION_DURATIONS.map((n) => (
-                  <option key={n} value={n}>
-                    {n} minutes
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Calendar color
+              />
+            ) : (
+              <h2>
+                {draft.revision < 0 ? "New session type" : `Edit ${draft.name}`}
+              </h2>
+            )}
+            <label
+              className={privateCreation ? "session-creation-title" : undefined}
+            >
+              Name
               <input
-                type="color"
-                disabled={busy}
-                value={draft.color}
-                onChange={(e) => setDraft({ ...draft, color: e.target.value })}
+                required
+                maxLength={80}
+                value={draft.name}
+                disabled={editingLocked}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               />
             </label>
+            <div className="session-type-fields">
+              {!privateCreation && (
+                <label>
+                  Format
+                  <select
+                    disabled={editingLocked || draft.revision >= 0}
+                    aria-label="Format"
+                    value={draft.format}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        format: e.target.value as SessionType["format"],
+                      })
+                    }
+                  >
+                    <option value="private">Private</option>
+                    <option value="group">Group</option>
+                  </select>
+                </label>
+              )}
+              <label>
+                Duration
+                <select
+                  disabled={editingLocked}
+                  aria-label="Duration"
+                  value={draft.durationMinutes}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      durationMinutes: Number(
+                        e.target.value,
+                      ) as SessionType["durationMinutes"],
+                    })
+                  }
+                >
+                  {SESSION_DURATIONS.map((n) => (
+                    <option key={n} value={n}>
+                      {n} minutes
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Calendar color
+                <input
+                  type="color"
+                  disabled={editingLocked}
+                  value={draft.color}
+                  onChange={(e) =>
+                    setDraft({ ...draft, color: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+            <label>
+              Description
+              <textarea
+                rows={3}
+                maxLength={1000}
+                disabled={editingLocked}
+                value={draft.description}
+                onChange={(e) =>
+                  setDraft({ ...draft, description: e.target.value })
+                }
+              />
+            </label>
+            {privateCreation && !editingLocked && (
+              <SessionDescriptionTools
+                format="private"
+                name={draft.name}
+                description={draft.description}
+                onUse={(value) => setDraft({ ...draft, description: value })}
+              />
+            )}
+            <label>
+              Default venue
+              <select
+                disabled={editingLocked}
+                aria-label="Default venue"
+                value={draft.defaultLocationId ?? ""}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    defaultLocationId: e.target.value || null,
+                  })
+                }
+              >
+                <option value="">Choose when scheduling</option>
+                {state &&
+                  "types" in state &&
+                  state.locations?.map((l) => (
+                    <option value={l.id} key={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="session-type-check">
+              <input
+                type="checkbox"
+                disabled={editingLocked}
+                checked={draft.bookable}
+                onChange={(e) =>
+                  setDraft({ ...draft, bookable: e.target.checked })
+                }
+              />
+              {draft.format === "group"
+                ? "Allow new group registrations"
+                : "Allow athletes to request this session"}
+            </label>
+            <p>
+              Changes close pending requests for the previous version. Confirmed
+              sessions keep their reviewed details.
+            </p>
+            <div className="session-type-toolbar">
+              <button disabled={editingLocked} className="button dark">
+                {privateCreation ? "Save session" : "Save type"}
+              </button>
+              <button
+                disabled={editingLocked}
+                type="button"
+                className="button secondary"
+                onClick={() => setDraft(null)}
+              >
+                Discard changes
+              </button>
+            </div>
           </div>
-          <label>
-            Description
-            <textarea
-              rows={3}
-              maxLength={1000}
-              disabled={busy}
-              value={draft.description}
-              onChange={(e) =>
-                setDraft({ ...draft, description: e.target.value })
-              }
-            />
-          </label>
-          <label>
-            Default venue
-            <select
-              disabled={busy}
-              aria-label="Default venue"
-              value={draft.defaultLocationId ?? ""}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  defaultLocationId: e.target.value || null,
-                })
+          {privateCreation && (
+            <SessionCreationPreview
+              kind="Private session"
+              title={draft.name}
+              description={draft.description}
+              venue={draftVenue?.name}
+              timing={`${draft.durationMinutes} minutes · One-to-one training`}
+              booking={
+                draft.bookable
+                  ? "Clients request a time during your working hours."
+                  : "This session is closed to new requests."
               }
             >
-              <option value="">Choose when scheduling</option>
-              {state &&
-                "types" in state &&
-                state.locations?.map((l) => (
-                  <option value={l.id} key={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label className="session-type-check">
-            <input
-              type="checkbox"
-              disabled={busy}
-              checked={draft.bookable}
-              onChange={(e) =>
-                setDraft({ ...draft, bookable: e.target.checked })
-              }
-            />
-            {draft.format === "group"
-              ? "Allow new group registrations"
-              : "Allow athletes to request this class"}
-          </label>
-          <p>
-            Changes close pending requests for the previous version. Confirmed
-            sessions keep their reviewed details.
-          </p>
-          <div className="session-type-toolbar">
-            <button disabled={busy} className="button dark">
-              Save type
-            </button>
-            <button
-              disabled={busy}
-              type="button"
-              className="button secondary"
-              onClick={() => setDraft(null)}
-            >
-              Discard changes
-            </button>
-          </div>
+              <p className="session-creation-preview-note">
+                <Link href="/coach?view=schedule&section=availability">
+                  Manage working hours
+                </Link>
+              </p>
+            </SessionCreationPreview>
+          )}
         </form>
       )}
       {review && (

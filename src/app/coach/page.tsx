@@ -1,5 +1,4 @@
 import { CoachBookingsLegacyRedirect } from "@/features/coaches/coach-bookings-legacy-redirect";
-import { connectionWorkspaceVersion } from "@/server/connections/workspace-version";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -17,9 +16,7 @@ import {
 import { loadAvailabilityEditor } from "@/server/coaches/availability-editor-service";
 import { CoachAvailabilityPanel } from "@/features/coaches/coach-availability-panel";
 import { CoachApplicationGate } from "@/features/coaches/coach-application-gate";
-import { ConnectionWorkspace } from "@/features/connections/connection-workspace";
-import { UNAVAILABLE_CONNECTION_PAGES } from "@/features/connections/connection-model";
-import "@/features/connections/connections.css";
+import { CoachClientCards } from "@/features/coaches/coach-client-cards";
 import { CoachBookingRequestQueue } from "@/features/coaches/coach-booking-request-queue";
 import { resolveCoachWorkspaceView } from "@/features/coaches/coach-workspace-view";
 import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
@@ -173,19 +170,10 @@ export default async function Page({
           selectedSlotId={occurrence}
         />
       ) : (
-        <ConnectionWorkspace
-          role="coach"
-          view="sessions"
+        <CoachClientCards
+          key={state.actorScope}
           bookings={coachBookings}
           referenceTime={new Date().toISOString()}
-          initialPages={UNAVAILABLE_CONNECTION_PAGES}
-          key={state.actorScope}
-          sourceVersion={connectionWorkspaceVersion(state.actorScope, "coach", [
-            coachBookings,
-            coachRequestPage,
-            state.coachAccess.status,
-          ])}
-          mayInitiate={mayInitiate}
         />
       )}
     </div>

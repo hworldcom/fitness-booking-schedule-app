@@ -76,9 +76,9 @@ const clientNavigation = {
   Icon: CalendarCheck2,
 };
 
-const myCoachesNavigation = {
-  label: "My coaches",
-  href: "/my-coaches",
+const myCommunitiesNavigation = {
+  label: "My communities",
+  href: "/my-communities",
   Icon: UsersRound,
 };
 
@@ -145,7 +145,7 @@ function allNavigationForActor(
           publicNavigationBeforeAccount[0],
           clientNavigation,
           athleteBookingsNavigation,
-          myCoachesNavigation,
+          myCommunitiesNavigation,
           messagesNavigation,
         ];
   }
@@ -158,7 +158,7 @@ function allNavigationForActor(
       (!isCoachWorkspacePath(path) &&
         !isNavigationHrefActive(path, clientNavigation.href) &&
         !isNavigationHrefActive(path, athleteBookingsNavigation.href) &&
-        !isNavigationHrefActive(path, myCoachesNavigation.href) &&
+        !isNavigationHrefActive(path, myCommunitiesNavigation.href) &&
         !isNavigationHrefActive(path, accountProfileNavigation.href)) ||
       !["/explore", "/events", howItWorksNavigation.href].includes(href),
   );

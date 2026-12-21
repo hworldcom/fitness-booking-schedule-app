@@ -43,6 +43,15 @@ try {
     "dir",
   );
   await rm(path.join(scratch, "src/proxy.ts"));
+  const fixtureConfig = path.join(scratch, "next.config.ts");
+  await writeFile(
+    fixtureConfig,
+    (await readFile(fixtureConfig, "utf8")).replace(
+      "export default nextConfig;",
+      `nextConfig.webpack = (config) => { config.cache = { type: "memory" }; return config; };
+export default nextConfig;`,
+    ),
+  );
   await mkdir(path.join(scratch, "src/tests-fixtures"), { recursive: true });
   for (const name of ["coach-athletes-auth.ts", "coach-athletes-services.ts"])
     await cp(
@@ -88,6 +97,63 @@ try {
       'export async function GET(){return Response.json({status:"unavailable"},{status:503,headers:{"cache-control":"private, no-store"}})}',
     );
   }
+  await writeFile(
+    path.join(scratch, "src/tests-fixtures/community-directories.ts"),
+    `import { cookies } from "next/headers";
+    import { fixtureScenario, initialAuthorizationState } from "./coach-athletes-auth";
+    const memberId = "28800000-0000-4000-8000-000000000650";
+    const operationId = "28800000-0000-4000-8000-000000000651";
+    const scope = "a".repeat(64);
+    export async function ownedCommunityMembers() {
+      const { fault } = await fixtureScenario();
+      if (fault === "community-unavailable") return { status: "unavailable" as const };
+      const approved = (await cookies()).get("mov440-approved")?.value === "yes";
+      const items = [{ id: "fixture-member", name: "Fixture Community Member" }];
+      if (approved) items.push({ id: memberId, name: "Fixture Join Request" });
+      return { status: "ready" as const, page: { items, nextCursor: null },
+        requests: { items: approved ? [] : [{ id: memberId, name: "Fixture Join Request", revision: 1, operationId }], nextCursor: null },
+        decisionScope: scope };
+    }
+    export async function decideCommunityRequest(command: { memberId: string; scope: string; revision: number; intent: string }) {
+      if (command.memberId !== memberId || command.scope !== scope || command.revision !== 1 || command.intent !== "approve") return "conflict" as const;
+      (await cookies()).set("mov440-approved", "yes");
+      return "saved" as const;
+    }
+    export async function coachCommunityMembership(_slug: string, command?: { intent: string; scope: string }) {
+      const { session } = await initialAuthorizationState();
+      if (session.status !== "signed-in") return { status: "signed-out" as const };
+      const jar = await cookies();
+      if (command && command.scope !== scope) return { status: "forbidden" as const };
+      if (command?.intent === "request") jar.set("mov440-pending", "yes");
+      if (command?.intent === "withdraw") jar.delete("mov440-pending");
+      if (command?.intent === "follow") jar.set("mov440-following", "yes");
+      if (command?.intent === "unfollow") jar.delete("mov440-following");
+      const following = jar.get("mov440-following")?.value === "yes";
+      const requestStatus = jar.get("mov440-pending")?.value === "yes" ? "pending" as const : null;
+      return { status: "ready" as const, requestStatus, following, member: false,
+        followRevision: following ? 1 : 0, followOperationId: operationId, revision: requestStatus ? 1 : 0, operationId, scope };
+    }
+    export async function joinedCommunities(_after: unknown, view = "joined") {
+      const { session, actor } = await initialAuthorizationState();
+      if (session.status !== "signed-in" || actor.status !== "authorized") return { status: "signed-out" as const };
+      return { status: "ready" as const, subject: session.subject,
+        actorIdentity: [actor.profile.slug, actor.demoRun.slug, actor.role].join(":"),
+        page: { items: [{
+        id: "fixture-community", slug: "fixture-coach", name: view === "following" ? "Followed Coach" : "Fixture Coach",
+        membership: { status: "ready" as const, member: view === "joined", revision: 1, scope, operationId, requestStatus: null,
+          following: view === "following", followRevision: 1, followOperationId: operationId }
+      }], nextCursor: null } };
+    }`,
+  );
+  const communityControls = path.join(scratch, "src/app/coach/qa-community");
+  await mkdir(communityControls, { recursive: true });
+  await writeFile(path.join(communityControls, "page.tsx"), `
+    import { CoachCommunity } from "@/features/coaches/website/coach-community";
+    import { coachCommunityMembership } from "@/tests-fixtures/community-directories";
+    import "@/features/coaches/website/public-coach-website.css";
+    export default async function Page() {
+      return <CoachCommunity slug="fixture-coach" pathname="/coach/qa-community" initial={await coachCommunityMembership("fixture-coach")} />;
+    }`);
   const rosterFile = path.join(
     scratch,
     "src/features/coaches/athlete-roster.tsx",
@@ -101,6 +167,8 @@ try {
   );
   for (const name of [
     "src/app/coach/athletes/page.tsx",
+    "src/app/my-communities/page.tsx",
+    "src/app/_coaches/community-actions.ts",
     "src/app/coach/athletes/actions.ts",
     "src/app/connections/actions.ts",
     "src/app/api/connections/pending-count/route.ts",
@@ -109,6 +177,10 @@ try {
     await writeFile(
       file,
       (await readFile(file, "utf8"))
+        .replaceAll(
+          'from "@/server/coaches/community-service"',
+          'from "@/tests-fixtures/community-directories"',
+        )
         .replaceAll(
           'from "@/server/coaches/service"',
           'from "@/tests-fixtures/coach-athletes-services"',
@@ -169,7 +241,9 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
   browser = await chromium.launch({ channel: "chrome", headless: true });
-  for (const width of [1440, 375, 320]) {
+  const widths = process.argv.includes("--mobile-only") ? [375, 320] : [1440, 375, 320];
+  const communityOnly = process.argv.includes("--community-only");
+  for (const width of widths) {
     await rm(env.MOV288_UI_STORE, { force: true });
     const context = await browser.newContext({
         viewport: { width, height: 1000 },
@@ -188,6 +262,60 @@ try {
       await page.locator(".coach-athlete-roster-row").first().waitFor();
       await page.waitForFunction(() => window.__mov288RosterReady === true);
     };
+    async function checkCommunity() {
+      if (communityOnly) await page.goto(base + "/coach/athletes?section=members");
+      else await page.getByRole("link", { name: "Community members", exact: true }).press("Enter");
+      await expect(page.getByRole("region", { name: "Community members" })).toContainText("Fixture Community Member");
+      const requests = page.getByRole("region", { name: "Join requests" });
+      await expect(requests).toContainText("Fixture Join Request");
+      await requests.getByRole("button", { name: "Approve" }).press("Enter");
+      await expect(requests).toContainText("No pending join requests");
+      await expect(page.getByRole("region", { name: "Community members" })).toContainText("Fixture Join Request");
+      await expect(page.getByRole("link", { name: "Connection requests" })).toHaveCount(0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await cookie("fault", "community-unavailable");
+      await page.reload();
+      await expect(page.getByRole("region", { name: "Community members" })).toContainText("We couldn’t verify your community members.");
+      await cookie("fault", "none");
+      await page.getByRole("link", { name: "Try again" }).press("Enter");
+      await expect(page.getByRole("region", { name: "Community members" })).toContainText("Fixture Community Member");
+      await page.goto(base + "/coach/athletes?section=requests");
+      await expect(page).toHaveURL(base + "/coach/athletes?section=members");
+      await page.goto(base + "/my-coaches");
+      await expect(page).toHaveURL(base + "/my-communities");
+      await expect(page.getByRole("heading", { name: "My communities" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Fixture Coach" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Leave community" })).toBeVisible();
+      await page.getByRole("link", { name: "Following", exact: true }).press("Enter");
+      await expect(page.getByRole("link", { name: "Followed Coach" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Unfollow" })).toBeVisible();
+      await page.goto(base + "/coach/qa-community");
+      await page.getByRole("button", { name: "Follow", exact: true }).press("Enter");
+      await expect(page.getByRole("button", { name: "Unfollow" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Request to join" })).toBeVisible();
+      await page.getByRole("button", { name: "Request to join" }).press("Enter");
+      await expect(page.getByRole("region", { name: "Coach community" }).getByRole("status")).toContainText("Request pending");
+      await page.getByRole("button", { name: "Withdraw request" }).press("Enter");
+      await expect(page.getByRole("button", { name: "Request to join" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Unfollow" })).toBeVisible();
+      await page.goto(base + "/my-communities");
+      await expect(page.getByRole("link", { name: "Fixture Coach" })).toBeVisible();
+
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await cookie("actor", "other");
+      await page.waitForFunction(() => typeof window.__mov288AccountCheck === "function");
+      await page.evaluate(() => window.__mov288AccountCheck());
+      await expect(page.getByRole("link", { name: "Fixture Coach" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Reload My communities" })).toBeVisible();
+      await cookie("actor", "owner");
+    }
+    if (communityOnly) {
+      await checkCommunity();
+      checks.push(`${width}: community approval, follow/request controls, account switch and legacy redirects`);
+      console.log("PASS " + checks.at(-1));
+      await context.close();
+      continue;
+    }
     await open();
     await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(20);
     assert.equal(
@@ -198,7 +326,7 @@ try {
       2,
     );
     const external = page.getByRole("article", {
-      name: "Another test, External athlete",
+      name: "Another test",
       exact: true,
     });
     await expect(
@@ -224,7 +352,7 @@ try {
     await page.goBack();
     await expect(
       page.getByRole("button", { name: "Connect", exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     const before = JSON.parse(
       await readFile(env.MOV288_UI_STORE, "utf8"),
     ).reads;
@@ -242,7 +370,7 @@ try {
     ).toBeVisible();
     await expect(
       page.getByRole("article", {
-        name: "Alex Morgan, Not connected",
+        name: "Alex Morgan",
         exact: true,
       }),
     ).toBeVisible();
@@ -251,75 +379,8 @@ try {
     await expect(
       page.getByRole("alert").filter({ hasText: "could not be refreshed" }),
     ).toHaveCount(0);
-    await page
-      .getByRole("button", { name: "Manage Maya Patel", exact: true })
-      .count()
-      .then(async (count) => {
-        if (count)
-          await page
-            .getByRole("button", { name: "Manage Maya Patel", exact: true })
-            .click();
-        else
-          await page.locator('summary[aria-label="Manage Maya Patel"]').click();
-      });
-    await page.getByRole("button", { name: "Disconnect", exact: true }).click();
-    const paused = JSON.parse(
-      await readFile(env.MOV288_UI_STORE, "utf8"),
-    ).reads;
-    await returnToVisiblePage(page);
-    await page.waitForTimeout(300);
-    assert.equal(
-      JSON.parse(await readFile(env.MOV288_UI_STORE, "utf8")).reads,
-      paused,
-    );
-    await page
-      .getByRole("button", { name: "Stay connected", exact: true })
-      .click();
-    await page.locator('summary[aria-label="Manage Maya Patel"]').click();
-    await cookie("fault", "mutation-lost");
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
-    await expect(
-      page.getByRole("button", {
-        name: "Retry same connection action",
-        exact: true,
-      }),
-    ).toBeVisible();
-    const count = JSON.parse(await readFile(env.MOV288_UI_STORE, "utf8")).reads;
-    await returnToVisiblePage(page);
-    await page.waitForTimeout(250);
-    assert.equal(
-      JSON.parse(await readFile(env.MOV288_UI_STORE, "utf8")).reads,
-      count,
-    );
-    await cookie("fault", "none");
-    await page
-      .getByRole("button", {
-        name: "Retry same connection action",
-        exact: true,
-      })
-      .click();
-    await expect(
-      page.getByRole("article", {
-        name: "Alex Morgan, Request sent",
-        exact: true,
-      }),
-    ).toBeVisible();
-    const sends = JSON.parse(
-      await readFile(env.MOV288_UI_STORE, "utf8"),
-    ).commands.filter((r) => r.intent === "send");
-    assert.deepEqual(sends.at(-1), sends.at(-2));
-    assert.ok(sends.at(-1).ownerScope);
-    await page.getByRole("link", { name: /Connection requests, / }).click();
-    await expect(
-      page.getByRole("heading", { name: "Connection requests", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "All athletes", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("link", { name: "All athletes", exact: true }).click();
-    await expect(
-      page.getByRole("combobox", { name: "Athlete status" }),
-    ).toBeVisible();
+    await checkCommunity();
+    await open();
     await page
       .getByRole("button", { name: "Add athlete", exact: true })
       .focus();
@@ -496,7 +557,7 @@ try {
       assert.equal(await page.locator(".coach-athlete-roster-row").count(), 0);
     }
     checks.push(
-      `${width}: roster/filter/paging/history, external distinction, one guarded return, failed-read retention, disconnect/draft/unknown-write protection, exact retries, request tab, coach booking cleanup and owner clearing`,
+      `${width}: roster/filter/paging/history, external distinction, one guarded return, failed-read retention, approved community access, independent following, membership navigation and legacy-route redirects, draft/unknown-write protection, exact retries, coach booking cleanup and owner clearing`,
     );
     console.log("PASS " + checks.at(-1));
     await context.close();

@@ -1,5 +1,6 @@
 import "server-only";
 import { parseGroupSessionResult } from "@/domain/group-sessions";
+import type { EventCardPresentation } from "@/domain/event-banners";
 import { eventListQuery, eventQueryKey } from "@/events/queries";
 import type { EventFilters, EventDirectoryPage } from "@/events/contracts";
 import { publicGroupSessions } from "./service";
@@ -9,22 +10,37 @@ export async function publicEventDirectory(
   filters: EventFilters,
 ): Promise<EventDirectoryPage | { status: "unavailable" }> {
   try {
-    const result = await publicGroupSessions(eventListQuery(filters));
+    const result = await publicGroupSessions(eventListQuery(filters), true);
     if (result.status !== "ready") return { status: "unavailable" };
     const page = parseGroupSessionResult("public-list", result.value);
+    const publicItems = page.items.filter(
+      (item) => item.audience !== "community",
+    );
     const media = await publicEventPresentations(
-      page.items.map((item) => item.id),
+      publicItems.map((item) => item.id),
     );
     if (media.status !== "ready") return { status: "unavailable" };
     // A session can cease being public between the two authoritative reads.
     // Fail this batch so a missing item cannot corrupt the fixed-size cursor contract.
-    if (page.items.some((item) => !media.presentations.has(item.id)))
+    if (publicItems.some((item) => !media.presentations.has(item.id)))
       return { status: "unavailable" };
+    const presentations = new Map<string, EventCardPresentation>(
+      media.presentations,
+    );
+    for (const item of page.items) {
+      if (item.audience !== "community") continue;
+      presentations.set(item.id, {
+        coachHref: `/coaches/${item.coach.slug}`,
+        portraitUrl: null,
+        coachBanner: null,
+        eventBanner: null,
+      });
+    }
     return {
       status: "ready",
       queryKey: eventQueryKey(filters),
       page,
-      presentations: Object.fromEntries(media.presentations),
+      presentations: Object.fromEntries(presentations),
     };
   } catch {
     return { status: "unavailable" };

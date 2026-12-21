@@ -482,6 +482,20 @@
   }
 }
 
+@media (760px < width <= 900px) {
+  .authenticated-topbar-context {
+    min-width: 0;
+  }
+
+  .authenticated-topbar .header-messages-label {
+    display: none;
+  }
+
+  .authenticated-topbar .header-right {
+    gap: 8px;
+  }
+}
+
 @media (max-width: 760px) {
   .authenticated-app-main {
     margin-left: 0;

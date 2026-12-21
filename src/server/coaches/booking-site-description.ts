@@ -6,6 +6,10 @@ import {
   type BookingSiteDescriptionResult,
 } from "@/domain/booking-site-description";
 import {
+  sessionDescriptionLimit,
+  type SessionDescriptionInput,
+} from "@/domain/session-description";
+import {
   AssistantError,
   assistantUntil,
   type AssistantDependencies,
@@ -20,14 +24,18 @@ type DraftDependencies = Pick<
   "authorize" | "reserve" | "settle" | "command"
 > & { checkBudgetWorker(): Promise<void> };
 
-export async function generateBookingSiteDescription(
-  { requestId, name, description, notes }: BookingSiteDescriptionInput,
+export async function generateDescriptionDraft(
+  {
+    requestId,
+    ...source
+  }: BookingSiteDescriptionInput | SessionDescriptionInput,
   signal: AbortSignal,
   dependencies: DraftDependencies,
   provider: AssistantProvider,
   pressure: (scope: string) => () => void,
   timing?: Pick<MessageTiming, "mark">,
 ) {
+  const sessionFormat = "format" in source ? source.format : null;
   if (signal.aborted) throw new AssistantError("cancelled");
   timing?.mark("runtime-authorize");
   const principal = await assistantUntil(signal, dependencies.authorize());
@@ -35,9 +43,9 @@ export async function generateBookingSiteDescription(
   try {
     timing?.mark("prepare");
     const prepared = provider.prepare(
-      [{ role: "user", text: JSON.stringify({ name, description, notes }) }],
+      [{ role: "user", text: JSON.stringify(source) }],
       [],
-      "booking-description",
+      sessionFormat ? "session-description" : "booking-description",
     );
     if (!prepared.countInput || signal.aborted)
       throw new AssistantError("unavailable");
@@ -72,7 +80,7 @@ export async function generateBookingSiteDescription(
     const operation = dependencies.command(
       principal,
       requestId,
-      "booking-site-description",
+      sessionFormat ? "session-description" : "booking-site-description",
     );
     if (signal.aborted) throw new AssistantError("cancelled");
     timing?.mark("admission");
@@ -127,7 +135,10 @@ export async function generateBookingSiteDescription(
     const text = suggestion.trim();
     if (
       !text ||
-      text.length > bookingSiteDescriptionLimit ||
+      text.length >
+        (sessionFormat
+          ? sessionDescriptionLimit(sessionFormat)
+          : bookingSiteDescriptionLimit) ||
       terminal.calls.length
     )
       throw new AssistantError("unavailable");
@@ -145,6 +156,8 @@ export async function generateBookingSiteDescription(
   }
 }
 
+export { generateDescriptionDraft as generateBookingSiteDescription };
+
 const headers = {
   "cache-control": "private, no-store",
   vary: "Cookie",
@@ -155,15 +168,12 @@ function reply(result: BookingSiteDescriptionResult, status = 200) {
   return Response.json(result, { status, headers });
 }
 
-export async function bookingSiteDescriptionHttp(
+export async function descriptionDraftHttp<Input>(
   request: Request,
   origin: string | undefined,
-  generate:
-    | ((
-        input: BookingSiteDescriptionInput,
-        signal: AbortSignal,
-      ) => Promise<string>)
-    | null,
+  generate: ((input: Input, signal: AbortSignal) => Promise<string>) | null,
+  parse: (value: unknown) => Input | null,
+  bodyLimit = 8 * 1024,
 ) {
   if (!origin) return reply({ status: "unavailable" }, 503);
   if (request.headers.get("origin") !== origin)
@@ -176,7 +186,7 @@ export async function bookingSiteDescriptionHttp(
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30000)]);
   const bytes = await boundedRequestBody(
     request,
-    8 * 1024,
+    bodyLimit,
     AbortSignal.any([signal, AbortSignal.timeout(5000)]),
   );
   if (!bytes?.length) return reply({ status: "invalid" }, 400);
@@ -186,7 +196,7 @@ export async function bookingSiteDescriptionHttp(
   } catch {
     return reply({ status: "invalid" }, 400);
   }
-  const input = parseBookingSiteDescriptionInput(value);
+  const input = parse(value);
   if (!input) return reply({ status: "invalid" }, 400);
   if (!generate) return reply({ status: "disabled" }, 503);
 
@@ -207,4 +217,22 @@ export async function bookingSiteDescriptionHttp(
         return reply({ status: "unavailable" }, 503);
     }
   }
+}
+
+export function bookingSiteDescriptionHttp(
+  request: Request,
+  origin: string | undefined,
+  generate:
+    | ((
+        input: BookingSiteDescriptionInput,
+        signal: AbortSignal,
+      ) => Promise<string>)
+    | null,
+) {
+  return descriptionDraftHttp(
+    request,
+    origin,
+    generate,
+    parseBookingSiteDescriptionInput,
+  );
 }

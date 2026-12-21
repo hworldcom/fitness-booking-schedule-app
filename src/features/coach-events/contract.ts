@@ -3,6 +3,10 @@ import {
   type GroupCursor,
   type GroupSession,
 } from "@/domain/group-sessions";
+import {
+  groupOccurrenceDates,
+  parseGroupRecurrence,
+} from "@/domain/group-recurrence";
 import type { EventSearch, OwnerMutation } from "@/events/contracts";
 
 export const DRAFT_FIELDS = [
@@ -19,7 +23,14 @@ export const DRAFT_FIELDS = [
   "price",
 ] as const;
 
-export type DraftValues = Record<(typeof DRAFT_FIELDS)[number], string>;
+const RECURRENCE_FIELDS = [
+  "recurrenceMode",
+  "recurrenceWeekdays",
+  "recurrenceUntil",
+  "recurrenceLead",
+] as const;
+export type DraftValues = Record<(typeof DRAFT_FIELDS)[number], string> &
+  Partial<Record<(typeof RECURRENCE_FIELDS)[number] | "audience", string>>;
 
 export type DraftFormState = {
   issue: string | null;
@@ -115,12 +126,26 @@ export function draftValues(session?: GroupSession): DraftValues {
     minimumParticipants: String(session?.minimumParticipants ?? 2),
     maximumParticipants: String(session?.maximumParticipants ?? 10),
     price: session ? (session.priceCents / 100).toFixed(2) : "0.00",
+    ...(session?.audience ? { audience: session.audience } : {}),
+    ...(session?.recurrence
+      ? {
+          recurrenceMode: "weekly",
+          recurrenceWeekdays: session.recurrence.weekdays.join(","),
+          recurrenceUntil: session.recurrence.until,
+          recurrenceLead: String(session.recurrence.deadlineHours),
+        }
+      : {}),
   };
 }
 
 export function submittedDraftValues(form: FormData): DraftValues {
   return Object.fromEntries(
-    DRAFT_FIELDS.map((key) => [
+    [
+      ...DRAFT_FIELDS,
+      ...[...RECURRENCE_FIELDS, "audience" as const].filter((key) =>
+        form.has(key),
+      ),
+    ].map((key) => [
       key,
       typeof form.get(key) === "string"
         ? String(form.get(key)).slice(0, key === "description" ? 2000 : 240)
@@ -150,8 +175,30 @@ export function parseOwnerForm(
     intent === "save-draft" && form.has("sessionTypeId")
       ? ["sessionTypeId", "sessionTypeRevision"]
       : [];
+  const recurrenceMode = form.get("recurrenceMode");
+  if (
+    recurrenceMode !== null &&
+    recurrenceMode !== "once" &&
+    recurrenceMode !== "weekly"
+  )
+    return null;
+  const recurrenceKeys =
+    intent === "save-draft" && recurrenceMode === "weekly"
+      ? RECURRENCE_FIELDS
+      : intent === "save-draft" && recurrenceMode === "once"
+        ? ["recurrenceMode"]
+        : [];
+  const audience = form.get("audience");
+  if (
+    audience !== null &&
+    (intent !== "save-draft" ||
+      (audience !== "everyone" && audience !== "community"))
+  )
+    return null;
   const keys = [
+    ...(audience !== null ? ["audience"] : []),
     ...typeKeys,
+    ...recurrenceKeys,
     "intent",
     "sessionId",
     "actorScope",
@@ -182,9 +229,42 @@ export function parseOwnerForm(
     const values = submittedDraftValues(form);
     // Validate original lengths, never silently save truncated form data.
     if (DRAFT_FIELDS.some((key) => form.get(key) !== values[key])) return null;
-    const startsAt = berlinLocalInstant(values.startsAt),
-      endsAt = berlinLocalInstant(values.endsAt),
-      decisionDeadlineAt = berlinLocalInstant(values.decisionDeadlineAt);
+    if (
+      recurrenceKeys.some(
+        (key) => form.get(key) !== values[key as keyof DraftValues],
+      )
+    )
+      return null;
+    const recurrence =
+      recurrenceMode === "weekly"
+        ? parseGroupRecurrence({
+            weekdays: values.recurrenceWeekdays?.split(",").map(Number),
+            until: values.recurrenceUntil,
+            deadlineHours: Number(values.recurrenceLead),
+          })
+        : null;
+    if (recurrenceMode === "weekly" && !recurrence) return null;
+    const requestedFirstDate = values.startsAt.slice(0, 10);
+    const first = recurrence
+      ? groupOccurrenceDates(requestedFirstDate, recurrence)[0]
+      : null;
+    if (
+      recurrence &&
+      (!first || values.endsAt.slice(0, 10) !== requestedFirstDate)
+    )
+      return null;
+    const startsAt = berlinLocalInstant(
+        first ? first + values.startsAt.slice(10) : values.startsAt,
+      ),
+      endsAt = berlinLocalInstant(
+        first ? first + values.endsAt.slice(10) : values.endsAt,
+      ),
+      decisionDeadlineAt =
+        recurrence && startsAt
+          ? new Date(
+              Date.parse(startsAt) - recurrence.deadlineHours * 3_600_000,
+            ).toISOString()
+          : berlinLocalInstant(values.decisionDeadlineAt);
     const priceCents = euroCents(values.price);
     if (
       !startsAt ||
@@ -200,6 +280,8 @@ export function parseOwnerForm(
       return null;
     args = {
       id,
+      ...(audience !== null ? { audience } : {}),
+      ...(recurrenceMode !== null ? { recurrence } : {}),
       ...(typeKeys.length
         ? {
             sessionTypeId: form.get("sessionTypeId") || null,

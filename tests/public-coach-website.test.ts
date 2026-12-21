@@ -302,3 +302,11 @@ test("review response parser bounds pages and strips private identity even from 
     null,
   );
 });
+
+test("the higher Membership tier is visible as coming soon without opening a signup", () => {
+  const match = page().match(
+    /<div class="coach-website-membership">([\s\S]*?)<\/div>/,
+  );
+  assert.match(match?.[1] ?? "", /Membership.*Coming soon/);
+  assert.doesNotMatch(match?.[1] ?? "", /<a |<button|<form/);
+});

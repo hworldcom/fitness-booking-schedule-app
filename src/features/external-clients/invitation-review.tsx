@@ -116,10 +116,10 @@ function Review() {
       {message && <p role="status">{message}</p>}
       {offer?.state === "pending" && (
         <>
-          <h2>{offer.coachName} invited you to connect</h2>
+          <h2>{offer.coachName} invited you to access your sessions</h2>
           <p>
-            Accept to connect with your coach and access your original sessions,
-            plans and shared notes in My training.
+            Accept to access your original sessions, plans and shared notes.
+            Your coach can also schedule future sessions for you.
           </p>
           <p>
             Use the verified email that received this invitation. Opening this
@@ -206,19 +206,11 @@ function Review() {
             your shared session history.
           </p>
           <div className="session-type-toolbar">
-            <a
-              className="button dark"
-              href={
-                signedIn ? "/my-coaches" : "/sign-in?returnTo=%2Fmy-coaches"
-              }
-            >
-              View My coaches
-            </a>
             <Link
-              className="button secondary"
+              className="button dark"
               href={signedIn ? "/sessions" : "/sign-in?returnTo=%2Fsessions"}
             >
-              Open My training
+              View bookings
             </Link>
           </div>
         </>
