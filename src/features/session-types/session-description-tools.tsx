@@ -14,6 +14,45 @@ import {
   type SessionDescriptionInput,
 } from "@/domain/session-description";
 
+function DraftChoices<Value extends string>({
+  label,
+  name,
+  choices,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  name: string;
+  choices: readonly Value[];
+  value: Value;
+  disabled: boolean;
+  onChange: (choice: Value) => void;
+}) {
+  return (
+    <fieldset className="session-description-choices" disabled={disabled}>
+      <legend>{label}</legend>
+      <div>
+        {choices.map((choice) => (
+          <label key={choice}>
+            {/* An empty form owner keeps these dialog choices out of the parent editor submission. */}
+            <input
+              className="sr-only"
+              type="radio"
+              name={name}
+              form=""
+              value={choice}
+              checked={value === choice}
+              onChange={() => onChange(choice)}
+            />
+            <span>{choice.charAt(0).toUpperCase() + choice.slice(1)}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function SessionDescriptionTools({
   format,
   name,
@@ -28,16 +67,17 @@ export function SessionDescriptionTools({
   const heading = useId();
   const modal = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
-  const [tone, setTone] = useState<SessionDescriptionInput["tone"]>("friendly");
+  const [tone, setTone] = useState<SessionDescriptionInput["tone"]>("casual");
   const [length, setLength] =
     useState<SessionDescriptionInput["length"]>("standard");
-  const [notes, setNotes] = useState("");
+  const [experience, setExperience] = useState("");
   const [draft, setDraft] = useState("");
   const [message, setMessage] = useState("");
   const [working, setWorking] = useState(false);
   const [undo, setUndo] = useState<{ before: string; applied: string } | null>(
     null,
   );
+  const notes = experience.trim();
 
   useEffect(() => () => request.current?.abort(), [format, name, description]);
 
@@ -49,8 +89,7 @@ export function SessionDescriptionTools({
   }
 
   async function generate() {
-    if (request.current || !(name.trim() || description.trim() || notes.trim()))
-      return;
+    if (request.current || !notes) return;
     const controller = new AbortController();
     request.current = controller;
     setWorking(true);
@@ -143,55 +182,48 @@ export function SessionDescriptionTools({
             Close
           </button>
         </div>
-        <div className="session-description-dialog-fields">
+        <div
+          className="session-description-dialog-fields"
+          onChange={(event) => event.stopPropagation()}
+        >
+          <DraftChoices
+            label="Tone"
+            name={`${heading}-tone`}
+            choices={sessionDescriptionTones}
+            value={tone}
+            disabled={working}
+            onChange={(choice) => {
+              setTone(choice);
+              setDraft("");
+            }}
+          />
+          <DraftChoices
+            label="Length"
+            name={`${heading}-length`}
+            choices={sessionDescriptionLengths}
+            value={length}
+            disabled={working}
+            onChange={(choice) => {
+              setLength(choice);
+              setDraft("");
+            }}
+          />
           <label>
-            Tone
-            <select
-              value={tone}
-              disabled={working}
-              onChange={(event) => {
-                setTone(event.target.value as SessionDescriptionInput["tone"]);
-                setDraft("");
-              }}
-            >
-              {sessionDescriptionTones.map((option) => (
-                <option key={option} value={option}>
-                  {option.charAt(0).toUpperCase() + option.slice(1)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Length
-            <select
-              value={length}
-              disabled={working}
-              onChange={(event) => {
-                setLength(
-                  event.target.value as SessionDescriptionInput["length"],
-                );
-                setDraft("");
-              }}
-            >
-              {sessionDescriptionLengths.map((option) => (
-                <option key={option} value={option}>
-                  {option.charAt(0).toUpperCase() + option.slice(1)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Notes for the draft
+            Tell us about your experience
             <textarea
-              value={notes}
+              value={experience}
               disabled={working}
               maxLength={bookingSiteDescriptionNotesLimit}
-              rows={3}
+              rows={4}
               onChange={(event) => {
-                setNotes(event.target.value);
+                setExperience(event.target.value);
                 setDraft("");
               }}
-              placeholder="Optional. What will athletes do, and what should they bring?"
+              placeholder={
+                format === "private"
+                  ? "What will you work on together? Share who the session is for and what clients can expect."
+                  : "What will participants do? Share the atmosphere and anything they should bring."
+              }
             />
           </label>
           {draft && (
@@ -204,15 +236,14 @@ export function SessionDescriptionTools({
             </section>
           )}
           {message && <p role="status">{message}</p>}
-          <div className="session-description-tools">
+          <div className="session-description-tools session-description-dialog-actions">
             <button
               type="button"
-              className="button secondary"
-              disabled={
-                working || !(name.trim() || description.trim() || notes.trim())
-              }
+              className={`button ${draft ? "secondary" : "dark"}`}
+              disabled={working || !notes}
               onClick={() => void generate()}
             >
+              <Sparkles size={16} aria-hidden="true" />
               {working
                 ? "Writing draft…"
                 : draft

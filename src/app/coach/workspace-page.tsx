@@ -15,14 +15,15 @@ import { CoachWorkspaceOwnerBoundary } from "@/features/coaches/coach-workspace-
 export async function CoachWorkspacePage({
   active,
   area,
+  focused = false,
   returnHref,
   children,
 }: {
   returnHref: string;
   children: ReactNode;
 } & (
-  | { area: "calendar"; active: "session-types" }
-  | { area: "bookings"; active: "new-booking" }
+  | { area: "calendar"; active: "session-types"; focused?: boolean }
+  | { area: "bookings"; active: "new-booking"; focused?: never }
 )) {
   const state = await currentCoachAvailabilityWorkspace(false);
   if (state.status !== "authorized") {
@@ -61,24 +62,28 @@ export async function CoachWorkspacePage({
       actorIdentity={state.actorIdentity}
       returnHref={returnHref}
     >
-      <CoachWorkspaceFrame
-        coach={state.coach}
-        ownerDisplayName={state.ownerDisplayName}
-      >
-        {area === "bookings" ? (
-          <CoachBookingsNavigation
-            active={active}
-            pendingCount={pendingCount}
-            newBookingHref={returnHref}
-          />
-        ) : (
-          <CoachScheduleNavigation
-            active={active}
-            date={berlinAvailabilityDate(new Date())}
-          />
-        )}
-        {children}
-      </CoachWorkspaceFrame>
+      {focused ? (
+        children
+      ) : (
+        <CoachWorkspaceFrame
+          coach={state.coach}
+          ownerDisplayName={state.ownerDisplayName}
+        >
+          {area === "bookings" ? (
+            <CoachBookingsNavigation
+              active={active}
+              pendingCount={pendingCount}
+              newBookingHref={returnHref}
+            />
+          ) : (
+            <CoachScheduleNavigation
+              active={active}
+              date={berlinAvailabilityDate(new Date())}
+            />
+          )}
+          {children}
+        </CoachWorkspaceFrame>
+      )}
     </CoachWorkspaceOwnerBoundary>
   );
 }

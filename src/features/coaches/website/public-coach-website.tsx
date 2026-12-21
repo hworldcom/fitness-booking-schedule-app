@@ -109,8 +109,8 @@ export function PublicCoachWebsite({
     >
       <article className="coach-personal-website">
         <div className="coach-website-topline">
-          <Link href="/explore">
-            <ArrowLeft size={16} aria-hidden="true" /> Back to coaches
+          <Link href="/explore/communities">
+            <ArrowLeft size={16} aria-hidden="true" /> Back to communities
           </Link>
         </div>
         <div className="coach-website-hero">

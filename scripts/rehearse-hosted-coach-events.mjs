@@ -550,7 +550,7 @@ try {
       page = owner.page;
     await page.goto(base + "/coach/events");
     await expect(
-      page.getByRole("heading", { name: "Events", exact: true }),
+      page.getByRole("heading", { name: "Activities", exact: true }),
     ).toBeVisible();
     await page
       .getByRole("link", { name: "Create group session", exact: true })
@@ -658,7 +658,7 @@ try {
       await tab.goto(detail);
       await expect(
         tab.getByRole("heading", {
-          name: "This coach event is not available to this account",
+          name: "This session is not available to this account",
           exact: true,
         }),
       ).toBeVisible();
@@ -1033,7 +1033,7 @@ async function runRemaining({
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(
     page.getByRole("heading", {
-      name: "Coach Events could not be verified",
+      name: "Activities could not be verified",
       exact: true,
     }),
   ).toBeVisible();
@@ -1168,7 +1168,7 @@ async function runRemaining({
   await page.goto(detail);
   await expect(
     page.getByRole("heading", {
-      name: "This coach event is not available to this account",
+      name: "This session is not available to this account",
       exact: true,
     }),
   ).toBeVisible();

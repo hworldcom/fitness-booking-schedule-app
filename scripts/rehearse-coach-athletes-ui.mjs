@@ -257,7 +257,7 @@ export default nextConfig;`,
     const open = async (href = "/coach/athletes") => {
       await page.goto(base + href);
       await expect(
-        page.getByRole("heading", { name: "My athletes", exact: true }),
+        page.getByRole("heading", { name: "Customers", exact: true }),
       ).toBeVisible();
       await page.locator(".coach-athlete-roster-row").first().waitFor();
       await page.waitForFunction(() => window.__mov288RosterReady === true);
@@ -318,13 +318,14 @@ export default nextConfig;`,
     }
     await open();
     await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(20);
-    assert.equal(
-      await page
-        .getByRole("navigation", { name: "My athletes sections" })
-        .getByRole("link")
-        .count(),
-      2,
-    );
+    const sections = page.getByRole("navigation", { name: "Customer sections" });
+    await expect(sections.getByRole("link")).toHaveText([
+      "All",
+      "Attendees",
+      "Community followers",
+      "Membership holdersComing soon",
+      "External customers",
+    ]);
     const external = page.getByRole("article", {
       name: "Another test",
       exact: true,
@@ -337,19 +338,33 @@ export default nextConfig;`,
       /Not connected|shared session/,
     );
     await page
-      .getByRole("button", { name: "Load more athletes", exact: true })
+      .getByRole("button", { name: "Load more customers", exact: true })
       .click();
-    await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(25);
-    await page
-      .getByRole("combobox", { name: "Athlete status" })
-      .selectOption("external");
-    await page.waitForURL(/status=external/);
+    await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(27);
+    await sections.getByRole("link", { name: "Attendees", exact: true }).press("Enter");
+    const groupCustomer = page.getByRole("article", { name: "Riley Group Customer" });
+    await expect(groupCustomer).toContainText("Attendee");
+    await expect(groupCustomer.getByRole("link")).toHaveCount(0);
+    await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(2);
+    await sections.getByRole("link", { name: "Community followers", exact: true }).press("Enter");
+    await expect(page.getByRole("article", { name: "Casey Community Follower" })).toBeVisible();
+    await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(1);
+    await sections.getByRole("link", { name: /Membership holders/ }).press("Enter");
+    await expect(page.getByRole("heading", { name: "Membership holders", exact: true })).toBeVisible();
+    await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(0);
+    await sections.getByRole("link", { name: "External customers", exact: true }).press("Enter");
+    await page.waitForURL(/section=external/);
     await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(20);
     assert.equal(
       await page.getByRole("button", { name: "Connect", exact: true }).count(),
       0,
     );
-    await page.goBack();
+    await page.getByRole("searchbox", { name: "Search by name" }).fill("Another test");
+    await page.getByRole("button", { name: "Search", exact: true }).press("Enter");
+    await page.waitForURL(/q=Another\+test/);
+    await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(1);
+    await expect(external).toBeVisible();
+    await open();
     await expect(
       page.getByRole("button", { name: "Connect", exact: true }),
     ).toHaveCount(0);
@@ -382,11 +397,11 @@ export default nextConfig;`,
     await checkCommunity();
     await open();
     await page
-      .getByRole("button", { name: "Add athlete", exact: true })
+      .getByRole("button", { name: "Add customer", exact: true })
       .focus();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", {
-      name: "Add external athlete",
+      name: "Add external customer",
       exact: true,
     });
     await expect(dialog).toBeVisible();
@@ -395,7 +410,7 @@ export default nextConfig;`,
       .fill(`Roster new ${width}`);
     page.once("dialog", (prompt) => prompt.dismiss());
     await dialog
-      .getByRole("button", { name: "Close new athlete form", exact: true })
+      .getByRole("button", { name: "Close new customer form", exact: true })
       .click();
     await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(
       `Roster new ${width}`,
@@ -411,7 +426,7 @@ export default nextConfig;`,
     );
     await cookie("fault", "contact-lost");
     await dialog
-      .getByRole("button", { name: "Save athlete", exact: true })
+      .getByRole("button", { name: "Save customer", exact: true })
       .click();
     await expect(
       dialog.getByRole("button", { name: "Retry exact save", exact: true }),
@@ -424,7 +439,7 @@ export default nextConfig;`,
       .click();
     await expect(dialog).toHaveCount(0);
     await expect(
-      page.getByRole("link", { name: "View athlete", exact: true }),
+      page.getByRole("link", { name: "View customer", exact: true }),
     ).toBeVisible();
     const creates = JSON.parse(
       await readFile(env.MOV288_UI_STORE, "utf8"),
@@ -453,7 +468,7 @@ export default nextConfig;`,
       })
       .click();
     await expect(
-      page.getByRole("heading", { name: "External athlete", exact: true }),
+      page.getByRole("heading", { name: "External customer", exact: true }),
     ).toBeVisible();
     await expect(page.locator("#external-athlete-invitation")).toBeVisible();
     await open();
@@ -504,7 +519,7 @@ export default nextConfig;`,
         "Athlete details link has a mobile touch target",
       );
       const tabs = await page
-        .getByRole("navigation", { name: "My athletes sections" })
+        .getByRole("navigation", { name: "Customer sections" })
         .getByRole("link")
         .evaluateAll((nodes) =>
           nodes.map((node) => node.getBoundingClientRect().top),
@@ -515,15 +530,15 @@ export default nextConfig;`,
       );
       const [heading, add] = await Promise.all([
         page
-          .getByRole("heading", { name: "My athletes", exact: true })
+          .getByRole("heading", { name: "Customers", exact: true })
           .boundingBox(),
         page
-          .getByRole("button", { name: "Add athlete", exact: true })
+          .getByRole("button", { name: "Add customer", exact: true })
           .boundingBox(),
       ]);
       assert.ok(
         add.y < heading.y + heading.height,
-        "Add athlete stays beside the heading",
+        "Add customer stays beside the heading",
       );
     }
     await page.screenshot({
@@ -543,7 +558,7 @@ export default nextConfig;`,
       await open();
       assert.equal(
         await page
-          .getByRole("button", { name: "Add athlete", exact: true })
+          .getByRole("button", { name: "Add customer", exact: true })
           .count(),
         0,
       );

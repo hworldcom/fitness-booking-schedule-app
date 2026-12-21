@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { COACH_WORKSPACE_DESTINATIONS } from "./coach-workspace-destinations";
 import { selectedCoachWorkspaceDestination } from "@/domain/coach-workspace";
@@ -16,25 +16,15 @@ type Props = {
   }>[];
   pathname: string;
   mobile?: boolean;
+  activityCreate?: ReactNode;
 };
 
-export function WorkspaceNavigation({ navigation, pathname, mobile }: Props) {
+export function WorkspaceNavigation(props: Props) {
   return (
     <Suspense
-      fallback={
-        <WorkspaceNavigationItems
-          navigation={navigation}
-          pathname={pathname}
-          mobile={mobile}
-          viewValues={null}
-        />
-      }
+      fallback={<WorkspaceNavigationItems {...props} viewValues={null} />}
     >
-      <QueryNavigation
-        navigation={navigation}
-        pathname={pathname}
-        mobile={mobile}
-      />
+      <QueryNavigation {...props} />
     </Suspense>
   );
 }
@@ -53,6 +43,7 @@ export function WorkspaceNavigationItems({
   navigation,
   pathname,
   mobile = false,
+  activityCreate,
   viewValues,
 }: Props & { viewValues: readonly string[] | null }) {
   const selected =
@@ -66,7 +57,7 @@ export function WorkspaceNavigationItems({
     const active = coachDestination
       ? coachDestination.id === selected
       : isNavigationHrefActive(pathname, href);
-    return (
+    const link = (
       <Link
         href={href}
         key={href}
@@ -89,5 +80,14 @@ export function WorkspaceNavigationItems({
         <span>{label}</span>
       </Link>
     );
+    if (coachDestination?.id === "events" && activityCreate) {
+      return (
+        <div className="coach-activities-nav-row" key={href}>
+          {link}
+          {activityCreate}
+        </div>
+      );
+    }
+    return link;
   });
 }

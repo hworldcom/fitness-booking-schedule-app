@@ -62,15 +62,13 @@ export async function rehearseExternalClients({
       exact: true,
     }),
   ).toHaveCount(0);
-  await athleteActions
-    .getByRole("link", { name: "External athletes", exact: true })
-    .click();
+  await page.goto(base + "/coach/athletes/external");
   await expect(
-    page.getByRole("heading", { name: "External athletes", exact: true }),
+    page.getByRole("heading", { name: "External customers", exact: true }),
   ).toBeVisible();
   const form = page.locator("form").filter({
     has: page.getByRole("heading", {
-      name: "Add an external athlete",
+      name: "Add an external customer",
       exact: true,
     }),
   });
@@ -90,7 +88,7 @@ export async function rehearseExternalClients({
     }
     await route.continue();
   });
-  await form.getByRole("button", { name: "Save athlete", exact: true }).click();
+  await form.getByRole("button", { name: "Save customer", exact: true }).click();
   await expect(
     form.getByRole("button", { name: "Retry exact save", exact: true }),
   ).toBeVisible();
@@ -166,7 +164,7 @@ export async function rehearseExternalClients({
     }
     await route.continue();
   });
-  await page.getByRole("button", { name: "Save athlete", exact: true }).click();
+  await page.getByRole("button", { name: "Save customer", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Retry exact save", exact: true }),
   ).toBeVisible();
@@ -236,7 +234,7 @@ export async function rehearseExternalClients({
   await stranger.page.goto(base + `/coach/athletes/external/${clientId}`);
   await expect(
     stranger.page.getByText(
-      "Athlete records could not be verified. Reload to try again.",
+      "Customer records could not be verified. Reload to try again.",
     ),
   ).toBeVisible();
   assert.ok(
@@ -267,13 +265,13 @@ export async function rehearseExternalClients({
     await route.continue();
   });
   await page
-    .getByRole("button", { name: "Save athlete details", exact: true })
+    .getByRole("button", { name: "Save customer details", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "Retry exact save", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Invite athlete", exact: true }),
+    page.getByRole("button", { name: "Invite customer", exact: true }),
   ).toBeDisabled();
   await page
     .getByRole("button", { name: "Retry exact save", exact: true })
@@ -283,7 +281,7 @@ export async function rehearseExternalClients({
     page.getByLabel("Email · optional", { exact: true }),
   ).toHaveValue(athlete.email);
   await expect(
-    page.getByRole("button", { name: "Invite athlete", exact: true }),
+    page.getByRole("button", { name: "Invite customer", exact: true }),
   ).toBeEnabled();
   const [latestContact] =
     await database`select revision,name,email from app.coach_external_clients where id=${clientId}::uuid`;
@@ -306,28 +304,28 @@ export async function rehearseExternalClients({
     .getByLabel("Name", { exact: true })
     .fill("My retained stale draft");
   await page
-    .getByRole("button", { name: "Save athlete details", exact: true })
+    .getByRole("button", { name: "Save customer details", exact: true })
     .click();
   await expect(
     page.getByRole("complementary", {
-      name: "Current saved athlete",
+      name: "Current saved customer",
       exact: true,
     }),
-  ).toContainText("Current saved athlete: Jamie External");
+  ).toContainText("Current saved customer: Jamie External");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
     "My retained stale draft",
   );
   await expect(
-    page.getByRole("button", { name: "Invite athlete", exact: true }),
+    page.getByRole("button", { name: "Invite customer", exact: true }),
   ).toBeDisabled();
   await page
-    .getByRole("link", { name: "Reload current athlete details", exact: true })
+    .getByRole("link", { name: "Reload current customer details", exact: true })
     .click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
     "Jamie External",
   );
   await page
-    .getByRole("button", { name: "Invite athlete", exact: true })
+    .getByRole("button", { name: "Invite customer", exact: true })
     .click();
   await expect(
     page.getByText(/Email: accepted by email provider/),

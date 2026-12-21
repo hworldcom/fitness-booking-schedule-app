@@ -19,10 +19,11 @@ const expect = playwrightExpect.configure({ timeout: 15000 });
 
 const refreshOnly = process.argv.includes("--refresh-recovery");
 const completionOnly = process.argv.includes("--booking-site-completion");
+const privateCreationOnly = process.argv.includes("--private-session-creation");
 const checklistOnly = process.argv.includes("--setup-checklist");
 const settingsOnly = process.argv.includes("--business-settings");
 const marketingOnly = process.argv.includes("--marketing");
-const guideOnly = completionOnly || checklistOnly || settingsOnly || process.argv.includes("--get-started");
+const guideOnly = completionOnly || privateCreationOnly || checklistOnly || settingsOnly || process.argv.includes("--get-started");
 const countsOnly = process.argv.includes("--connection-counts") || refreshOnly;
 const myCoachesOnly = process.argv.includes("--my-coaches") || countsOnly;
 const root = process.cwd(),
@@ -35,7 +36,8 @@ const output = path.join(root, "test-results", marketingOnly
   ? "coach-business-settings"
   : checklistOnly
   ? "coach-setup-checklist"
-  : completionOnly ? "booking-site-completion" : "coach-schedule-tabs");
+  : completionOnly ? "booking-site-completion"
+  : privateCreationOnly ? "private-session-creation" : "coach-schedule-tabs");
 const coverPreviewUrl = "data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAADQCwCdASpAAXgAPm02mUmkIyKhIEgAgA2JaW7hdrEbQBPa9FXCDIIaqk122i4QZBDVUmu20XCDIIaqk122i4QZBDVUmu20XCDIIaqk122i4QZBDVUmu20XCDIIaqk122i4QZBDVTYAAP7/ii3/ztWx8mP/+tvor97YfXcD/QFAAAAAAAA=";
 const checks = [],
   errors = [],
@@ -352,6 +354,7 @@ rehearsal: try {
     export async function decideCoachAthleteConnection(id:string,action:string){const {fault}=await fixtureScenario();if(fault==="connection-mutation-unavailable")return {status:"unavailable"};const jar=await cookies();if(action==="disconnect")jar.set("mov210-disconnected","yes");else if(action==="withdraw")jar.set("mov210-withdrawn","yes");else jar.set("mov210-incoming",action);if(fault==="connection-mutation-lost")return {status:"unavailable"};const data=await rows();return {status:"ready",value:data.row(id===uuid(1)?1:id===uuid(12)?12:11,action==="accept"?"accepted":action==="disconnect"?"removed":action==="withdraw"?"withdrawn":"declined","Incoming fixture athlete")};}
     export async function sendCoachAthleteConnection(){throw Error("Not rehearsed");}
     export async function currentCoachAthletes(){return {status:"unavailable"};}
+    export async function currentCoachCustomers(){return {status:"unavailable"};}
     export async function currentAthleteCoaches(_scope:any,filter:any,cursor:any=null){const first=await currentConnectionPage("athlete","accepted",{cursor:cursor?{createdAt:cursor.at,id:cursor.key.slice(2)}:null});if(first.status!=="ready")return first;const data=await rows();const connections=cursor?first.value.items:[...first.value.items,...data.incoming,...data.outgoing,...data.history];const items=connections.map((c:any)=>({key:"p:"+c.id,profileId:c.id,name:c.coachDisplayName,status:c.status==="accepted"?"connected":c.status==="pending"?"pending":"unconnected",lastSessionAt:null,nextSessionAt:null,sortAt:c.createdAt,bookingId:null,connection:c,canSend:false,profileHref:c.coachPublic?"/coaches/"+c.coachSlug:null,portraitUrl:c.coachPortraitUrl})).filter((c:any)=>filter==="all"||c.status===filter||(filter==="unconnected"&&c.status==="pending"));return {status:"ready",page:{items,nextCursor:first.value.nextCursor?{at:first.value.nextCursor.createdAt,key:"p:"+first.value.nextCursor.id}:null}};}
     export async function currentAthleteCoachWorkspace(filter:any){const {session,actor}=await initialAuthorizationState(),{fault}=await fixtureScenario();if(session.status!=="signed-in"||actor.status!=="authorized")return {status:actor.status};if(fault==="workspace-unavailable")return {status:"unavailable"};const scope=[session.subject,uuid(500),uuid(501),"member"].join(":");const roster=filter===null?null:await currentAthleteCoaches(scope,filter);return {status:"authorized",subject:session.subject,actorIdentity:[actor.profile.slug,actor.demoRun.slug,actor.role].join(":"),scope,page:roster?.status==="ready"?roster.page:null};}
     export async function currentConnectionHistory(){return {status:"ready",value:{items:[],nextCursor:null}};}
@@ -663,7 +666,7 @@ rehearsal: try {
     ) {
       const command = request.postDataJSON();
       catalogCommands.push(command);
-      if (completionOnly && catalogCommands.length === 2) {
+      if ((completionOnly || privateCreationOnly) && catalogCommands.length === 2) {
         const { commandId, action, expectedRevision, ...type } = command;
         assert.match(commandId, /^[0-9a-f-]{36}$/);
         assert.equal(action, "save");
@@ -672,9 +675,12 @@ rehearsal: try {
       }
       return route.fulfill({ status: 503, json: { status: "unavailable" } });
     }
-    if (completionOnly && url.pathname === "/api/coach/session-description" && request.method() === "POST") {
-      const { format, tone, length } = request.postDataJSON();
-      assert.deepEqual({ format, tone, length }, { format: "private", tone: "energetic", length: "brief" });
+    if ((completionOnly || privateCreationOnly) && url.pathname === "/api/coach/session-description" && request.method() === "POST") {
+      const { format, tone, length, notes } = request.postDataJSON();
+      assert.deepEqual(
+        { format, tone, length, notes },
+        { format: "private", tone: "bold", length: "brief", notes: "Practice one-to-one drills." },
+      );
       return route.fulfill({ json: { status: "ready", description: "Practice balanced movement with focused one-to-one drills." } });
     }
     if (url.pathname === "/api/coach/booking-site-import") {
@@ -804,7 +810,7 @@ rehearsal: try {
   });
   const nav = () =>
     page.getByRole("navigation", { name: /^(Schedule|Bookings) sections$/ });
-  const open = (href) => page.goto(base + href, { waitUntil: completionOnly || marketingOnly ? "domcontentloaded" : "networkidle" });
+  const open = (href) => page.goto(base + href, { waitUntil: completionOnly || privateCreationOnly || marketingOnly ? "domcontentloaded" : "networkidle" });
   const cookie = async (actor = "owner", fault = "none") =>
     page.context().addCookies([
       { name: "mov204-actor", value: actor, url: base },
@@ -814,6 +820,107 @@ rehearsal: try {
     page
       .getByRole("button", { name: "Refresh fixture account", exact: true })
       .click();
+  if (privateCreationOnly) {
+    const creationHref = "/coach/session-types?create=private";
+    const catalogHref = "/coach/session-types";
+    for (const width of [1440, 375, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await cookie("owner", "hidden-profile");
+      await open("/coach/get-started");
+      const chooser = page.locator(".coach-guide-steps summary");
+      await chooser.press("Enter");
+      const entry = page.getByRole("link", { name: /^Private session/ });
+      await expect(entry).toHaveAttribute("href", creationHref);
+      failCatalog = width === 375;
+      await entry.press("Enter");
+      await expect(page).toHaveURL(base + creationHref, { timeout: 60000 });
+      await expect(page.getByRole("heading", { name: "Create a private session" })).toBeVisible();
+      await expect(page.locator(".authenticated-sidebar, .authenticated-topbar, .authenticated-mobile-nav, .session-type-list")).toHaveCount(0);
+      assert.ok(await page.locator(".coach-creation-content").evaluate((main) => Math.abs(main.getBoundingClientRect().width - innerWidth) <= 2));
+      if (failCatalog) {
+        await expect(page.getByText("Session types could not be loaded. Try again.")).toBeVisible();
+        failCatalog = false;
+        await page.getByRole("button", { name: "Try again", exact: true }).press("Enter");
+      }
+      const name = page.getByRole("textbox", { name: "Name", exact: true });
+      await expect(name).toHaveValue("");
+      const commandCount = catalogCommands.length;
+      const save = page.getByRole("button", { name: "Save session", exact: true });
+      await save.press("Enter");
+      await expect(name).toBeFocused();
+      assert.equal(catalogCommands.length, commandCount);
+      await name.fill("Fixture one-to-one");
+      await page.getByLabel("Default venue", { exact: true }).selectOption(id);
+      await page.locator("summary").filter({ has: page.getByText("Duration & availability", { exact: true }) }).press("Enter");
+      await page.getByLabel("Duration", { exact: true }).selectOption("75");
+      await page.locator("summary").filter({ has: page.getByText("Description", { exact: true }) }).press("Enter");
+      const description = page.getByRole("textbox", { name: "Description", exact: true });
+      await description.fill("Bring gloves.");
+      if (width === 1440) {
+        await page.getByRole("button", { name: "Write with AI" }).press("Enter");
+        const composer = page.getByRole("dialog", { name: "Write with AI" });
+        await expect(composer.getByRole("radio", { name: "Casual" })).toBeChecked();
+        await expect(composer.getByRole("radio", { name: "Standard" })).toBeChecked();
+        await expect(composer.getByRole("button", { name: "Generate draft" })).toBeDisabled();
+        await composer.getByRole("radio", { name: "Bold" }).press("Space");
+        await composer.getByRole("radio", { name: "Brief" }).press("Space");
+        await composer.getByLabel("Tell us about your experience").fill("Practice one-to-one drills.");
+        await composer.getByRole("button", { name: "Generate draft" }).click();
+        await composer.getByRole("button", { name: "Use draft" }).click();
+        await expect(description).toHaveValue("Practice balanced movement with focused one-to-one drills.");
+        await page.getByRole("button", { name: "Undo AI draft" }).click();
+        await expect(description).toHaveValue("Bring gloves.");
+      }
+      if (width < 760) {
+        await page.getByRole("button", { name: "Booking preview", exact: true }).press("Enter");
+        await expect(name).toBeHidden();
+      }
+      const preview = page.getByRole("complementary", { name: "Booking page preview" });
+      await expect(preview.getByRole("heading", { name: "Fixture one-to-one" })).toBeVisible();
+      await expect(preview.getByText("Fixture studio", { exact: true })).toBeVisible();
+      await expect(preview.getByText("75 minutes · One-to-one training")).toBeVisible();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      if (width < 760) {
+        await page.getByRole("button", { name: "Edit session", exact: true }).press("Enter");
+        await expect(name).toHaveValue("Fixture one-to-one");
+        await expect(description).toHaveValue("Bring gloves.");
+      }
+      await page.screenshot({path: path.join(output, `edit-${width}.png`), fullPage: true});
+      if (width === 375) {
+        await save.press("Enter");
+        const retry = page.getByRole("button", { name: "Retry the same save", exact: true });
+        await expect(retry).toBeEnabled();
+        await expect(save).toBeDisabled();
+        await retry.press("Enter");
+        await expect(page.getByRole("heading", { name: "Fixture one-to-one" })).toBeVisible();
+        assert.deepEqual(catalogCommands[1], catalogCommands[0]);
+        assert.equal(catalogCommands[0].durationMinutes, 75);
+        assert.equal(catalogCommands[0].defaultLocationId, id);
+        await expect(page.getByRole("link", { name: "Manage working hours" })).toHaveAttribute("href", "/coach?view=schedule&section=availability");
+      }
+      const returnLink = width === 320 ? "Discard changes" : "Back to Session types";
+      await page.getByRole("link", { name: returnLink }).press("Enter");
+      await expect(page).toHaveURL(base + catalogHref);
+      await expect(nav()).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Layout fixture" })).toBeVisible();
+      record(`${width}px Private Session opens from Get Started with editable fields, live preview and a return to the ordinary catalog`);
+    }
+    assert.equal(catalogCommands.length, 2);
+    await open(`${catalogHref}?create=private&create=private`);
+    await expect(nav()).toBeVisible();
+    await cookie("signed-out");
+    const guest = await page.request.get(base + creationHref, { maxRedirects: 0 });
+    assert.equal(guest.status(), 307);
+    assert.equal(new URL(guest.headers().location, base).searchParams.get("returnTo"), creationHref);
+    await open(creationHref);
+    await expect(page).toHaveURL((url) => url.pathname === "/sign-in" && url.searchParams.get("returnTo") === creationHref);
+    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(0);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(writes, []);
+    record("private creation recovers from a catalog failure and an exact save retry, retains working hours and the exact sign-in return");
+    success = true;
+    break rehearsal;
+  }
   if (marketingOnly) {
     const marketingHref = "/coach/marketing";
     const main = page.getByRole("main");
@@ -1030,18 +1137,20 @@ rehearsal: try {
       await expect(page.locator(".coach-guide-steps").locator('a[href="/coach?view=schedule&section=availability"]')).toBeVisible();
       if (width === 1440) {
         await open("/coach/session-types?create=private");
-        await expect(page.getByRole("heading", { name: "Create a session" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Create a private session" })).toBeVisible();
         await expect(page.getByRole("navigation", { name: "Session format" }).getByText("Private", { exact: true })).toHaveAttribute("aria-current", "page");
         await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("");
         await expect(page.getByRole("button", { name: "Save session", exact: true })).toBeEnabled();
         assert.deepEqual(catalogCommands, []);
         await page.getByRole("textbox", { name: "Name", exact: true }).fill("Fixture private footwork");
+        await page.locator("summary").filter({ has: page.getByText("Description", { exact: true }) }).press("Enter");
         const description = page.getByRole("textbox", { name: "Description", exact: true });
         await description.fill("Bring gloves.");
         await page.getByRole("button", { name: "Write with AI" }).press("Enter");
         const composer = page.getByRole("dialog", { name: "Write with AI" });
-        await composer.getByLabel("Tone").selectOption("energetic");
-        await composer.getByLabel("Length").selectOption("brief");
+        await composer.getByRole("radio", { name: "Bold" }).press("Space");
+        await composer.getByRole("radio", { name: "Brief" }).press("Space");
+        await composer.getByLabel("Tell us about your experience").fill("Practice one-to-one drills.");
         await composer.getByRole("button", { name: "Generate draft" }).click();
         await composer.getByRole("button", { name: "Use draft" }).click();
         await expect(description).toHaveValue("Practice balanced movement with focused one-to-one drills.");
@@ -2404,7 +2513,7 @@ rehearsal: try {
     await addClient().click();
     await page.getByLabel("Name", { exact: true }).fill("New picker client");
     const saveClient = page.getByRole("button", {
-      name: "Save athlete",
+      name: "Save customer",
       exact: true,
     });
     await saveClient.scrollIntoViewIfNeeded();
@@ -2855,7 +2964,7 @@ rehearsal: try {
       "owner",
       "/coach/athletes",
       "/coach/athletes?section=requests",
-      "My athletes sections",
+      "Customer sections",
     ],
     [
       "athlete",

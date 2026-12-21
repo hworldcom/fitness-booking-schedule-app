@@ -80,19 +80,13 @@ function renderCoachProjection(projection: CoachProjection) {
 
 test("current platform approval renders the bounded verified claim", () => {
   const markup = renderCoach("verified");
-  assert.match(markup, /Verified coach/);
-  assert.match(
-    markup,
-    /MovX reviewed this coach&#x27;s identity and application/,
-  );
-  assert.match(markup, /does not guarantee licensing, competence, safety/);
+  assert.match(markup, /<p class="coach-website-trust">Verified coach<\/p>/);
   assert.doesNotMatch(markup, /Demo coach/);
 });
 
 test("fictional fixtures render a demo label instead of verification", () => {
   const markup = renderCoach("demo");
-  assert.match(markup, /Demo coach/);
-  assert.match(markup, /fictional profile is not a verified professional/);
+  assert.match(markup, /<p class="coach-website-trust">Demo coach<\/p>/);
   assert.doesNotMatch(markup, /Verified coach/);
 });
 

@@ -14,9 +14,10 @@ import {
   CoachEventsFrame,
   CoachEventsState,
 } from "@/features/coach-events/screens";
+import { CoachActivityCreateMenu } from "@/components/booking-site-first-session";
 import { ownedGroupEvents } from "@/server/group-sessions/owner-service";
 
-export const metadata = { title: "Coach Events" };
+export const metadata = { title: "Activities" };
 export default async function Page({
   searchParams,
 }: {
@@ -47,19 +48,10 @@ export default async function Page({
         identity={state.context.identity}
         scope={state.context.scope}
       >
-        <header className="events-heading">
-          <span className="eyebrow">COACH WORKSPACE</span>
-          <h1>Events</h1>
-          <p>
-            Create group training, review registrations and make your session
-            decisions.
-          </p>
+        <header className="events-heading coach-activities-heading">
+          <h1>Activities</h1>
+          {state.context.canDraft && <CoachActivityCreateMenu />}
         </header>
-        {state.context.canDraft && (
-          <Link className="button dark" href="/coach/events/new">
-            Create group session
-          </Link>
-        )}
         {!state.context.canPublish && (
           <div className="coach-event-notice">
             <p>
@@ -108,7 +100,7 @@ export default async function Page({
             ))
           )}
         </div>
-        <nav className="events-pagination" aria-label="Coach event pages">
+        <nav className="events-pagination" aria-label="Activities pages">
           {cursor && <Link href="/coach/events">Back to first page</Link>}
           {state.value.nextCursor && (
             <Link href={ownerPageHref("/coach/events", state.value.nextCursor)}>

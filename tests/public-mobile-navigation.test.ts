@@ -105,11 +105,13 @@ test("mobile website navigation requires an authorized actor and excludes Auth a
     "/profile/coach",
     "/profile/coach/edit",
     "/messages",
+    "/coach/events/new",
   ])
     assert.equal(shouldRenderMobileNavigation(actor, path), false, path);
   for (const path of [
     "/coach",
     "/coach/athletes",
+    "/coach/events",
     "/sessions/calendar",
     "/my-communities",
   ])
@@ -122,10 +124,10 @@ test("public bottom destinations retain the selected view without elevating ordi
     assert.deepEqual(
       mobileNavigationForActor(actor, path, "coach").map((x) => x.href),
       [
+        "/coach/events",
         "/coach?view=schedule",
         "/coach?view=bookings",
         "/coach/athletes",
-        "/coach/events",
         "/coach/marketing",
         "/coach/settings",
       ],

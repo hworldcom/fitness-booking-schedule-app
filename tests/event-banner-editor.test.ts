@@ -124,8 +124,8 @@ test("saved-session banner controls respect read-only state and remain outside s
       initial: { status: "ready", eventBanner: banner },
     }),
   );
-  assert.match(ready, /Replace event banner \(saves immediately\)/);
-  assert.match(ready, /Remove event banner/);
+  assert.match(ready, /Replace session cover \(saves immediately\)/);
+  assert.match(ready, /Remove session cover/);
   assert.doesNotMatch(ready, /<form/);
   const closed = renderToStaticMarkup(
     createElement(EventBannerEditor, {
@@ -134,7 +134,7 @@ test("saved-session banner controls respect read-only state and remain outside s
     }),
   );
   assert.match(closed, /read-only/);
-  assert.doesNotMatch(closed, /type="file"|Remove event banner/);
+  assert.doesNotMatch(closed, /type="file"|Remove session cover/);
   const unavailable = renderToStaticMarkup(
     createElement(EventBannerEditor, {
       eventId: id,

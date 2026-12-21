@@ -12,7 +12,7 @@ import {
 } from "@/features/coach-events/screens";
 import { ownerEventContext } from "@/server/group-sessions/owner-service";
 
-export const metadata = { title: "Create group session" };
+export const metadata = { title: "Create a class or event" };
 export default async function Page({
   searchParams,
 }: {
@@ -49,20 +49,15 @@ export default async function Page({
       </CoachEventsFrame>
     );
   return (
-    <CoachEventsFrame>
+    <CoachEventsFrame creation>
       <CoachEventsAccess
         identity={state.context.identity}
         scope={state.context.scope}
       >
-        <header className="events-heading">
+        <header className="coach-event-create-heading">
           <h1>
-            {kind === "class"
-              ? "Create a group class"
-              : kind === "event"
-                ? "Create an event"
-                : "Create a group session"}
+            {kind === "event" ? "Create an event" : "Create a group class"}
           </h1>
-          <p>Set up a session athletes can request from your booking page.</p>
         </header>
         {state.context.canDraft &&
         state.context.locations.length &&

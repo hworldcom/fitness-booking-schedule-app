@@ -31,7 +31,7 @@ import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
 import { BookingSiteImportLink } from "./booking-site-import-link";
 import { BookingSiteDescriptionEditor } from "./booking-site-description-editor";
 import { PublishedBookingSitePreview } from "./published-booking-site-preview";
-import { BookingSiteFirstSession } from "./booking-site-first-session";
+import { BookingSiteFirstSession } from "@/components/booking-site-first-session";
 import {
   BookingSiteFinishFields,
   bookingSiteProfileForm,

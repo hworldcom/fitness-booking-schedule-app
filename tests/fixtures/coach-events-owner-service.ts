@@ -105,6 +105,7 @@ async function access() {
     identity: `${actor === "other" ? "fixture-other" : "fixture-owner"}:fixture:member`,
     canDraft: actor !== "suspended",
     canPublish: !["suspended", "hidden"].includes(actor),
+    supportsRecurring: true,
     disciplines: ["Boxing"],
     locations: [
       {

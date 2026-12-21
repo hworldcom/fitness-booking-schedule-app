@@ -23,7 +23,7 @@ export function AthleteDetail({
   )
     return (
       <p role="status">
-        Sign in with the connected coach account to view athlete details.
+        Sign in with the connected coach account to view customer details.
       </p>
     );
   const athlete = bookings[0];
@@ -31,7 +31,7 @@ export function AthleteDetail({
   return (
     <div className="private-athlete-detail">
       <Link className="button secondary" href="/coach/athletes">
-        Back to My athletes
+        Back to Customers
       </Link>
       <header className="private-athlete-heading">
         <ConnectionAvatar
@@ -45,7 +45,7 @@ export function AthleteDetail({
         </div>
       </header>
       <Link className="button dark" href={`/messages?pair=${pairId}`}>
-        Message athlete
+        Message customer
       </Link>
       <CoachClientCards bookings={bookings} referenceTime={referenceTime} />
     </div>

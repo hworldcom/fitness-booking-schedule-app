@@ -251,6 +251,57 @@
   background: #47245d;
 }
 
+.coach-activities-nav-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.coach-activities-nav-row .booking-site-first-session {
+  position: static;
+}
+
+.coach-activities-nav-create {
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgb(244 248 239 / 24%);
+  border-radius: 12px;
+  color: #f4f8ef;
+}
+
+.coach-activities-nav-create:hover,
+.coach-activities-nav-row details[open] .coach-activities-nav-create {
+  background: #47245d;
+}
+
+.coach-activities-nav-create:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+.coach-activities-nav-row .booking-site-session-choices {
+  z-index: 2;
+  inset: calc(100% + 8px) auto auto 0;
+  width: 176px;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  transform: none;
+  color: var(--ink);
+}
+
+.coach-activities-nav-row .booking-site-session-choices small {
+  display: none;
+}
+
+.coach-activities-menu-heading {
+  padding: 5px 10px 4px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 750;
+}
+
 .coach-setup-entry {
   display: flex;
   min-height: 48px;
@@ -718,4 +769,43 @@
   .authenticated-topbar .brand {
     font-size: 17px;
   }
+}
+
+.coach-creation-shell {
+  min-height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+}
+.coach-creation-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px clamp(16px, 4vw, 48px);
+}
+.coach-creation-toolbar .assistant-entry-header {
+  display: inline-flex;
+}
+body:has(.coach-creation-shell) .assistant-entry-floating {
+  display: none;
+}
+.coach-creation-content {
+  padding-inline: clamp(16px, 4vw, 44px);
+  outline: 0;
+}
+.coach-creation-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 5px 10px;
+  border: 1px solid var(--coach-shell-border, var(--line));
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 750;
+  text-decoration: none;
+}
+.coach-creation-back:hover {
+  background: #f5eefb;
 }

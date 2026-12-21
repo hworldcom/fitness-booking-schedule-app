@@ -23,6 +23,7 @@ import "./public-marketplace-accessibility.css";
 import "./coach-directory-cards.css";
 import "@/features/coaches/website/public-coach-website.css";
 import "@/features/coaches/seven-day-schedule.css";
+import "@/components/booking-site-first-session.css";
 import "./public-page-theme.css";
 import "./explore-discovery.css";
 import "./home-discovery.css";

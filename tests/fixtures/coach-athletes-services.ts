@@ -10,6 +10,8 @@ import type {
   CoachAthlete,
   CoachAthleteCursor,
   CoachAthleteFilter,
+  CoachCustomer,
+  CoachCustomerFilter,
 } from "@/domain/coach-athletes";
 import type { ConnectionProjection } from "@/domain/coach-athlete-connections";
 const uuid = (n: number) =>
@@ -171,6 +173,24 @@ export async function currentCoachAthletes(
   filter: CoachAthleteFilter,
   cursor: CoachAthleteCursor | null = null,
 ) {
+  return fixtureCoachRoster(scope, filter, cursor, "");
+}
+
+export async function currentCoachCustomers(
+  scope: string,
+  filter: CoachCustomerFilter,
+  search: string,
+  cursor: CoachAthleteCursor | null = null,
+) {
+  return fixtureCoachRoster(scope, filter, cursor, search);
+}
+
+async function fixtureCoachRoster(
+  scope: string,
+  filter: CoachAthleteFilter | CoachCustomerFilter,
+  cursor: CoachAthleteCursor | null,
+  search: string,
+) {
   const c = await context();
   if (c.session.status !== "signed-in") return { status: "signed-out" };
   if (scope !== c.scope) return { status: "forbidden" };
@@ -190,18 +210,75 @@ export async function currentCoachAthletes(
       c.actor.demoRun.slug === "other-dataset")
       ? "Other account "
       : "";
-  const items = state.rows
+  const rows: CoachCustomer[] = state.rows.map((row) => ({
+    ...row,
+    attendee: row.name === "Alex Morgan",
+    follower: false,
+    communityMember: false,
+    rosterRelationship: true,
+  }));
+  const approvedHost =
+    c.actor.status === "authorized" &&
+    c.actor.coachAccessStatus !== "suspended";
+  rows.push({
+    key: `p:${uuid(28)}`,
+    profileId: uuid(28),
+    externalClientId: null,
+    name: "Riley Group Customer",
+    status: "unconnected",
+    lastSessionAt: "2026-11-02T10:00:00Z",
+    nextSessionAt: null,
+    sortAt: "2026-11-02T10:00:00Z",
+    bookingId: null,
+    connection: null,
+    canSend: false,
+    attendee: true,
+    follower: false,
+    communityMember: false,
+    rosterRelationship: false,
+  });
+  if (approvedHost)
+    rows.push({
+      key: `p:${uuid(29)}`,
+      profileId: uuid(29),
+      externalClientId: null,
+      name: "Casey Community Follower",
+      status: "unconnected",
+      lastSessionAt: null,
+      nextSessionAt: null,
+      sortAt: "2026-11-01T10:00:00Z",
+      bookingId: null,
+      connection: null,
+      canSend: false,
+      attendee: false,
+      follower: true,
+      communityMember: false,
+      rosterRelationship: false,
+    });
+  const items = rows
     .filter(
       (r) =>
-        filter === "all" ||
+        filter === "customers" ||
+        (filter === "attendees" && r.attendee) ||
+        (filter === "followers" && r.follower) ||
+        (filter === "external-customers" && r.externalClientId) ||
+        (filter === "all" && r.rosterRelationship) ||
         r.status === filter ||
         (filter === "unconnected" && r.status === "pending"),
+    )
+    .filter((r) =>
+      (prefix + r.name).toLowerCase().includes(search.toLowerCase()),
     )
     .filter(
       (r) =>
         !cursor ||
         r.sortAt < cursor.at ||
         (r.sortAt === cursor.at && r.key < cursor.key),
+    )
+    .sort(
+      (a, b) =>
+        Date.parse(b.sortAt) - Date.parse(a.sortAt) ||
+        b.key.localeCompare(a.key),
     )
     .slice(0, 21)
     .map((r) => ({

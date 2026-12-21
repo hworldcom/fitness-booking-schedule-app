@@ -1,13 +1,100 @@
 "use client";
 
 import Link from "next/link";
-import { Globe, UserRound, UsersRound } from "lucide-react";
+import {
+  ChevronDown,
+  Globe,
+  UserRound,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
 import type { GroupAudience } from "@/domain/group-sessions";
 import type { ReactNode } from "react";
 import "./session-creation-layout.css";
 
+export type SessionCreationView = "edit" | "preview";
+
+export function SessionCreationViewSwitch({
+  view,
+  editorId,
+  previewId,
+  onChange,
+  previewDisabled,
+}: {
+  view: SessionCreationView;
+  editorId: string;
+  previewId: string;
+  onChange: (view: SessionCreationView) => void;
+  previewDisabled: boolean;
+}) {
+  return (
+    <div
+      className="session-creation-view-switch"
+      role="group"
+      aria-label="Editor and preview"
+    >
+      <button
+        type="button"
+        aria-pressed={view === "edit"}
+        aria-controls={editorId}
+        onClick={() => onChange("edit")}
+      >
+        Edit session
+      </button>
+      <button
+        type="button"
+        aria-pressed={view === "preview"}
+        aria-controls={previewId}
+        disabled={previewDisabled}
+        onClick={() => onChange("preview")}
+      >
+        Booking preview
+      </button>
+    </div>
+  );
+}
+
+export function SessionCreationDisclosure({
+  title,
+  summary,
+  icon: Icon,
+  open,
+  compact = false,
+  children,
+}: {
+  title: string;
+  summary: string;
+  icon: LucideIcon;
+  open?: boolean;
+  compact?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details
+      className="session-creation-disclosure"
+      data-compact={compact || undefined}
+      open={open}
+    >
+      <summary>
+        <Icon size={20} aria-hidden="true" />
+        <span>
+          <strong>{title}</strong>
+          <small>{summary}</small>
+        </span>
+        <ChevronDown
+          className="session-creation-disclosure-chevron"
+          size={17}
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="session-creation-disclosure-fields">{children}</div>
+    </details>
+  );
+}
+
 export function SessionCreationControls({
   format,
+  groupLabel = "Group",
   locked = false,
   hasChanges = false,
   showFormats = true,
@@ -15,6 +102,7 @@ export function SessionCreationControls({
   onAudienceChange,
 }: {
   format: "group" | "private";
+  groupLabel?: string;
   locked?: boolean;
   hasChanges?: boolean;
   showFormats?: boolean;
@@ -46,7 +134,7 @@ export function SessionCreationControls({
         <nav className="session-creation-formats" aria-label="Session format">
           {(
             [
-              ["group", "Group", "/coach/events/new?kind=class", UsersRound],
+              ["group", groupLabel, "/coach/events/new?kind=class", UsersRound],
               [
                 "private",
                 "Private",
@@ -160,6 +248,7 @@ export function SessionCreationControls({
 }
 
 export function SessionCreationPreview({
+  id,
   kind,
   title,
   description,
@@ -168,6 +257,7 @@ export function SessionCreationPreview({
   booking,
   children,
 }: {
+  id?: string;
   kind: string;
   title: string;
   description: string;
@@ -178,6 +268,7 @@ export function SessionCreationPreview({
 }) {
   return (
     <aside
+      id={id}
       className="session-creation-preview"
       aria-label="Booking page preview"
     >

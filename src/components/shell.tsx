@@ -46,6 +46,7 @@ import { WorkspaceNavigation } from "./workspace-navigation";
 import { WorkspaceViewSwitch } from "./workspace-view-switch";
 import { COACH_WORKSPACE_DESTINATIONS } from "./coach-workspace-destinations";
 import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
+import { CoachActivityCreateMenu } from "@/components/booking-site-first-session";
 import { isNavigationHrefActive } from "@/domain/workspace-navigation";
 import { Brand, Modal, Pill } from "./ui";
 
@@ -104,6 +105,9 @@ const messagesNavigation = {
   href: "/messages",
   Icon: MessageSquare,
 };
+
+const groupSessionCreationPath = "/coach/events/new";
+const sessionTypesPath = "/coach/session-types";
 
 const publicBrowsingPaths = new Set([
   "/",
@@ -274,7 +278,12 @@ export function shouldRenderMobileNavigation(
   actor: ActorSnapshot,
   path: string,
 ) {
-  if (path === "/messages" || path === "/account" || isProfilePath(path))
+  if (
+    path === groupSessionCreationPath ||
+    path === "/messages" ||
+    path === "/account" ||
+    isProfilePath(path)
+  )
     return false;
   return (
     !isPublicMarketplacePath(path) ||
@@ -349,14 +358,82 @@ export function MessageShell({
 
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
+  if (path === sessionTypesPath) return children;
+  return (
+    <WorkspaceShell
+      path={path}
+      creation={path === groupSessionCreationPath ? "group" : undefined}
+    >
+      {children}
+    </WorkspaceShell>
+  );
+}
+
+export function SessionTypesShell({
+  startPrivate,
+  children,
+}: {
+  startPrivate: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <WorkspaceShell
+      path={sessionTypesPath}
+      creation={startPrivate ? "private" : undefined}
+    >
+      {children}
+    </WorkspaceShell>
+  );
+}
+
+function WorkspaceShell({
+  path,
+  creation,
+  children,
+}: {
+  path: string;
+  creation?: "group" | "private";
+  children: ReactNode;
+}) {
   const { actor } = useActor();
   const view = useWorkspaceView(actor, path);
   const [aboutOpen, setAboutOpen] = useState(false);
   const unreadCount = useUnreadMessages(
-    actor.status === "authorized"
+    actor.status === "authorized" && !creation
       ? `${actor.demoRun.slug}:${actor.profile.slug}`
       : null,
   );
+  if (creation) {
+    const destination =
+      creation === "private"
+        ? { href: sessionTypesPath, label: "Session types" }
+        : { href: "/coach/events", label: "Activities" };
+    return (
+      <div className="coach-creation-shell coach-shell-theme">
+        <a className="skip-link" href="#main-content">
+          Skip to content
+        </a>
+        <header className="coach-creation-toolbar">
+          {/* A document navigation exits creation and reloads the destination workspace. */}
+          <a
+            className="coach-creation-back"
+            href={destination.href}
+            aria-label={`Back to ${destination.label}`}
+          >
+            <ArrowLeft size={17} aria-hidden="true" /> {destination.label}
+          </a>
+          <AssistantEntry />
+        </header>
+        <main
+          className="coach-creation-content"
+          id="main-content"
+          tabIndex={-1}
+        >
+          {children}
+        </main>
+      </div>
+    );
+  }
   const messageBadge =
     unreadCount === 0 ? null : (
       <span
@@ -386,7 +463,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const publicAccountNavigation = publicAccountNavigationForActor(actor, view);
   const roleLabel = workspaceRoleLabel(actor, view);
   const coachView = resolveWorkspaceView(actor, path, view) === "coach";
-  const showCoachSetup =
+  const canUseCoachTools =
     coachView &&
     actor.status === "authorized" &&
     (actor.coachAccessStatus === "approved" ||
@@ -431,12 +508,17 @@ export function Shell({ children }: { children: ReactNode }) {
             </Link>
             <span>PRIVATE WORKSPACE</span>
           </div>
-          {showCoachSetup && <CoachSetupLink path={path} />}
+          {canUseCoachTools && <CoachSetupLink path={path} />}
           <nav aria-label="Main navigation">
             <span className="authenticated-nav-label">Navigate</span>
             <WorkspaceNavigation
               navigation={visibleNavigation}
               pathname={path}
+              activityCreate={
+                canUseCoachTools ? (
+                  <CoachActivityCreateMenu iconOnly />
+                ) : undefined
+              }
             />
             <WorkspaceViewSwitch actor={actor} pathname={path} view={view} />
           </nav>
@@ -564,7 +646,7 @@ export function Shell({ children }: { children: ReactNode }) {
               mobile
             />
           </div>
-          {showCoachSetup ? (
+          {canUseCoachTools ? (
             <div className="coach-workspace-quick-links">
               <CoachSetupLink path={path} />
               <WorkspaceViewSwitch actor={actor} pathname={path} view={view} />

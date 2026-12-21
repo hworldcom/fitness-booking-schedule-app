@@ -28,10 +28,18 @@
 }
 @media (max-width: 650px) {
   .coach-athletes-workspace .coach-workspace-header {
-    flex-direction: row;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     margin-bottom: 18px;
+  }
+  .coach-athletes-workspace .coach-workspace-header-actions {
+    display: contents;
+  }
+  .coach-athletes-workspace .coach-customer-community-link {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
   }
   .coach-athletes-workspace .coach-workspace-header-actions .button {
     padding: 10px 12px;

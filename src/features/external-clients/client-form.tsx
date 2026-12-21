@@ -54,7 +54,7 @@ export function ClientForm({
       if (r.status === "ready") {
         setCommand(null);
         onPendingChange?.(false);
-        setMessage("Athlete saved.");
+        setMessage("Customer saved.");
         if (!client) {
           setName("");
           setEmail("");
@@ -70,8 +70,8 @@ export function ClientForm({
         } else onPendingChange?.(false);
         setMessage(
           r.status === "conflict"
-            ? "This record changed or the email is already in your roster. Keep this draft and reload the current record, or choose the existing athlete."
-            : "Athlete could not be saved. Check the fields and your coach access.",
+            ? "This record changed or the email is already in your roster. Keep this draft and reload the current record, or choose the existing customer."
+            : "Customer could not be saved. Check the fields and your coach access.",
         );
       } else
         setMessage(
@@ -93,7 +93,7 @@ export function ClientForm({
         void save();
       }}
     >
-      <h2>{client ? "Athlete details" : "Add an external athlete"}</h2>
+      <h2>{client ? "Customer details" : "Add an external customer"}</h2>
       <p>Start with a name. Add an email when you’re ready to invite them.</p>
       <label>
         Name
@@ -123,19 +123,19 @@ export function ClientForm({
           : command
             ? "Retry exact save"
             : client
-              ? "Save athlete details"
-              : "Save athlete"}
+              ? "Save customer details"
+              : "Save customer"}
       </button>
       {message && <p role="status">{message}</p>}
       {current && (
-        <aside aria-label="Current saved athlete">
+        <aside aria-label="Current saved customer">
           <p>
-            Current saved athlete: {current.name} ·{" "}
+            Current saved customer: {current.name} ·{" "}
             {current.email ?? "No email"}. Your draft remains in the fields
             above.
           </p>
           <a href={`/coach/athletes/external/${current.id}`}>
-            Reload current athlete details
+            Reload current customer details
           </a>
         </aside>
       )}

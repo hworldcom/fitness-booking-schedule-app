@@ -22,7 +22,7 @@ import type {
   OwnedCoachAvailabilityRule,
 } from "@/domain/coaches";
 import type { FirstSessionProgress } from "@/domain/coach-workspace";
-import { BookingSiteFirstSession } from "./booking-site-first-session";
+import { BookingSiteFirstSession } from "@/components/booking-site-first-session";
 import "./coach-get-started.css";
 
 type GuideAction = {

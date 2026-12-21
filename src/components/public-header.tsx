@@ -28,7 +28,6 @@ import { Brand } from "./ui";
 
 const browseLinks = [
   { href: "/explore", label: "Explore" },
-  { href: "/events", label: "Events" },
   { href: "/create-community", label: "Create a community" },
 ];
 

@@ -28,13 +28,17 @@ function renderWorkspace(props: Parameters<typeof CoachAthletesWorkspace>[0]) {
   );
 }
 
-test("My athletes keeps its legacy default key for All athletes; maps community members and keeps the legacy request key for redirect", () => {
+test("Customers keeps the default and legacy request keys and maps all directory sections", () => {
   assert.equal(coachAthletesSection("requests"), "requests");
   assert.equal(coachAthletesSection("members"), "members");
+  assert.equal(coachAthletesSection("attendees"), "attendees");
+  assert.equal(coachAthletesSection("followers"), "followers");
+  assert.equal(coachAthletesSection("membership"), "membership");
+  assert.equal(coachAthletesSection("external"), "external");
+  assert.equal(coachAthletesSection(undefined, "external"), "external");
   for (const value of [
     undefined,
     "connected",
-    "external",
     "unknown",
     ["requests", "requests"],
   ])
@@ -57,17 +61,27 @@ test("My athletes keeps its legacy default key for All athletes; maps community 
   ]);
 });
 
-test("My athletes sections preserve URLs, one page heading/current tab and pending-save navigation fences", () => {
+test("Customers preserves community review, section selection and pending-save navigation fences", () => {
   for (const active of ["connected", "external", "members"] as const) {
     const html = renderWorkspace({ active });
     assert.deepEqual(
       [...html.matchAll(/href="([^"]+)"/g)].map((x) => x[1]),
-      ["/coach/athletes", "/coach/athletes?section=members"],
+      [
+        ...(active === "members" ? [] : ["/coach/athletes?section=members"]),
+        "/coach/athletes",
+        "/coach/athletes?section=attendees",
+        "/coach/athletes?section=followers",
+        "/coach/athletes?section=membership",
+        "/coach/athletes?section=external",
+      ],
     );
-    assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
+    assert.equal(
+      (html.match(/aria-current="page"/g) ?? []).length,
+      active === "members" ? 0 : 1,
+    );
     assert.equal((html.match(/<h1>/g) ?? []).length, 1);
-    assert.ok(html.includes("All athletes"));
-    assert.ok(html.includes("Community members"));
+    assert.ok(html.includes("Community followers"));
+    assert.ok(html.includes("Coming soon"));
     assert.doesNotMatch(html, /Connection requests/);
     assert.doesNotMatch(html, /Connected athletes|>External athletes</);
   }
@@ -75,6 +89,6 @@ test("My athletes sections preserve URLs, one page heading/current tab and pendi
     active: "external",
     navigationDisabled: true,
   });
-  assert.equal((blocked.match(/aria-disabled="true"/g) ?? []).length, 2);
-  assert.equal((blocked.match(/tabindex="-1"/g) ?? []).length, 2);
+  assert.equal((blocked.match(/aria-disabled="true"/g) ?? []).length, 6);
+  assert.equal((blocked.match(/tabindex="-1"/g) ?? []).length, 6);
 });

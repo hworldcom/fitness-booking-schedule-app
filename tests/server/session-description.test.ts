@@ -17,6 +17,12 @@ const session = {
 
 test("session draft settings require an allowed tone, length and format", () => {
   assert.deepEqual(parseSessionDescriptionInput(session), session);
+  for (const tone of ["casual", "funny", "bold", "creative", "witty"]) {
+    assert.deepEqual(parseSessionDescriptionInput({ ...session, tone }), {
+      ...session,
+      tone,
+    });
+  }
   assert.equal(
     parseSessionDescriptionInput({ ...session, tone: "arbitrary" }),
     null,

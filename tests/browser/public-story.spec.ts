@@ -11,7 +11,7 @@ async function openPublicPartners(page: Page) {
   return partners;
 }
 
-test("Home opens Explore and Events from one discovery hero", async ({
+test("Home opens Explore from its search and public navigation", async ({
   page,
 }) => {
   await page.goto("/");
@@ -46,11 +46,19 @@ test("Home opens Explore and Events from one discovery hero", async ({
   await page.goto("/");
   const menu = page.locator(".public-mobile-menu > summary");
   if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole("navigation", { name: "Public navigation" })
-    .getByRole("link", { name: "Events", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/events$/);
+  const navigation = page.getByRole("navigation", {
+    name: "Public navigation",
+  });
+  await expect(
+    navigation.getByRole("link", { name: "Events", exact: true }),
+  ).toHaveCount(0);
+  await navigation
+    .getByRole("link", { name: "Explore", exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(/\/explore$/);
+  await expect(
+    page.getByRole("heading", { name: "Explore Classes & events" }),
+  ).toBeAttached();
 
   await page.goto("/?discipline=bjj&q=ignored");
   await expect(page).toHaveURL(
@@ -101,6 +109,7 @@ test("public pages reuse one header with Get Started and partner navigation", as
     ).toHaveAttribute("href", "/get-started");
     const menu = header.locator(".public-mobile-menu > summary");
     if (await menu.isVisible()) await menu.click();
+    await expect(header.locator('a[href="/events"]')).toHaveCount(0);
     await expect(
       header.getByRole("link", { name: "Create a community", exact: true }),
     ).toHaveAttribute("href", "/create-community");

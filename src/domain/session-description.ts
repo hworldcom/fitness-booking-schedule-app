@@ -2,11 +2,18 @@ import { assistantKeys, assistantRecord, assistantUuid } from "./assistant";
 import { bookingSiteDescriptionNotesLimit } from "./booking-site-description";
 
 export const sessionDescriptionTones = [
+  "casual",
+  "funny",
+  "bold",
+  "creative",
+  "witty",
+] as const;
+const acceptedSessionDescriptionTones = [
+  ...sessionDescriptionTones,
   "friendly",
   "energetic",
   "professional",
   "playful",
-  "creative",
 ] as const;
 export const sessionDescriptionLengths = [
   "brief",
@@ -21,7 +28,7 @@ export type SessionDescriptionInput = Readonly<{
   name: string;
   description: string;
   notes: string;
-  tone: (typeof sessionDescriptionTones)[number];
+  tone: (typeof acceptedSessionDescriptionTones)[number];
   length: (typeof sessionDescriptionLengths)[number];
 }>;
 
@@ -46,7 +53,7 @@ export function parseSessionDescriptionInput(
   )
     return null;
   const { requestId, format, name, description, notes, tone, length } = value;
-  const selectedTone = sessionDescriptionTones.find(
+  const selectedTone = acceptedSessionDescriptionTones.find(
     (option) => option === tone,
   );
   const selectedLength = sessionDescriptionLengths.find(

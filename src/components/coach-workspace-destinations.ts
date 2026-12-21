@@ -13,6 +13,12 @@ import {
 
 export const COACH_WORKSPACE_DESTINATIONS = Object.freeze([
   {
+    id: "events",
+    label: "Activities",
+    href: "/coach/events",
+    Icon: UsersRound,
+  },
+  {
     id: "schedule",
     label: "Calendar",
     href: COACH_CALENDAR_HREF,
@@ -26,11 +32,10 @@ export const COACH_WORKSPACE_DESTINATIONS = Object.freeze([
   },
   {
     id: "athletes",
-    label: "My athletes",
+    label: "Customers",
     href: "/coach/athletes",
     Icon: UsersRound,
   },
-  { id: "events", label: "Events", href: "/coach/events", Icon: UsersRound },
   {
     id: "marketing",
     label: "Marketing",

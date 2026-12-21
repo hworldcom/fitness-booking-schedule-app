@@ -124,7 +124,7 @@ test("Calendar routes select Calendar and client scheduling selects Bookings", (
     assert.equal(selectedCoachWorkspaceDestination(path, []), null);
 });
 
-test("coach destinations separate Schedule, Bookings, My athletes and Events from Profile", () => {
+test("coach navigation starts with Activities, then Calendar, Bookings and Customers", () => {
   for (const active of [
     "schedule",
     "bookings",
@@ -148,11 +148,11 @@ test("coach destinations separate Schedule, Bookings, My athletes and Events fro
     const athletesIndex = html.indexOf('href="/coach/athletes"');
     const eventsIndex = html.indexOf('href="/coach/events"');
 
-    assert.ok(scheduleIndex >= 0);
+    assert.ok(eventsIndex >= 0);
     assert.doesNotMatch(html, /href="\/profile\/coach"/);
+    assert.ok(eventsIndex < scheduleIndex);
     assert.ok(scheduleIndex < bookingsIndex);
     assert.ok(bookingsIndex < athletesIndex);
-    assert.ok(athletesIndex < eventsIndex);
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
     assert.match(
       html,

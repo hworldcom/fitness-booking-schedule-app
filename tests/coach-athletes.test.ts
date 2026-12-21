@@ -69,16 +69,26 @@ test("athlete rows keep history and external invitations after connection retire
   const render = (athletes: CoachAthlete[], mayInitiate = true) =>
     renderToStaticMarkup(
       createElement(CoachAthleteRosterList, {
-        athletes,
+        athletes: athletes.map((athlete) => ({
+          ...athlete,
+          attendee: false,
+          follower: false,
+          communityMember: false,
+          rosterRelationship: true,
+        })),
         busy: false,
         mayInitiate,
+        externalOnly: false,
       }),
     );
   const html = render([unlinked]);
-  assert.match(html, /External athlete/);
+  assert.match(html, /External customer/);
   assert.match(html, /Invite/);
   assert.doesNotMatch(html, /Not connected|shared session|Connect<|Refresh/);
-  assert.match(render([contact]), /MovX athlete/);
+  assert.match(
+    render([{ ...contact, externalClientId: null }]),
+    /MovX customer/,
+  );
   assert.doesNotMatch(render([contact]), /Connect<|Reconnect</);
   assert.doesNotMatch(render([contact], false), /Connect<|Invite/);
   assert.doesNotMatch(render([unlinked], false), />Invite</);
