@@ -21,7 +21,7 @@ export async function createAssistantRequest(
     budget: createAssistantBudgetConnection,
     available: () => applicationAccessMode() === "database",
   },
-  access: "message" | "description" = "message",
+  access: "message" | "description" | "gym-description" = "message",
 ) {
   if (!clients.available()) throw new AssistantError("unavailable");
   const runtime = clients.runtime();
@@ -42,11 +42,11 @@ export async function createAssistantRequest(
     worker = budget;
     const base = assistantDependencies(config);
     const descriptionAccess =
-      access === "description"
+      access !== "message"
         ? createRequestAccess(config, runtime, {
             budgetReadiness: false,
             combinedIdentityRead: true,
-            purpose: "description",
+            purpose: access,
           })
         : null;
     let descriptionPrincipal: AssistantPrincipal | undefined;
@@ -94,6 +94,13 @@ export async function createAssistantRequest(
   }
 }
 
-export function createBookingDescriptionRequest(config: AssistantConfig) {
-  return createAssistantRequest(config, undefined, "description");
+export function createBookingDescriptionRequest(
+  config: AssistantConfig,
+  host: "coach" | "gym" = "coach",
+) {
+  return createAssistantRequest(
+    config,
+    undefined,
+    host === "gym" ? "gym-description" : "description",
+  );
 }

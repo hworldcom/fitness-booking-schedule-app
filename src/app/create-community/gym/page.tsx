@@ -13,6 +13,7 @@ import { MembershipDirectoryAccess } from "@/features/communities/directory-acce
 import { resolveLocationSearchConfiguration } from "@/location";
 import { ownedGymApplication } from "@/server/communities/gym-service";
 import { saveGymApplicationAction, setGymPublicationAction } from "./actions";
+import "@/features/coaches/booking-site-drafting.css";
 import "@/features/communities/gym-community.css";
 
 export const metadata = { title: "Gym application" };

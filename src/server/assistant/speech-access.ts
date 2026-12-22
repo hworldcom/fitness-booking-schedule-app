@@ -29,7 +29,7 @@ export type SpeechAccessPorts = {
 export function createSpeechAccess(
   config: AssistantConfig,
   ports: SpeechAccessPorts,
-  purpose: "assistant" | "description" = "assistant",
+  purpose: "assistant" | "description" | "gym-description" = "assistant",
 ) {
   const measure: SpeechAccessMeasure =
     ports.measure ?? ((_name, work) => work());
@@ -58,7 +58,7 @@ export function createSpeechAccess(
     expected?: string,
   ) => {
     if (
-      purpose === "description" &&
+      purpose !== "assistant" &&
       (!access.premium || !config.profiles.includes(actor.profileId))
     )
       throw new AssistantError("denied");
@@ -67,7 +67,11 @@ export function createSpeechAccess(
       actor,
       access.coachStatus,
       expected,
-      purpose === "description" ? "coach" : undefined,
+      purpose === "description"
+        ? "coach"
+        : purpose === "gym-description"
+          ? "athlete"
+          : undefined,
     );
     if (!value) throw new AssistantError("denied");
     return value;

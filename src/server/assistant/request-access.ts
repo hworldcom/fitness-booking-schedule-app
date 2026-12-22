@@ -42,7 +42,7 @@ export function createRequestAccess(
     measure?: SpeechAccessMeasure;
     budgetConnection?: AssistantBudgetConnection;
     combinedIdentityRead?: boolean;
-    purpose?: "description";
+    purpose?: "description" | "gym-description";
   } = {},
 ) {
   return createSpeechAccess(

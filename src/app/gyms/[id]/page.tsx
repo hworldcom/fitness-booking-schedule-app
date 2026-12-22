@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CalendarDays, Clock, CreditCard } from "lucide-react";
+import { supabasePublicConfig } from "@/auth/config";
 import { gymCommunityPath } from "@/domain/gym-community";
+import { PublicWebsiteShare } from "@/features/coaches/website/public-website-controls";
 import { GymClassSchedule } from "@/features/communities/gym-class-schedule";
+import { GymProfileEngagement } from "@/app/gym-workspace/engagement-ui";
 import {
   GymIdentity,
   GymListingCard,
@@ -35,6 +39,8 @@ export default async function Page({
       </section>
     );
   const gym = result.gym;
+  const path = gymCommunityPath(id);
+  const siteUrl = supabasePublicConfig()?.siteUrl;
   const schedule = await publicGymActivities(gym.id);
   if (schedule.status === "not-found") notFound();
   return (
@@ -43,24 +49,41 @@ export default async function Page({
         ← Browse gym communities
       </Link>
       <GymIdentity gym={gym} />
+      <nav
+        className="gym-actions gym-profile-actions"
+        aria-label="Gym profile actions"
+      >
+        <a className="gym-action primary" href="#gym-classes">
+          <CalendarDays size={17} aria-hidden="true" /> View schedule
+        </a>
+        <a
+          className="gym-action"
+          href={
+            schedule.status === "unavailable"
+              ? "#gym-classes"
+              : "#gym-appointments"
+          }
+        >
+          <Clock size={17} aria-hidden="true" /> Appointments
+        </a>
+        <GymProfileEngagement id={gym.id} />
+        <a className="gym-action" href="#membership">
+          <CreditCard size={17} aria-hidden="true" /> Memberships
+        </a>
+        <PublicWebsiteShare
+          url={siteUrl ? new URL(path, siteUrl).href : null}
+          path={path}
+          title={gym.name}
+          description={gym.description}
+        />
+      </nav>
       {schedule.status === "unavailable" ? (
-        <p role="status">
+        <p id="gym-classes" role="status" tabIndex={-1}>
           We couldn’t verify the class schedule and private appointments.{" "}
           <Link href={gymCommunityPath(gym.id)}>Try again</Link>.
         </p>
       ) : (
         <>
-          <nav
-            className="gym-actions gym-listing-nav"
-            aria-label="Gym page sections"
-          >
-            <a className="gym-action" href="#gym-classes">
-              Classes
-            </a>
-            <a className="gym-action" href="#gym-appointments">
-              Appointments
-            </a>
-          </nav>
           <GymClassSchedule
             gymId={gym.id}
             gymName={gym.name}
@@ -90,6 +113,10 @@ export default async function Page({
           </section>
         </>
       )}
+      <section id="membership" className="gym-profile-memberships">
+        <h2>Memberships</h2>
+        <p>Gym membership plans are coming soon.</p>
+      </section>
     </article>
   );
 }

@@ -9,7 +9,8 @@ import {
 
 const messages: Record<BookingSiteDescriptionError, string> = {
   invalid: "Add a description or a note and try again.",
-  denied: "AI drafting is available to coaches in the current MovX AI pilot.",
+  denied:
+    "AI drafting is unavailable for this account. You can keep editing here.",
   budget:
     "The monthly AI budget has been reached. You can still edit your description.",
   limit: "AI drafting is busy. Try again in a moment or keep editing here.",
@@ -25,10 +26,12 @@ export function BookingSiteDescriptionEditor({
   name,
   description,
   onChange,
+  host = "coach",
 }: {
   name: string;
   description: string;
   onChange: (description: string) => void;
+  host?: "coach" | "gym";
 }) {
   const fieldId = useId();
   const descriptionField = useRef<HTMLTextAreaElement>(null);
@@ -65,7 +68,9 @@ export function BookingSiteDescriptionEditor({
     setError(null);
     try {
       const response = await fetch(
-        "/api/coach/booking-site-import/description",
+        host === "gym"
+          ? "/api/gym/description"
+          : "/api/coach/booking-site-import/description",
         {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -94,8 +99,7 @@ export function BookingSiteDescriptionEditor({
       ) {
         setPreviousDescription(description);
         onChange(result.description.trim());
-        if (document.activeElement === draftButton.current)
-          field.focus();
+        if (document.activeElement === draftButton.current) field.focus();
       } else {
         setError(
           result &&
@@ -121,6 +125,9 @@ export function BookingSiteDescriptionEditor({
         <span id={`${fieldId}-description-label`}>Description</span>
         <textarea
           ref={descriptionField}
+          name={host === "gym" ? "description" : undefined}
+          required={host === "gym"}
+          minLength={host === "gym" ? 40 : undefined}
           aria-labelledby={`${fieldId}-description-label`}
           value={description}
           rows={7}
@@ -163,7 +170,11 @@ export function BookingSiteDescriptionEditor({
             value={notes}
             rows={2}
             maxLength={bookingSiteDescriptionNotesLimit}
-            placeholder="For example, who you coach or what a first session is like"
+            placeholder={
+              host === "gym"
+                ? "For example, the training you offer or what a first visit is like"
+                : "For example, who you coach or what a first session is like"
+            }
             onChange={(event) => {
               clearRequest();
               setNotes(event.target.value);
@@ -171,7 +182,7 @@ export function BookingSiteDescriptionEditor({
           />
           <small id={`${fieldId}-notes-help`}>
             OpenAI uses your public name, the description above and these notes.
-            Include only details you want on your booking page.
+            Include only details you want on your public page.
           </small>
         </label>
         <div className="booking-site-ai-actions">
@@ -190,7 +201,8 @@ export function BookingSiteDescriptionEditor({
         {error && (
           <div className="booking-site-ai-error">
             <p role="alert">{messages[error]}</p>
-            {error === "disabled" &&
+            {host === "coach" &&
+              error === "disabled" &&
               window.location.origin === "http://localhost:3100" && (
                 <a
                   href="http://localhost:3217/profile/coach?setup=import"

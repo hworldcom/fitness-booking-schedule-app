@@ -15,6 +15,7 @@ export const GYM_VIEWS = [
   "appointments",
   "marketing",
   "team",
+  "community",
   "settings",
 ] as const;
 export type GymView = (typeof GYM_VIEWS)[number];
@@ -33,6 +34,10 @@ export function gymBookingPath(
 
 export function gymClassPath(gymId: string, classId: string) {
   return `${gymCommunityPath(gymId)}/classes/${classId}`;
+}
+
+export function gymMessagePath(gymId: string) {
+  return `${gymCommunityPath(gymId)}/messages`;
 }
 
 export type GymSelection = Readonly<{ memberId: string; typeId: string }>;

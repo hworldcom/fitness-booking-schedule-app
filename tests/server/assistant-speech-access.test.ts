@@ -94,6 +94,29 @@ function fixture() {
   };
 }
 
+test("gym description drafting admits an exact selected applicant without coach authority", async () => {
+  const f = fixture();
+  f.setAccess({ coachStatus: "not-applied" });
+  const draft = createSpeechAccess(f.config, f.ports, "gym-description");
+  const principal = await draft.authorize();
+  assert.equal(principal.workspace, "athlete");
+  assert.equal(await draft.revalidate(principal), principal);
+  await assert.rejects(
+    createSpeechAccess(f.config, f.ports, "description").authorize(),
+    { code: "denied" },
+  );
+  await assert.rejects(
+    createSpeechAccess(
+      { ...f.config, profiles: [] },
+      f.ports,
+      "gym-description",
+    ).authorize(),
+    { code: "denied" },
+  );
+  f.setAccess({ premium: false });
+  await assert.rejects(draft.revalidate(principal), { code: "denied" });
+});
+
 test("speech combines initial eligibility/budget and only checks current identity/access at playback", async () => {
   const f = fixture(),
     access = f.create(),

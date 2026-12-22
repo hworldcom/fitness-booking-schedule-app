@@ -16,19 +16,12 @@ import {
 import { GymCoachPreview } from "./gym-coach-preview";
 
 export function GymIdentity({ gym }: { gym: PublicGymCommunity }) {
-  const initials = gym.name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => Array.from(word)[0])
-    .join("")
-    .toUpperCase();
   return (
     <header className="gym-listing-identity">
       <div className="gym-listing-cover" aria-hidden="true" />
       <div className="gym-listing-heading">
         <span className="gym-listing-logo" aria-hidden="true">
-          {initials}
+          {profileInitials(gym.name)}
         </span>
         <h1>{gym.name}</h1>
         <p>

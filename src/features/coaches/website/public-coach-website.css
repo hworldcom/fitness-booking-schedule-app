@@ -67,7 +67,8 @@
 .coach-website-banner-fallback {
   position: relative;
   height: 100%;
-  background: radial-gradient(ellipse at 5% 110%, #e8ff73 0%, transparent 57%),
+  background:
+    radial-gradient(ellipse at 5% 110%, #e8ff73 0%, transparent 57%),
     linear-gradient(104deg, #fff4a8 9%, #ffdda7 42%, #f6aadc 76%, #a67bea 100%);
   color: #351e53;
 }
@@ -176,7 +177,8 @@
   position: relative;
   margin-top: 18px;
 }
-.coach-website-profile-actions :is(.coach-website-secondary, .coach-website-schedule-action) {
+.coach-website-profile-actions
+  :is(.coach-website-secondary, .coach-website-schedule-action) {
   min-height: 44px;
   margin: 0;
   padding: 8px 14px;
@@ -429,77 +431,6 @@
   flex-shrink: 0;
   vertical-align: middle;
 }
-.coach-personal-website .coach-website-share {
-  position: relative;
-  border: 0;
-  padding: 0;
-}
-.coach-website-share > summary {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid #d3c6de;
-  border-radius: 50%;
-  list-style: none;
-  background: #fff;
-  color: var(--website-purple);
-}
-.coach-website-share > summary::-webkit-details-marker {
-  display: none;
-}
-.coach-website-share > summary:hover,
-.coach-website-share[open] > summary {
-  background: #f3ebfc;
-}
-.coach-website-share-panel {
-  position: absolute;
-  z-index: 3;
-  inset: calc(100% + 8px) 0 auto auto;
-  width: 224px;
-  padding: 7px;
-  border: 1px solid var(--website-line);
-  border-radius: 15px;
-  background: #fffdf8;
-  box-shadow: 0 12px 32px #38205624;
-}
-.coach-website-share-panel button {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 9px;
-  border: 0;
-  background: transparent;
-  color: var(--website-ink);
-  text-align: left;
-}
-.coach-website-share-panel button:enabled:hover {
-  background: #f3ebfc;
-}
-.coach-website-share-panel label {
-  display: block;
-  margin: 8px 6px 0;
-  font-size: 12px;
-}
-.coach-website-share input {
-  width: 100%;
-  min-width: 0;
-  padding: 9px;
-  margin-top: 5px;
-  background: #fff;
-  color: var(--website-ink);
-  border: 1px solid var(--website-line);
-  border-radius: 6px;
-  font-size: 12px;
-}
-.coach-website-share p {
-  font-size: 12px;
-  line-height: 1.45;
-  margin: 5px 6px 0;
-}
-.coach-website-share p:empty {
-  margin: 0;
-}
 .coach-website-booking {
   min-width: 0;
   margin-top: 28px;
@@ -569,7 +500,8 @@
   font-size: 22px;
   margin: 0 0 10px;
 }
-.coach-personal-website :is(#private-schedule, #groups, #locations, #membership) {
+.coach-personal-website
+  :is(#private-schedule, #groups, #locations, #membership) {
   scroll-margin-top: 124px;
 }
 .coach-website-booking :is(.public-schedule, .typed-public-booking) {
