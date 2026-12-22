@@ -50,9 +50,9 @@ const sections = [
             feature.
           </li>
           <li>
-            <strong>Communication:</strong> messages, shared session plans and
-            notes, separate coach-private notes, video links and connection or
-            invitation records.
+            <strong>Communication:</strong> messages, shared session plans,
+            coach-private notes, retained shared session notes, video links and
+            connection or invitation records.
           </li>
           <li>
             <strong>Technical information:</strong> requests to the website and
@@ -271,11 +271,11 @@ const sections = [
         </p>
         <p>
           Booking participants can access their own session information.
-          Messages and shared notes are available to the authorized
-          participants. Coach-private notes are separate from shared notes;
-          retained personal workout notes remain private. Group participation
-          and connection features disclose only the participant information
-          those features permit.
+          Messages and training plans are available to authorized participants.
+          Coaches can access their own private booking notes. Existing shared
+          session notes and personal workout notes are retained. Group
+          participation and connection features disclose only the participant
+          information those features permit.
         </p>
         <p>
           Authorized staff and infrastructure providers may process data to

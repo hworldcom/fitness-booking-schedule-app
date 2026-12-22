@@ -20,7 +20,7 @@ test("Instagram plural Reel links save the existing canonical identity without a
       args: {
         bookingId,
         operationId,
-        kind: "shared",
+        kind: "private",
         revision: 0,
         body: "Session feedback",
         videos: [{ label: "Technique", url }],
@@ -156,7 +156,7 @@ test("notes normalize plain text and keep bounded explicit kind/revision/operati
     args: {
       bookingId,
       operationId,
-      kind: "shared",
+      kind: "private",
       revision: 0,
       body: "  First\r\nSecond  ",
       videos: [],
@@ -169,6 +169,7 @@ test("notes normalize plain text and keep bounded explicit kind/revision/operati
     { ...c.args, body: "\u0000" },
     { ...c.args, authorId: bookingId },
     { ...c.args, kind: "unknown" },
+    { ...c.args, kind: "shared" },
     { ...c.args, revision: -1 },
   ])
     assert.equal(parseNotesCommand({ ...c, args }), null);
@@ -203,7 +204,7 @@ test("notes normalize plain text and keep bounded explicit kind/revision/operati
   assert.equal(
     parseNotesCommand({
       action: "read",
-      args: { bookingId, kind: "shared", authorId: bookingId },
+      args: { bookingId, kind: "shared" },
     }),
     null,
   );

@@ -725,6 +725,8 @@ Run `node scripts/rehearse-athlete-training-database.mjs` with locked dependenci
 
 ## Session notes and video references
 
+The current application accepts plan and coach-private note commands only. Its plan query filters out historical shared entries and their pagination metadata inside PostgreSQL. Browser roles lack direct access to the existing command and tables. The retained shared storage and save receipts are preserved for later review. The app retirement requires no SQL change.
+
 [20261031000100](migrations/20261031000100_session_notes_and_video_references.sql) is additive: exact-booking shared plans, shared/private entries and immutable save-operation payloads live in forced-RLS tables. Only the existing `app_runtime` role receives the guarded `session_notes_command`; helper/raw table access is excluded from browser/worker/runtime roles. It reuses M8 pair locks, captured-booking block/suspension windows and current actor/dataset checks. The source projection excludes all coach-private rows/counts/cursors from athletes. Cancellation is read-only, author edits are versioned, and retry access is rechecked. No message text/consent/event, account, personal note or canonical booking is backfilled or copied.
 
 The same migration adds default-empty private workout video references and a full-payload retry companion. It wraps the previously guarded training command (the renamed implementation loses direct runtime access), preserving the existing advisory lock, revisions, command IDs, validation and return shape. List items add `videos`; older clients that omit it preserve stored references. New reference-bearing retries validate the complete payload and cannot alter an earlier command. Notifications receive no video/note field or new grants.

@@ -151,12 +151,9 @@ export async function withAuthorizedActor<T>(
               viewerId: id,
               viewerIsCoach: detail.viewerIsCoach,
               canWrite: true,
-              kind: "shared",
+              kind: "plan",
               conversationHref: null,
               plan: null,
-              entries: [],
-              next: null,
-              total: 0,
             },
           },
         ];

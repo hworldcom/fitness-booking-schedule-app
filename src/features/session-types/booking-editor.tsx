@@ -559,8 +559,8 @@ function Editor({
         <>
           {detail.viewerIsCoach && !detail.athleteId && (
             <p>
-              Shared notes and the plan become visible to this athlete after
-              they accept an invitation. Your private notes stay private.
+              The athlete can view the training plan after they accept an
+              invitation.
             </p>
           )}
           <SessionNotes bookingId={detail.bookingId} />
