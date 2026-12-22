@@ -40,6 +40,7 @@
   margin: auto;
 }
 .explore-search-pill {
+  position: relative;
   display: flex;
   flex: 1;
   min-width: 0;
@@ -740,15 +741,66 @@ body:has(.public-explore-map-mode) .public-app-main.has-mobile-navigation {
   color: var(--explore-muted);
   font-size: 0.78rem;
 }
-.explore-area-field {
-  display: grid;
-  gap: 6px;
-}
-.explore-area-field input {
+.explore-location-dropdown {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: calc(100% + 6px);
+  inset-inline: 0;
+  width: min(390px, 100%);
+  max-height: min(55dvh, 360px);
+  margin-inline: auto;
+  overflow: auto;
   border: 1px solid var(--explore-line);
-  border-radius: 8px;
-  padding: 6px 10px;
-  background: var(--explore-back);
+  border-radius: 14px;
+  background: var(--explore-surface);
+  box-shadow: 0 10px 24px #24103424;
+}
+.explore-map-actions .explore-location-dropdown {
+  inset-inline-end: auto;
+  width: min(390px, calc(100vw - 24px));
+  margin-inline: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .explore-location-dropdown {
+    animation: explore-location-open 140ms ease-out;
+  }
+}
+@keyframes explore-location-open {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+.explore-location-options {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px 12px;
+}
+.explore-location-options button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: start;
+  font-weight: 690;
+}
+.explore-location-options button:is(:hover, [aria-pressed="true"]) {
+  background: var(--explore-tint);
+}
+.explore-location-options button[aria-disabled="true"] {
+  cursor: wait;
+}
+.explore-location-options svg {
+  color: var(--explore-accent);
+}
+.explore-location-options p {
+  margin: 6px 12px;
+  color: var(--explore-muted);
 }
 .explore-occurrences {
   display: grid;
@@ -776,7 +828,8 @@ body:has(.public-explore-map-mode) .public-app-main.has-mobile-navigation {
     gap: 4px;
   }
   .explore-map-actions {
-    position: static;
+    position: relative;
+    inset: auto;
     justify-self: start;
     max-width: 90%;
   }
