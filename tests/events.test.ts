@@ -14,7 +14,8 @@ import {
   groupHistoryHref,
   registrationStatus,
 } from "@/features/events/event-contract";
-import { EventCard, EventTerms } from "@/features/events/event-ui";
+import { EventStatus, EventTerms } from "@/features/events/event-ui";
+import { EventSeriesSchedule } from "@/features/events/series-schedule";
 import { eventSeriesDays } from "@/features/events/series-days";
 import type { GroupSession } from "@/domain/group-sessions";
 
@@ -208,9 +209,9 @@ test("participant forms bind one exact account and attempt, reject duplicate fie
   form.set("actorScope", "different-user");
   assert.equal(parseParticipationForm(form), null);
 });
-test("public event presentation escapes titles and exposes aggregate capacity without participant metadata", () => {
+test("event terms expose aggregate capacity without participant metadata", () => {
   const html = renderToStaticMarkup(
-    createElement(EventCard, {
+    createElement(EventTerms, {
       session: {
         ...event,
         secretRoster: [
@@ -219,122 +220,28 @@ test("public event presentation escapes titles and exposes aggregate capacity wi
       } as GroupSession,
     }),
   );
-  assert.ok(html.includes("&lt;script&gt;literal&lt;/script&gt;"));
-  assert.ok(!html.includes("<script>"));
-  assert.ok(html.includes("2 / 8 seats reserved"));
-  assert.ok(html.includes("Pay at session"));
-  assert.ok(!html.includes("private@example.test"));
-  assert.ok(!html.includes("secret-registration"));
-  const terms = renderToStaticMarkup(
-    createElement(EventTerms, { session: event }),
-  );
-  assert.ok(terms.includes("Europe/Berlin"));
-  assert.ok(terms.includes("Minimum 2 participants"));
-  assert.ok(!terms.includes("paid successfully"));
-});
-
-test("open event cards explain the minimum and exact remaining participants before coach confirmation", () => {
-  for (const [minimum, count, expected] of [
-    [1, 0, "1 more approved participant needed before coach confirmation."],
-    [4, 1, "3 more approved participants needed before coach confirmation."],
-  ] as const) {
-    const html = renderToStaticMarkup(
-      createElement(EventCard, {
-        session: {
-          ...event,
-          minimumParticipants: minimum,
-          participantCount: count,
-          approvedParticipantCount: count,
-        },
-      }),
-    );
-    assert.ok(
-      html.includes(
-        `Minimum ${minimum} ${minimum === 1 ? "participant" : "participants"}`,
-      ),
-    );
-    assert.ok(html.includes(expected));
-    assert.match(html, /Invite a friend to help this class happen/);
-    assert.match(html, /Waiting for coach confirmation/);
-    assert.doesNotMatch(html, /Minimum reached|Confirmed by coach/);
-  }
-});
-
-test("reaching or exceeding a group minimum never presents automatic confirmation", () => {
-  for (const count of [2, 3]) {
-    const html = renderToStaticMarkup(
-      createElement(EventCard, {
-        session: { ...event, participantCount: count },
-      }),
-    );
-    assert.match(html, /Minimum 2 participants/);
-    assert.match(
-      html,
-      /Approved minimum reached\. Awaiting coach confirmation\./,
-    );
-    assert.match(html, /Training is better together\. Invite a friend\./);
-    assert.doesNotMatch(html, /more participants? needed|Confirmed by coach/);
-  }
-});
-
-test("a full pending group never claims the approved minimum was reached", () => {
-  const html = renderToStaticMarkup(
-    createElement(EventCard, {
-      session: {
-        ...event,
-        participantCount: 8,
-        approvedParticipantCount: 0,
-        canJoin: false,
-      },
-    }),
-  );
-  assert.match(html, /8 \/ 8 seats/);
-  assert.match(html, /2 more approved participants needed/);
-  assert.doesNotMatch(html, /minimum reached|Invite a friend/);
-});
-
-test("a confirmed group remains confirmed below its initial minimum after withdrawals", () => {
-  const html = renderToStaticMarkup(
-    createElement(EventCard, {
-      session: {
-        ...event,
-        minimumParticipants: 4,
-        participantCount: 1,
-        approvedParticipantCount: 1,
-        status: "confirmed",
-        displayStatus: "confirmed",
-      },
-    }),
-  );
-  assert.match(html, /Initial minimum 4 participants/);
-  assert.match(html, /Confirmed by coach/);
-  assert.match(html, /Training is better together\. Invite a friend\./);
+  assert.match(html, /2 of 8/);
+  assert.match(html, /Pay at session/);
+  assert.match(html, /Europe\/Berlin/);
+  assert.match(html, /Minimum 2 participants/);
   assert.doesNotMatch(
     html,
-    /more participants? needed|Minimum reached|Awaiting coach confirmation|help this class happen/,
+    /paid successfully|private@example.test|secret-registration/,
   );
 });
 
-test("full, non-joinable and terminal event cards do not encourage new invitations", () => {
-  const variants: Partial<GroupSession>[] = [
-    { participantCount: 8 },
-    { participantCount: 0, canJoin: false },
-    { status: "confirmed", displayStatus: "confirmed", canJoin: false },
-    { status: "cancelled", displayStatus: "cancelled" },
-    { status: "not-confirmed", displayStatus: "not-confirmed" },
-    { status: "confirmed", displayStatus: "ended" },
-    { status: "draft", displayStatus: "draft" },
-  ];
-  for (const variant of variants) {
-    const session = { ...event, ...variant };
-    const html = renderToStaticMarkup(createElement(EventCard, { session }));
-    assert.doesNotMatch(html, /Invite a friend|event-card-invite/);
-    if (session.displayStatus !== "open")
-      assert.doesNotMatch(
-        html,
-        /more participants? needed|Minimum reached|Awaiting coach confirmation/,
-      );
-  }
+test("event status follows the coach's decision instead of the current participant count", () => {
+  const status = (session: GroupSession) =>
+    renderToStaticMarkup(createElement(EventStatus, { session }));
+  assert.match(status(event), /Waiting for coach confirmation/);
+  assert.match(
+    status({ ...event, participantCount: 8, approvedParticipantCount: 0 }),
+    /Waiting for coach confirmation/,
+  );
+  assert.match(
+    status({ ...event, participantCount: 1, displayStatus: "confirmed" }),
+    /Confirmed by coach/,
+  );
 });
 
 test("registration issue URLs cannot invent success or reflect arbitrary text", () => {
@@ -353,27 +260,22 @@ test("registration issue URLs cannot invent success or reflect arbitrary text", 
   assert.match(eventIssueMessage("actor-changed")!, /changed no registration/);
 });
 
-test("a recurring card links to each exact date without presenting one date's capacity as a series total", () => {
+test("a recurring class schedule links each date to its own reservation", () => {
   const second = "group-22222222222242228222222222222222";
   const html = renderToStaticMarkup(
-    createElement(EventCard, {
-      session: {
-        ...event,
-        seriesId: event.id,
-        audience: "community",
-        seriesDates: [
-          { slug: event.slug, startsAt: event.startsAt, endsAt: event.endsAt },
-          {
-            slug: second,
-            startsAt: "2026-10-19T10:00:00.000Z",
-            endsAt: "2026-10-19T11:00:00.000Z",
-          },
-        ],
-      },
+    createElement(EventSeriesSchedule, {
+      current: event,
+      dates: [
+        { slug: event.slug, startsAt: event.startsAt, endsAt: event.endsAt },
+        {
+          slug: second,
+          startsAt: "2026-10-19T10:00:00.000Z",
+          endsAt: "2026-10-19T11:00:00.000Z",
+        },
+      ],
     }),
   );
-  assert.match(html, /Community/);
-  assert.match(html, /Choose a date/);
-  assert.ok(html.includes(`href="/events/${second}"`));
+  assert.match(html, /Class dates/);
+  assert.ok(html.includes(`href="/events/${second}#activity-series-heading"`));
   assert.doesNotMatch(html, /seats reserved|Invite a friend/);
 });

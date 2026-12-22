@@ -180,6 +180,9 @@ async function groupActivities(
           filters.categories.length === 1 ? filters.categories[0] : null,
         location: "",
         after,
+        ...(filters.sessionTypeId
+          ? { sessionTypeId: filters.sessionTypeId }
+          : {}),
         ...(week ? { week } : {}),
       },
       { includeCommunity: false },
@@ -346,7 +349,8 @@ export async function publicExplore(
   }
 
   const includePrivate =
-    !filters.formats.length || filters.formats.includes("private");
+    !filters.sessionTypeId &&
+    (!filters.formats.length || filters.formats.includes("private"));
   const includeGroup =
     !filters.formats.length ||
     filters.formats.some((format) => format !== "private");
@@ -363,7 +367,8 @@ export async function publicExplore(
     includeGroup
       ? readInBatches(weeks, (week) => groupActivities(filters, week))
       : [],
-    !filters.formats.length || filters.formats.includes("group")
+    !filters.sessionTypeId &&
+    (!filters.formats.length || filters.formats.includes("group"))
       ? gymClassActivities(filters)
       : { items: [], unavailable: false },
     includePrivate ? directoryEntries() : null,

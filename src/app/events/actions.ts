@@ -8,7 +8,7 @@ export async function submitGroupParticipationAction(
   form: FormData,
 ): Promise<void> {
   const parsed = form instanceof FormData ? parseParticipationForm(form) : null;
-  if (!parsed) redirect("/events");
+  if (!parsed) redirect("/explore");
   const href = `/events/group-${parsed.command.args.id.replaceAll("-", "")}`;
   const result = await changeGroupParticipation(form);
   if (result.status === "signed-out") redirect(signInHref(href));

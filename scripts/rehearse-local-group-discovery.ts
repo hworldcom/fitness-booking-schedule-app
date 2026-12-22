@@ -389,26 +389,32 @@ try {
     second = await context(other),
     owner = await context(coach);
   await guest.page.goto(base + "/events");
+  await expect(guest.page).toHaveURL(base + "/explore");
+  const search = guest.page.getByRole("searchbox", {
+    name: "Search classes and events",
+  });
+  await search.fill("DEV0240");
+  await search.press("Enter");
   await expect(
-    guest.page.getByRole("heading", { name: "Train together." }),
-  ).toBeVisible();
-  await expect(guest.page.locator(".event-card")).toHaveCount(20);
-  await guest.page.getByRole("link", { name: "Next sessions →" }).click();
-  await expect(guest.page.locator(".event-card")).toHaveCount(4);
-  await guest.page.getByRole("link", { name: "Back to first page" }).click();
-  await guest.page.getByLabel("Training place").fill("Absent place");
-  await guest.page.getByRole("button", { name: "Find sessions" }).click();
+    guest.page.getByRole("link", { name: free.title, exact: true }),
+  ).toHaveAttribute("href", `/events/${free.slug}`);
   await expect(
-    guest.page.getByRole("heading", { name: "No upcoming sessions here yet" }),
-  ).toBeVisible();
-  await guest.page.goBack();
-  await expect(guest.page.locator(".event-card")).toHaveCount(20);
-  await guest.page.goto(base + "/events?discipline=forged");
-  await expect(
-    guest.page.getByRole("heading", {
-      name: /filters or page details are invalid/,
+    guest.page.getByRole("link", {
+      name: "DEV0240 Later training 20",
+      exact: true,
     }),
   ).toBeVisible();
+  await search.fill("Absent place");
+  await search.press("Enter");
+  await expect(
+    guest.page.getByRole("heading", { name: "No matching activities" }),
+  ).toBeVisible();
+  await guest.page.goBack();
+  await expect(
+    guest.page.getByRole("link", { name: free.title, exact: true }),
+  ).toBeVisible();
+  await guest.page.goto(base + "/events?discipline=forged");
+  await expect(guest.page).toHaveURL(base + "/explore");
   await guest.page.goto(base + `/events/${free.slug}`);
   await expect(
     guest.page.getByText(
@@ -603,14 +609,14 @@ try {
   );
   assert.equal(recovered.session.participantCount, 1);
   await db`revoke execute on function app.public_group_sessions(text,jsonb) from app_runtime`;
-  await guest.page.goto(base + "/events");
+  await guest.page.goto(base + "/events?discipline=Boxing");
   await expect(
     guest.page.getByRole("heading", {
-      name: "Group sessions are unavailable right now",
+      name: "Results unavailable",
     }),
   ).toBeVisible();
   await expect(
-    guest.page.getByRole("heading", { name: "No upcoming sessions here yet" }),
+    guest.page.getByRole("heading", { name: "No matching activities" }),
   ).toHaveCount(0);
   await db`grant execute on function app.public_group_sessions(text,jsonb) to app_runtime`;
   log(
@@ -663,15 +669,20 @@ try {
     "bounded own-registration paging retains earlier withdrawal/rejoin attempts and terminal history",
   );
   const native = await context(athlete, false);
-  await native.page.goto(base + "/events?discipline=Muay+Thai");
+  await native.page.goto(base + "/events?discipline=Boxing");
+  const nativeSearch = native.page.getByRole("searchbox", {
+    name: "Search classes and events",
+  });
+  await nativeSearch.fill("DEV0240");
+  await nativeSearch.press("Enter");
+  await expect(native.page).toHaveURL(
+    (url) =>
+      url.pathname === "/explore" &&
+      url.searchParams.get("category") === "Boxing",
+  );
   await expect(
-    native.page.getByRole("heading", { name: "No upcoming sessions here yet" }),
+    native.page.getByRole("link", { name: free.title, exact: true }),
   ).toBeVisible();
-  await native.page.getByLabel("Discipline").selectOption("Boxing");
-  await native.page
-    .getByRole("button", { name: "Find sessions" })
-    .press("Enter");
-  await expect(native.page.locator(".event-card")).toHaveCount(20);
   const nativeEvent = await event("DEV0240 No JavaScript", 41);
   await native.page.goto(base + `/events/${nativeEvent.slug}`);
   await native.page
@@ -687,7 +698,7 @@ try {
     native.page.getByRole("button", { name: "Reserve a seat", exact: true }),
   ).toBeVisible();
   log(
-    "native GET filters and join/withdraw forms passed with JavaScript disabled",
+    "native Explore search and join/withdraw forms passed with JavaScript disabled",
   );
   mkdirSync(evidence, { recursive: true });
   for (const width of [375, 430, 768, 1440]) {
@@ -736,7 +747,11 @@ try {
     );
   }
   log("desktop/mobile widths and keyboard entry passed; screenshots captured");
-  for (const path of ["/", "/explore?discipline=Boxing", "/sessions"]) {
+  for (const path of [
+    "/",
+    "/explore/communities?category=Boxing",
+    "/sessions",
+  ]) {
     await native.page.goto(base + path);
     await expect(native.page.locator("h1").first()).toBeVisible();
     if (path === "/sessions")

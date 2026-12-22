@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { readDeviceLocation } from "@/features/coaches/explore-saved-places";
+import { requestDevicePosition } from "@/location/device-position";
 
 function device(
   t: TestContext,
@@ -38,11 +38,10 @@ test("an explicit location request uses fresh native coordinates and preserves a
     } as GeolocationPosition);
   });
   assert.equal(calls, 0);
-  assert.deepEqual(await readDeviceLocation(), {
+  assert.deepEqual(await requestDevicePosition(), {
     latitude: 52.51,
     longitude: 13.45,
     accuracyMeters: 80,
-    label: "Current location",
   });
   assert.equal(calls, 1);
 });
@@ -56,7 +55,7 @@ test("denial, native timeout, unavailable and invalid readings have distinct act
     [2, /could not be found/],
     [3, /timed out/],
   ] as const) {
-    const result = assert.rejects(readDeviceLocation(), expected);
+    const result = assert.rejects(requestDevicePosition(), expected);
     fail!({ code } as GeolocationPositionError);
     await result;
   }
@@ -67,7 +66,7 @@ test("a silent permission request returns control after the application deadline
   device(t, (callback) => {
     success = callback;
   });
-  const result = assert.rejects(readDeviceLocation(), /taking too long/);
+  const result = assert.rejects(requestDevicePosition(), /taking too long/);
   t.mock.timers.tick(15000);
   await result;
   success!({
@@ -76,7 +75,7 @@ test("a silent permission request returns control after the application deadline
 });
 test("missing browser location support and invalid positions never produce a fallback coordinate", async (t) => {
   device(t);
-  await assert.rejects(readDeviceLocation(), /unavailable in this browser/);
+  await assert.rejects(requestDevicePosition(), /unavailable in this browser/);
   Object.defineProperty(globalThis, "navigator", {
     configurable: true,
     value: {
@@ -88,5 +87,5 @@ test("missing browser location support and invalid positions never produce a fal
       },
     },
   });
-  await assert.rejects(readDeviceLocation(), /invalid location/);
+  await assert.rejects(requestDevicePosition(), /invalid location/);
 });

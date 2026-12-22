@@ -1,3 +1,4 @@
+import { exploreGroupActivitiesHref } from "@/explore/contracts";
 import Link from "next/link";
 import {
   ProfileEditRegion,
@@ -260,7 +261,10 @@ export function PublicCoachWebsite({
             ) : (
               <p>No upcoming public group sessions right now.</p>
             )}
-            <Link className="coach-website-browse-events" href="/events">
+            <Link
+              className="coach-website-browse-events"
+              href={exploreGroupActivitiesHref}
+            >
               Browse all MovX events ↗
             </Link>
           </section>
@@ -388,7 +392,8 @@ export function PublicCoachWebsite({
                     <div id="experience" tabIndex={-1}>
                       <h3>Experience &amp; qualifications</h3>
                       <p>
-                        {content.experience || "Add experience and qualifications"}
+                        {content.experience ||
+                          "Add experience and qualifications"}
                       </p>
                       <p className="coach-website-note">
                         Coach-provided information.

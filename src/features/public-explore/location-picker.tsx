@@ -12,7 +12,7 @@ import {
 import { Check, LocateFixed, MapPin } from "lucide-react";
 import { useActor } from "@/auth/client/actor-provider";
 import { useAuthSession } from "@/auth/client/session-provider";
-import { exploreVisitScope } from "@/features/coaches/explore-discovery-model";
+import { exploreVisitScope } from "@/explore/location";
 import type { LocationDevicePosition } from "@/location/contracts";
 import { requestDevicePosition } from "@/location/device-position";
 

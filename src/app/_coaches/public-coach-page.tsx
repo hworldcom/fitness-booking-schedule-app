@@ -2,10 +2,8 @@ import { publicSessionCatalog } from "@/server/coaches/typed-session-service";
 import { TypeFirstBooking } from "@/features/session-types/public-booking";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  CoachProfileUnavailable,
-  CoachProfileView,
-} from "@/features/coaches/coach-discovery";
+import { CoachProfileUnavailable } from "@/features/coaches/coach-profile-unavailable";
+import { PublicCoachWebsite } from "@/features/coaches/website/public-coach-website";
 import { CoachMarketplace } from "@/features/coaches/coach-marketplace";
 import { currentClientCoachMarketplaceWorkspace } from "@/server/coaches/booking-request-service";
 import {
@@ -210,5 +208,5 @@ export async function PublicCoachPage({
     if (presentation.status === "not-found") notFound();
     return <CoachProfileUnavailable />;
   }
-  return <CoachProfileView {...presentation.props} />;
+  return <PublicCoachWebsite {...presentation.props} />;
 }

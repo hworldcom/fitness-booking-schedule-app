@@ -14,7 +14,6 @@ import {
   ArrowLeft,
   BriefcaseBusiness,
   BookOpenCheck,
-  CalendarDays,
   House,
   Info,
   ListChecks,
@@ -56,7 +55,6 @@ export { isNavigationHrefActive } from "@/domain/workspace-navigation";
 const publicNavigationBeforeAccount = [
   { label: "Home", href: "/", Icon: House },
   { label: "Explore", href: "/explore", Icon: MapPin },
-  { label: "Events", href: "/events", Icon: CalendarDays },
 ];
 
 const howItWorksNavigation = {
@@ -166,7 +164,7 @@ function allNavigationForActor(
         path !== "/sessions" &&
         !isNavigationHrefActive(path, myCommunitiesNavigation.href) &&
         !isNavigationHrefActive(path, accountProfileNavigation.href)) ||
-      !["/explore", "/events", howItWorksNavigation.href].includes(href),
+      !["/explore", howItWorksNavigation.href].includes(href),
   );
 }
 
@@ -209,9 +207,7 @@ export function mobileNavigationForActor(
   const navigationPath = isCoachWorkspacePath(path) ? path : "";
   return allNavigationForActor(actor, navigationPath).filter(
     ({ href }) =>
-      (href !== "/" || isCoachWorkspacePath(path)) &&
-      href !== "/how-it-works" &&
-      href !== "/events",
+      (href !== "/" || isCoachWorkspacePath(path)) && href !== "/how-it-works",
   );
 }
 
@@ -597,7 +593,7 @@ function WorkspaceShell({
           id="main-content"
           className={`page-content ${
             publicShell ? "" : "authenticated-page-content"
-          } ${path === "/" ? "home-page-content" : ""} ${path === "/explore" || path === "/explore/communities" ? "explore-page-content" : ""} ${path === "/events" ? "events-page-content" : ""}`}
+          } ${path === "/" ? "home-page-content" : ""} ${path === "/explore" || path === "/explore/communities" ? "explore-page-content" : ""}`}
           tabIndex={-1}
         >
           {children}

@@ -1,6 +1,5 @@
-import { normalizeCoachDirectoryFilters } from "@/domain/coaches";
 import { marketplaceDiscipline } from "@/domain/coach-discipline-search";
-import { coachDirectoryHref } from "./marketplace-search-contract";
+import { explorePaths } from "@/explore/contracts";
 
 export type HomeSearchParams = Readonly<
   Record<string, string | string[] | undefined>
@@ -12,7 +11,7 @@ export function legacyHomeDestination(searchParams: HomeSearchParams) {
     (Array.isArray(raw) ? raw[0] : raw) ?? "",
   );
   if (discipline)
-    return coachDirectoryHref(normalizeCoachDirectoryFilters({ discipline }));
+    return `${explorePaths.communities}?${new URLSearchParams({ category: discipline, host: "coach" })}`;
   return Object.values(searchParams).some((value) => value !== undefined)
     ? "/"
     : null;

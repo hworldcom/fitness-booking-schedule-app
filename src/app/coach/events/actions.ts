@@ -15,7 +15,12 @@ import {
 } from "@/server/group-sessions/owner-service";
 
 function refreshEvents() {
-  for (const path of ["/coach", "/coach/events", "/events", "/sessions/groups"])
+  for (const path of [
+    "/coach",
+    "/coach/events",
+    "/explore",
+    "/sessions/groups",
+  ])
     revalidatePath(path);
   revalidatePath("/coach/events/[id]", "page");
   revalidatePath("/coach/events/[id]/edit", "page");

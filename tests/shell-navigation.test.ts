@@ -18,7 +18,7 @@ import {
 } from "@/components/shell";
 import type { CoachAccessStatus } from "@/domain/coaches";
 
-const PUBLIC_PATHS = ["/", "/explore", "/events", "/how-it-works"];
+const PUBLIC_PATHS = ["/", "/explore", "/how-it-works"];
 
 function authorizedActor(coachAccessStatus: CoachAccessStatus): ActorSnapshot {
   return {

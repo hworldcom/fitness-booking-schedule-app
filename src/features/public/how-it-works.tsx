@@ -1,3 +1,4 @@
+import { exploreGroupActivitiesHref } from "@/explore/contracts";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -143,7 +144,7 @@ export function HowItWorksStory() {
                 Choose from the coach’s available times
               </li>
             </ul>
-            <Link className="text-action" href="/explore">
+            <Link className="text-action" href="/explore/communities">
               Find a coach
               <ArrowRight className="icon" aria-hidden="true" />
             </Link>
@@ -176,7 +177,7 @@ export function HowItWorksStory() {
                 Check class size and minimum participants
               </li>
             </ul>
-            <Link className="text-action" href="/events">
+            <Link className="text-action" href={exploreGroupActivitiesHref}>
               Explore group classes
               <ArrowRight className="icon" aria-hidden="true" />
             </Link>
@@ -474,11 +475,11 @@ export function HowItWorksStory() {
         </h2>
         <p>Choose a private session or group class that fits your schedule.</p>
         <div className="final-actions">
-          <Link className="button primary" href="/explore">
+          <Link className="button primary" href="/explore/communities">
             Explore coaches
             <ArrowRight className="icon" aria-hidden="true" />
           </Link>
-          <Link className="button secondary" href="/events">
+          <Link className="button secondary" href={exploreGroupActivitiesHref}>
             Find a group class
           </Link>
         </div>

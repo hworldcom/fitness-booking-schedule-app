@@ -644,10 +644,10 @@ test("how it works guides athletes and coaches through real training choices", a
   await expect(google.locator("..")).not.toHaveAttribute("open");
   await expect(
     page.getByRole("link", { name: "Find a coach", exact: true }),
-  ).toHaveAttribute("href", "/explore");
+  ).toHaveAttribute("href", "/explore/communities");
   await expect(
     page.getByRole("link", { name: "Explore group classes", exact: true }),
-  ).toHaveAttribute("href", "/events");
+  ).toHaveAttribute("href", "/explore?format=group&format=event");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

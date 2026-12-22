@@ -16,7 +16,6 @@ function refreshCommunityPages() {
   revalidatePath("/[handle]", "page");
   revalidatePath("/my-communities");
   revalidatePath("/coach/athletes");
-  revalidatePath("/events");
 }
 
 export async function changeCoachCommunityMembership(

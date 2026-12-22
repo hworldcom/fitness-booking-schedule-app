@@ -562,7 +562,9 @@ function BookingForm({
             .filter((item) => item.format === "group")
             .map((item) => (
               <p key={item.id}>
-                <Link href={`/events?sessionType=${item.id}`}>
+                <Link
+                  href={`/explore?sessionType=${encodeURIComponent(item.id)}`}
+                >
                   {item.name} · {item.durationMinutes} min →
                 </Link>
               </p>

@@ -5,17 +5,27 @@ test("Wellness stays visible and selected through keyboard discovery and reload"
 }, testInfo) => {
   await page.goto("/?discipline=Wellness");
   await expect(page).toHaveURL(
-    /\/explore\?discipline=Wellness(?:&view=(?:list|map))?$/,
+    /\/explore\/communities\?category=Wellness&host=coach$/,
   );
-  const category = page.locator('input[name="discipline"][value="Wellness"]');
+  const filters = page.getByRole("button", { name: /Filters/ });
+  await filters.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Filters" });
+  const category = dialog.getByRole("checkbox", { name: "Wellness" });
   await expect(category).toBeChecked();
-  await page.reload();
-  await expect(category).toBeChecked();
-  await page.locator(".explore-category-filter summary").press("Enter");
   await category.focus();
   await expect(category).toBeFocused();
-  await expect(category).toHaveCSS("outline-style", "solid");
-  await expect(page.locator(".coach-results")).toBeVisible();
+  const boxing = dialog.getByRole("checkbox", { name: "Boxing", exact: true });
+  await boxing.press("Space");
+  await dialog.getByRole("button", { name: "Apply filters" }).press("Enter");
+  await expect(page).toHaveURL(
+    /\/explore\/communities\?category=Boxing&category=Wellness&host=coach$/,
+  );
+  await page.reload();
+  await filters.press("Enter");
+  await expect(category).toBeChecked();
+  await expect(boxing).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(filters).toBeFocused();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

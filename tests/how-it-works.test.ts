@@ -38,10 +38,10 @@ test("athlete and coach actions reach real discovery and application routes", ()
     label: label.replace(/<[^>]*>/g, "").trim(),
   }));
   for (const [label, href] of [
-    ["Find a coach", "/explore"],
-    ["Explore coaches", "/explore"],
-    ["Explore group classes", "/events"],
-    ["Find a group class", "/events"],
+    ["Find a coach", "/explore/communities"],
+    ["Explore coaches", "/explore/communities"],
+    ["Explore group classes", "/explore?format=group&format=event"],
+    ["Find a group class", "/explore?format=group&format=event"],
     ["Create a community", "/create-community"],
     ["Connect Google Calendar", "/account?section=connected-calendars"],
   ])

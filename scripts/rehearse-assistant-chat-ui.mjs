@@ -1190,7 +1190,7 @@ try {
   await expect(composer()).toHaveValue("");
   await expect(
     athleteDialog().getByRole("link", { name: "Find events" }),
-  ).toHaveAttribute("href", "/events");
+  ).toHaveAttribute("href", "/explore?format=group&format=event");
   await pageObject.keyboard.press("Escape");
   await pageObject.goto(base + "/coach");
   await entry().click();

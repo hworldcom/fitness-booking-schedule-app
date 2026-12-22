@@ -462,7 +462,7 @@ try {
   await expect(
     cp.getByText("Published session", { exact: true }),
   ).toBeVisible();
-  await ap.goto(base + "/events?sessionType=" + groupType.id);
+  await ap.goto(base + "/explore?sessionType=" + groupType.id);
   await expect(
     ap.getByRole("link", { name: "Group session", exact: true }),
   ).toHaveCount(1);

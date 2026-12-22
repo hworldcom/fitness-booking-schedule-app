@@ -25,6 +25,7 @@ for (const path of [
   "src",
   "public",
   "scripts",
+  "config",
   "package.json",
   "tsconfig.json",
   "next-env.d.ts",
@@ -181,6 +182,10 @@ try {
   const firstDate = new Date(Date.now() + 72 * 3600000)
     .toISOString()
     .slice(0, 10);
+  const [groupType] = await db<
+    { id: string; revision: number; duration_minutes: number }[]
+  >`select id,revision,duration_minutes from app.coach_session_types where coach_profile_id=${owner.actor.profileId}::uuid and format='group' and bookable and not archived order by id limit 1`;
+  assert.ok(groupType);
   for (let index = 0; index < 24; index++) {
     const actor = index === 2 ? other : owner;
     const id = randomUUID();
@@ -201,11 +206,19 @@ try {
       intendedLevel: "All levels",
       locationId: locations.get(actor.id),
       startsAt: start.toISOString(),
-      endsAt: new Date(+start + 3600000).toISOString(),
+      endsAt: new Date(
+        +start + (index === 0 ? groupType.duration_minutes : 60) * 60000,
+      ).toISOString(),
       decisionDeadlineAt: new Date(+start - 3600000).toISOString(),
       minimumParticipants: 2,
       maximumParticipants: 8,
       priceCents: index % 2 ? 1500 : 0,
+      ...(index === 0
+        ? {
+            sessionTypeId: groupType.id,
+            sessionTypeRevision: groupType.revision,
+          }
+        : {}),
     };
     await asActor(actor, async (tx) => {
       await tx`select app.group_session_command('save-draft',${tx.json(args)})`;
@@ -307,11 +320,22 @@ try {
   const next = await (await request(nextUrl)).json();
   assert.equal(next.page.items.length, 3);
   assert.equal(next.page.nextCursor, null);
-  const nextHtml = await (
-    await request(nextUrl.replace("/api/events", "/events"))
-  ).text();
-  assert.match(nextHtml, /Back to first page/);
-  assert.match(nextHtml, /DEV0358 Class 23/);
+  const explore = await request(nextUrl.replace("/api/events", "/events"));
+  const exploreUrl = new URL(explore.url);
+  assert.equal(exploreUrl.pathname, "/explore");
+  assert.equal(exploreUrl.searchParams.get("area"), decodeURIComponent(filter));
+  assert.equal(exploreUrl.searchParams.has("afterAt"), false);
+  assert.match(await explore.text(), /DEV0358 Class 23/);
+  const typed = await request(`/events?sessionType=${groupType.id}`);
+  assert.equal(typed.status, 200);
+  assert.equal(
+    new URL(typed.url).searchParams.get("sessionType"),
+    groupType.id,
+  );
+  const typedHtml = await typed.text();
+  assert.match(typedHtml, /DEV0358 Class 01/);
+  assert.doesNotMatch(typedHtml, /DEV0358 Class 02/);
+  console.log("Exact class type and unfiltered public discovery verified.");
   await writeFile(
     `${evidence}/api-summary.json`,
     JSON.stringify({
@@ -329,7 +353,7 @@ try {
       evidence,
       email: identity.email,
       password,
-      directory: `${base}/events?location=${filter}`,
+      directory: explore.url,
       ownerEvent: `${base}/coach/events/${events[0]}`,
       draft: `${base}/coach/events/${events[23]}/edit`,
       firstEventId: events[0],

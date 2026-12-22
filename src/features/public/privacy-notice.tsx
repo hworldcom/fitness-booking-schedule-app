@@ -429,17 +429,14 @@ const sections = [
           a maximum thirty-day grant.
         </p>
         <p>
-          Explore can remember saved coaches, a preferred Map or Profiles view,
-          and optional Home and Work locations in this browser’s local storage.
-          Signed-in preferences are separated by account and dataset; guests use
-          separate browser preferences. They do not sync across devices or grant
-          access to private data. They remain until you remove a saved item,
-          reset Explore’s browser settings or clear this browser’s data. Your
-          device location is requested only when you choose the location
-          control. Saved and device coordinates do not enter shared URLs or
-          public coach records. Optional address lookup sends the search text to
-          Geoapify when you choose Search address; maps request the resources
-          needed to show the area you view.
+          Explore remembers each section’s search and filters in this browser
+          tab. Older copies of MovX stored coach favorites, a view preference
+          and Home and Work locations in browser storage. MovX has retired those
+          preferences. Clearing this site’s browser data removes any copies left
+          on this device. MovX requests device location only when you choose the
+          location control. Device coordinates stay out of shared URLs and
+          public coach records. Maps request the resources needed to show the
+          area you view.
         </p>
         <p>
           Browser session storage remembers the selected athlete or coach
@@ -611,12 +608,12 @@ const sections = [
           coach-assistant voice recording, transcript review, local playback,
           address lookup from saved training pins and verified training-address
           changes. It retains Private, Link-only and Marketplace coach profiles.
-          It retains Explore’s browser-local saved coaches, view preference and
-          optional Home and Work locations. It retains combined Calendar
-          connection and booking sync setup, explicit Google calendar deletion
-          and test-environment naming. It includes optional Google sign-in,
-          purpose-based retention, manual privacy requests and the intended
-          audience of people aged 16 and older.
+          It explains Explore’s current tab storage and retired browser
+          preferences. It retains combined Calendar connection and booking sync
+          setup, explicit Google calendar deletion and test-environment naming.
+          It includes optional Google sign-in, purpose-based retention, manual
+          privacy requests and the intended audience of people aged 16 and
+          older.
         </p>
       </>
     ),
