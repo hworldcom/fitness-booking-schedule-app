@@ -207,6 +207,7 @@ test("workspace routes use exact segment boundaries without confusing public coa
 test("public shell mode is restricted to the adopted marketplace routes", () => {
   for (const path of [
     "/",
+    "/coming-soon/app",
     "/explore",
     "/events",
     "/events/group-00000000000040008000000000000001",

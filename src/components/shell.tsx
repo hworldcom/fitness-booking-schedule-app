@@ -111,6 +111,7 @@ const sessionTypesPath = "/coach/session-types";
 
 const publicBrowsingPaths = new Set([
   "/",
+  "/coming-soon/app",
   "/explore",
   "/explore/communities",
   "/events",

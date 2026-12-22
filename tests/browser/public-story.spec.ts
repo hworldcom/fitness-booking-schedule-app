@@ -19,18 +19,24 @@ test("Home opens Explore from its search and public navigation", async ({
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: headline })).toBeVisible();
   await expect(
-    main.getByText("Book private training and find events near you."),
+    main.getByText("find trainings and events near you", { exact: true }),
   ).toBeVisible();
   const form = main.getByRole("form", { name: "Search coaches" });
   const input = form.getByRole("searchbox", { name: "Search coach or focus" });
   const search = form.getByRole("button", { name: "Search", exact: true });
   await expect(form).toHaveAttribute("action", "/explore/communities");
   await expect(input).toHaveAttribute("maxlength", "80");
+  await expect(input).toHaveAttribute(
+    "placeholder",
+    "Search Boxing, wellness ...",
+  );
+  await expect(input).toHaveAccessibleDescription("Search area Berlin");
+  await expect(form.locator("#home-search-area")).toBeVisible();
   await expect(search).toBeInViewport();
   await input.fill("  Muay  Thai & Boxing  ");
   await input.press("Enter");
   await expect(page).toHaveURL(
-    /\/explore\/communities\?query=Muay\+Thai\+%26\+Boxing$/,
+    /\/explore\/communities\?query=Muay\+Thai\+%26\+Boxing&area=Berlin$/,
   );
   await expect(
     page.getByRole("searchbox", { name: "Search communities" }),
@@ -40,7 +46,7 @@ test("Home opens Explore from its search and public navigation", async ({
     await page.goto("/");
     await input.fill(blank);
     await search.click();
-    await expect(page).toHaveURL(/\/explore\/communities$/);
+    await expect(page).toHaveURL(/\/explore\/communities\?area=Berlin$/);
   }
 
   await page.goto("/");
@@ -67,6 +73,20 @@ test("Home opens Explore from its search and public navigation", async ({
   await page.goto("/?view=map&q=ignored");
   await expect(page).toHaveURL(/\/$/);
   await expect(main.getByRole("heading", { name: headline })).toBeVisible();
+});
+
+test("Get the app opens its public coming-soon page", async ({ page }) => {
+  await page.goto("/");
+  const appLink = page.getByRole("link", { name: "Get the app", exact: true });
+  await appLink.press("Enter");
+  await expect(page).toHaveURL(/\/coming-soon\/app$/);
+  await expect(page.getByRole("banner")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "The MovX app is coming soon" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Back to home" }).press("Enter");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(appLink).toBeVisible();
 });
 
 test("Explore opens location below its controls and uses geolocation only on request", async ({
@@ -214,6 +234,7 @@ test("public pages reuse one header with Get Started and partner navigation", as
 }) => {
   for (const path of [
     "/",
+    "/coming-soon/app",
     "/explore",
     "/explore/communities",
     "/events",
@@ -485,10 +506,17 @@ test("Home links and native partner disclosure work without JavaScript", async (
     });
     await input.fill("  strength  ");
     await input.press("Enter");
-    await expect(page).toHaveURL(/\/explore\/communities\?query=strength$/);
+    await expect(page).toHaveURL(
+      /\/explore\/communities\?query=strength&area=Berlin$/,
+    );
     await expect(
       page.getByRole("searchbox", { name: "Search communities" }),
     ).toHaveValue("strength");
+    await page.goto("/");
+    await page.getByRole("link", { name: "Get the app" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "The MovX app is coming soon" }),
+    ).toBeVisible();
   } finally {
     await context.close();
   }
