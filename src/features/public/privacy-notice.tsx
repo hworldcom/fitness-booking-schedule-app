@@ -303,6 +303,22 @@ const sections = [
             </dd>
           </div>
           <div>
+            <dt>Website analytics</dt>
+            <dd>
+              On movx.club, Vercel Web Analytics helps us understand visits to
+              our public Home, Explore, Communities, How it works and Create a
+              community pages. It measures page views and uses technical
+              information such as browser type, approximate location and
+              referring site to produce aggregate statistics. It uses no
+              analytics cookies. We exclude search terms, private pages and
+              account information from those events. See{" "}
+              <a href="https://vercel.com/docs/analytics/privacy-policy">
+                Vercel’s Web Analytics privacy information
+              </a>
+              .
+            </dd>
+          </div>
+          <div>
             <dt>Email delivery</dt>
             <dd>
               Porkbun handles account email and the project contact inbox;
@@ -590,16 +606,17 @@ const sections = [
           in-product notice or email where appropriate.
         </p>
         <p>
-          This version takes effect on 5 December 2026 and explains
-          coach-assistant voice recording, transcript review and local playback,
-          alongside coach-assistant address lookup from saved training pins and
-          verified training-address changes. It retains Private, Link-only and
-          Marketplace coach profiles. It retains Explore’s browser-local saved
-          coaches, view preference and optional Home and Work locations. It
-          retains combined Calendar connection and booking sync setup, explicit
-          Google calendar deletion and test-environment naming. It includes
-          optional Google sign-in, purpose-based retention, manual privacy
-          requests and the intended audience of people aged 16 and older.
+          This version takes effect on 22 December 2026 and explains our use of
+          Vercel Web Analytics on selected public pages. It also explains
+          coach-assistant voice recording, transcript review, local playback,
+          address lookup from saved training pins and verified training-address
+          changes. It retains Private, Link-only and Marketplace coach profiles.
+          It retains Explore’s browser-local saved coaches, view preference and
+          optional Home and Work locations. It retains combined Calendar
+          connection and booking sync setup, explicit Google calendar deletion
+          and test-environment naming. It includes optional Google sign-in,
+          purpose-based retention, manual privacy requests and the intended
+          audience of people aged 16 and older.
         </p>
       </>
     ),
@@ -620,7 +637,7 @@ export function PrivacyNotice() {
         </p>
         <p className="privacy-date">
           Effective and last updated{" "}
-          <time dateTime="2026-12-05">5 December 2026</time>
+          <time dateTime="2026-12-22">22 December 2026</time>
         </p>
       </header>
 

@@ -355,6 +355,8 @@ The initial notice took effect on8 November2026; MOV-225 adds a source version e
 
 MOV-337 updates the source notice effective/last-updated date to4 December2026 and discloses user-requested coach-assistant lookup of saved public training coordinates through Geoapify. Existing profile visibility, saved-place privacy, provider/retention and account rules remain; no private home/work/device location is sent through this assistant tool. Local source validation does not establish hosted publication.
 
+The 22 December 2026 notice discloses Vercel Web Analytics for page views of Home, Explore, Communities, How it works and Create a community on `https://movx.club`. Analytics page URLs contain only the origin and public path. MovX supplies origin-only referrers and skips page views whose referrers include more detail. Private and identity-specific pages, UAT, local and preview origins do not participate. Track rollout and verification in [MOV-468](https://linear.app/movx/issue/MOV-468).
+
 ### 4.2 Discover a coach and time
 
 **Public Explore (MOV-447).** Explore opens **Classes & events** at `/explore`. **Communities** at `/explore/communities` browses public hosts independently of activity availability. Home's coach search opens Communities. Older coach filter links and the **Saved coaches and places** entry open the existing coach directory and its browser-local tools. Existing Events, coach profile and reservation links remain directly reachable.
