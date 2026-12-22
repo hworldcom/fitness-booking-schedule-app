@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import "@/features/coaches/website/public-profile-share.css";
 import "@fontsource-variable/manrope";
 import "@fontsource-variable/bricolage-grotesque";
@@ -36,6 +37,8 @@ import { AssistantProvider } from "@/assistant/client/assistant-provider";
 import "@/app/assistant.css";
 import "@/components/public-header.css";
 import { initialAuthorizationState } from "@/server/authorization/service";
+import { publicAnalyticsHost } from "@/features/public/analytics-policy";
+import { PublicWebAnalytics } from "@/features/public/web-analytics";
 
 export const metadata: Metadata = {
   title: {
@@ -44,6 +47,7 @@ export const metadata: Metadata = {
   },
   description:
     "Discover coaches and group sessions, plan your weekly workouts and recovery, and track your activity in one personal calendar.",
+  referrer: "strict-origin",
   robots: { index: false, follow: false },
 };
 export default async function RootLayout({
@@ -53,6 +57,10 @@ export default async function RootLayout({
 }) {
   const { session: initialSession, actor: initialActor } =
     await initialAuthorizationState();
+  const enableAnalytics =
+    process.env.VERCEL_ENV === "production" &&
+    process.env.MOVX_HOSTED_ENVIRONMENT === "prod" &&
+    (await headers()).get("host") === publicAnalyticsHost;
 
   return (
     <html lang="en" data-scroll-behavior="smooth">
@@ -64,6 +72,7 @@ export default async function RootLayout({
             </AssistantProvider>
           </ActorProvider>
         </AuthSessionProvider>
+        {enableAnalytics && <PublicWebAnalytics />}
       </body>
     </html>
   );
