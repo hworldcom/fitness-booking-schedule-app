@@ -192,27 +192,11 @@ function Card({
             </button>
           ) : (
             <Link
-              className={
-                activity
-                  ? "explore-card-title"
-                  : "explore-card-title explore-community-title"
-              }
+              className="explore-card-title"
               href={item.href}
               prefetch={false}
             >
-              {activity ? (
-                item.title
-              ) : (
-                <>
-                  <Avatar
-                    small
-                    initials={item.point.initials}
-                    imageUrl={item.point.imageUrl}
-                    color={item.kind === "gym" ? "lavender" : "lime"}
-                  />
-                  <span>{item.title}</span>
-                </>
-              )}
+              {item.title}
             </Link>
           )}
         </h3>
