@@ -16,7 +16,7 @@ import {
   type LocationSearchConfiguration,
 } from "@/location";
 import { LocationSearchAttribution } from "@/location/components/location-search-attribution";
-import { readDeviceCoordinates } from "@/location/device-position";
+import { requestDevicePosition } from "@/location/device-position";
 import type { LocationDevicePosition } from "@/location/contracts";
 import {
   isExplorePlace,
@@ -25,58 +25,10 @@ import {
   type ExplorePreferences,
 } from "./explore-discovery-model";
 
-export function readDeviceLocation(): Promise<
+export async function readDeviceLocation(): Promise<
   ExplorePlace & LocationDevicePosition
 > {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(
-        new Error(
-          "Location is unavailable in this browser. Choose a saved place or search by area.",
-        ),
-      );
-      return;
-    }
-    // A browser permission prompt is not covered consistently by the native
-    // position timeout. Always return control to the visitor after 15 seconds.
-    const deadline = setTimeout(
-      () =>
-        reject(
-          new Error(
-            "Location is taking too long. Check this website’s location permission, then try again or search by area.",
-          ),
-        ),
-      15_000,
-    );
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        clearTimeout(deadline);
-        const point = readDeviceCoordinates(coords);
-        if (!point) {
-          reject(
-            new Error(
-              "Your device returned an invalid location. Try again or choose a saved place.",
-            ),
-          );
-          return;
-        }
-        resolve({ ...point, label: "Current location" });
-      },
-      (error) => {
-        clearTimeout(deadline);
-        reject(
-          new Error(
-            error.code === 1
-              ? "Location permission was denied. Allow location for this website in your browser settings, then try again."
-              : error.code === 3
-                ? "Finding your location timed out. Try again or search by area."
-                : "Your location could not be found. Try again or choose a saved place.",
-          ),
-        );
-      },
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
-    );
-  });
+  return { ...(await requestDevicePosition()), label: "Current location" };
 }
 
 export function ExploreSavedPlaces({

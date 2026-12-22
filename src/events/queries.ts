@@ -15,6 +15,7 @@ export function parseEventFilters(search: EventSearch): EventFilters | null {
           "afterAt",
           "afterId",
           "sessionType",
+          "week",
         ].includes(key),
     ) ||
     Object.values(search).some((value) => Array.isArray(value))
@@ -26,6 +27,7 @@ export function parseEventFilters(search: EventSearch): EventFilters | null {
     action: "list",
     args: {
       ...(search.sessionType ? { sessionTypeId: search.sessionType } : {}),
+      ...(search.week ? { week: search.week } : {}),
       discipline: search.discipline || null,
       location: search.location ?? "",
       after: hasCursor ? { at: search.afterAt, id: search.afterId } : null,
@@ -33,6 +35,7 @@ export function parseEventFilters(search: EventSearch): EventFilters | null {
   });
   return query?.action === "list"
     ? {
+        ...(query.args.week ? { week: query.args.week } : {}),
         ...(query.args.sessionTypeId
           ? { sessionTypeId: query.args.sessionTypeId }
           : {}),
@@ -55,6 +58,7 @@ export function eventPageHref(
   if (filters.sessionTypeId) params.set("sessionType", filters.sessionTypeId);
   if (filters.discipline) params.set("discipline", filters.discipline);
   if (filters.location) params.set("location", filters.location);
+  if (filters.week) params.set("week", filters.week);
   if (after) {
     params.set("afterAt", after.at);
     params.set("afterId", after.id);

@@ -300,7 +300,7 @@ function BookingForm({
         setSent(true);
         setPending(null);
         setMessage(
-          "Request sent. Check My training for the coach’s confirmation.",
+          "Request sent. Check My bookings for the coach’s confirmation.",
         );
       } else if (result?.status === "conflict") {
         setPending(null);
@@ -323,13 +323,13 @@ function BookingForm({
         router.refresh();
       } else {
         setMessage(
-          "We couldn’t verify the request. Retry the same request or check My training before choosing another time.",
+          "We couldn’t verify the request. Retry the same request or check My bookings before choosing another time.",
         );
       }
     } catch {
       if (view === generation.current) {
         setMessage(
-          "We couldn’t verify the request. Retry the same request or check My training before choosing another time.",
+          "We couldn’t verify the request. Retry the same request or check My bookings before choosing another time.",
         );
       }
     } finally {
@@ -378,8 +378,13 @@ function BookingForm({
         }
         selectedId={selected?.startsAt}
         duration={type?.durationMinutes}
+        sessionName={type?.name}
+        preferredDate={
+          typeof selectedDate === "string" ? selectedDate : selection.date
+        }
         disabled={locked || sent}
         onNavigate={navigate}
+        onChangeDay={clear}
         onRetry={() => {
           clear();
           setAttempt((value) => value + 1);
@@ -476,7 +481,7 @@ function BookingForm({
           {details}
           <p>Your session is not confirmed yet.</p>
           <Link className="button dark" href="/sessions#booking-requests">
-            View My training
+            View My bookings
           </Link>
           <button
             type="button"
@@ -546,7 +551,7 @@ function BookingForm({
         <p className="seven-day-notice" role="status">
           {message}{" "}
           {!sent && (
-            <Link href="/sessions#booking-requests">Check My training</Link>
+            <Link href="/sessions#booking-requests">Check My bookings</Link>
           )}
         </p>
       )}

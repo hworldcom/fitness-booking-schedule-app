@@ -128,7 +128,7 @@ async function calendarStage(stage, c) {
         exact: true,
       }),
     ).toBeVisible();
-    await page.goto(h.base + "/coach", {
+    await page.goto(h.base + "/coach?view=schedule", {
       waitUntil: "domcontentloaded",
       timeout: 90000,
     });

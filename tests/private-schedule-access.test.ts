@@ -71,8 +71,16 @@ test("guest, recovery and unverified states render only the aggregate and safe l
     assert.doesNotMatch(html, /PRIVATE_TIME/);
     assert.match(html, /<strong>12<\/strong>/);
     assert.match(html, /in the next 7 days/);
-    assert.equal((html.match(/<time dateTime=/g) ?? []).length, 7);
-    assert.match(html, /2026-10-25/);
+    assert.equal((html.match(/class="booking-day"/g) ?? []).length, 7);
+    for (let day = 19; day <= 25; day++) {
+      assert.ok(
+        html.includes(
+          encodeURIComponent(
+            `/@test_coach?date=2026-10-${day}#private-schedule`,
+          ),
+        ),
+      );
+    }
     assert.match(html, /Sign in to view schedule/);
     assert.ok(html.includes(encodeURIComponent(returnTo)));
     assert.equal((html.match(/id="private-schedule"/g) ?? []).length, 1);

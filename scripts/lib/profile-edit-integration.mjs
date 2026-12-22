@@ -84,12 +84,12 @@ export async function rehearseProfileEditing({
     }
     await expect(accountTrigger).toHaveAttribute("aria-expanded", "true");
   }
-  async function accountDestination(label, href) {
+  async function accountDestination(label, href, landing = href) {
     await openAccountMenu();
     const link = accountPanel.getByRole("link", { name: label, exact: true });
     assert.equal(await link.getAttribute("href"), href);
     await link.press("Enter");
-    await expect(page).toHaveURL(base + href);
+    await expect(page).toHaveURL(base + landing);
   }
   async function checkAccountHeader() {
     assert.equal(
@@ -122,20 +122,20 @@ export async function rehearseProfileEditing({
     await page.goto(base + "/profile");
     await expect(page.locator(".account-profile-workspace")).toBeVisible();
     await checkAccountHeader();
-    await accountDestination("Switch to coach view", "/profile/coach");
+    await accountDestination("Switch to community view", "/profile/coach");
     await expect(canvas).toBeVisible();
     await page.reload();
     await expect(canvas).toBeVisible();
     await checkAccountHeader();
     await accountDestination("Profile", "/profile/coach");
-    await accountDestination("Switch to athlete view", "/profile");
+    await accountDestination("Switch to personal view", "/profile");
     await expect(page.locator(".account-profile-workspace")).toBeVisible();
     await expect(canvas).toHaveCount(0);
     await page.reload();
     await accountDestination("Trainings", "/sessions/calendar");
     await accountDestination("Profile", "/profile");
-    await accountDestination("Switch to coach view", "/profile/coach");
-    await accountDestination("Trainings", "/coach");
+    await accountDestination("Switch to community view", "/profile/coach");
+    await accountDestination("Trainings", "/coach", "/coach/get-started");
     await accountDestination("Profile", "/profile/coach");
     for (const neutral of ["/account", "/messages", "/"]) {
       await page.goto(base + neutral);

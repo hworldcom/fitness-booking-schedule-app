@@ -116,7 +116,10 @@ const request = (
 const http = (req: Request, deps: SpeechDependencies) =>
   speechHttp(req, origin, deps, () => () => {});
 test("speech is disabled by default and strict live terms never accept transcription or legacy TTS", async () => {
-  assert.equal((await GET()).status, 503);
+  assert.equal(
+    (await GET(new Request(origin + "/api/assistant/speech"))).status,
+    503,
+  );
   assert.equal((await POST(request())).status, 503);
   const terms = {
     provider: "openai",

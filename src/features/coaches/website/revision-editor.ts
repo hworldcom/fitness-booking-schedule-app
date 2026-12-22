@@ -168,6 +168,7 @@ export class RevisionEditor<T extends RevisionValue, D> {
               ? "Banner saved. Unsaved text is retained separately."
               : "Saved successfully.",
         });
+        return true;
       } else if (result.status === "invalid") {
         this.update({
           message:

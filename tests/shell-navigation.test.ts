@@ -89,7 +89,7 @@ test("personal sessions are omitted from every unauthorized shell state", () => 
   }
 });
 
-test("athlete view keeps Home first and direct booking access for every account", () => {
+test("athlete view shows only My bookings and Communities for every account", () => {
   for (const status of [
     "not-applied",
     "pending",
@@ -106,14 +106,12 @@ test("athlete view keeps Home first and direct booking access for every account"
       "/sessions",
       "/sessions/preview",
       "/sessions/groups/example",
-      "/my-coaches",
-      "/my-coaches/history",
+      "/my-communities",
+      "/my-communities/history",
     ]) {
       const expected = [
-        { label: "Home", href: "/" },
-        { label: "My training", href: "/sessions/calendar" },
-        { label: "Bookings", href: "/sessions" },
-        { label: "My coaches", href: "/my-coaches" },
+        { label: "My bookings", href: "/sessions" },
+        { label: "Communities", href: "/my-communities" },
       ];
       assert.deepEqual(
         navigationForActor(actor, path, "athlete").map(({ label, href }) => ({
@@ -136,17 +134,24 @@ test("coach view exclusively exposes its existing authorized workspace", () => {
       "/coach",
       "/coach/get-started",
       "/coach/events/example",
+      "/coach/marketing",
+      "/coach/settings",
       "/coach/athletes",
       "/coach/athletes/example",
       "/profile/coach",
       "/profile/coach/edit",
     ]) {
       const expected = [
-        { label: "Calendar", href: "/coach" },
+        { label: "Activities", href: "/coach/events" },
+        { label: "Calendar", href: "/coach?view=schedule" },
         { label: "Bookings", href: "/coach?view=bookings" },
-        { label: "My athletes", href: "/coach/athletes" },
-        { label: "Events", href: "/coach/events" },
+        { label: "Customers", href: "/coach/athletes" },
       ];
+      if (status !== "suspended")
+        expected.push(
+          { label: "Marketing", href: "/coach/marketing" },
+          { label: "Settings", href: "/coach/settings" },
+        );
       assert.deepEqual(
         navigationForActor(authorizedActor(status), path).map(
           ({ label, href }) => ({ label, href }),
@@ -166,7 +171,7 @@ test("coach view exclusively exposes its existing authorized workspace", () => {
       navigationForActor(authorizedActor(status), "/coach", "coach").map(
         ({ href }) => href,
       ),
-      ["/", "/sessions/calendar", "/sessions", "/my-coaches"],
+      ["/sessions", "/my-communities"],
     );
   }
 });
@@ -182,7 +187,7 @@ test("workspace routes use exact segment boundaries without confusing public coa
     "/profile-other",
     "/profiles",
     "/sessions-other",
-    "/my-coaches-other",
+    "/my-communities-other",
   ]) {
     assert.deepEqual(
       navigationForActor(actor, path),
@@ -200,6 +205,7 @@ test("workspace routes use exact segment boundaries without confusing public coa
 test("public shell mode is restricted to the adopted marketplace routes", () => {
   for (const path of [
     "/",
+    "/coming-soon/app",
     "/explore",
     "/events",
     "/events/group-00000000000040008000000000000001",
@@ -229,7 +235,7 @@ test("public shell mode is restricted to the adopted marketplace routes", () => 
     "/coaches/daniel-park/schedule",
     "/sessions/calendar",
     "/sessions/groups",
-    "/my-coaches",
+    "/my-communities",
     "/events/example/nested",
     "/coach",
     "/profile",
@@ -280,12 +286,15 @@ test("workspace role label describes the view and preserves pending/suspended no
   assert.equal(workspaceRoleLabel({ status: "signed-out" }), "MovX preview");
   assert.equal(
     workspaceRoleLabel(authorizedActor("not-applied")),
-    "Athlete view",
+    "Personal view",
   );
-  assert.equal(workspaceRoleLabel(authorizedActor("approved")), "Athlete view");
+  assert.equal(
+    workspaceRoleLabel(authorizedActor("approved")),
+    "Personal view",
+  );
   assert.equal(
     workspaceRoleLabel(authorizedActor("approved"), "coach"),
-    "Coach view",
+    "Community view",
   );
   assert.equal(
     workspaceRoleLabel(authorizedActor("suspended"), "coach"),

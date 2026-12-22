@@ -77,10 +77,10 @@ export function EventBannerEditor({
         method === "GET"
           ? "Latest saved banner loaded. Review it before retrying a selected image."
           : method === "DELETE"
-            ? "Event banner removed. Public cards use your coach banner when available."
+            ? "Session cover removed. Public cards use your coach banner when available."
             : result.cleanupPending
               ? "Banner saved. Earlier image cleanup will need another attempt."
-              : "Event banner saved.",
+              : "Session cover saved.",
       );
       return;
     }
@@ -96,7 +96,7 @@ export function EventBannerEditor({
         : result.status === "conflict"
           ? "This banner or session changed. Load the latest, review it and then retry."
           : lostAccess
-            ? "Your access to this session changed. Reload Events to verify your account."
+            ? "Your access to this session changed. Reload Activities to verify your account."
             : "The saved outcome could not be verified. Load the latest before retrying; a save may have completed.",
     );
   }
@@ -106,7 +106,7 @@ export function EventBannerEditor({
       className="coach-event-panel event-banner-editor"
       aria-labelledby={`event-banner-${eventId}`}
     >
-      <h2 id={`event-banner-${eventId}`}>Event banner</h2>
+      <h2 id={`event-banner-${eventId}`}>Session cover</h2>
       <p>
         Optional image for this group session. When absent, public cards use
         your coach banner, then a decorative cover. Your public coach portrait
@@ -144,8 +144,8 @@ export function EventBannerEditor({
           <label className="event-banner-file">
             <span>
               {saved?.banner
-                ? "Replace event banner (saves immediately)"
-                : "Upload event banner (saves immediately)"}
+                ? "Replace session cover (saves immediately)"
+                : "Upload session cover (saves immediately)"}
             </span>
             <input
               type="file"
@@ -187,7 +187,7 @@ export function EventBannerEditor({
                 disabled={busy || needsReload}
                 onClick={() => void change("DELETE")}
               >
-                Remove event banner
+                Remove session cover
               </button>
             )}
           </div>

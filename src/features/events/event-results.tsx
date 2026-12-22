@@ -123,9 +123,11 @@ export function EventResults({
     const next = await fetchEventPage(filters, cursor);
     if (!mounted.current) return;
     if (next) {
-      const oldIds = new Set(data.page.items.map((session) => session.id));
+      const oldIds = new Set(
+        data.page.items.map((session) => session.seriesId ?? session.id),
+      );
       const added = next.page.items.filter(
-        (session) => !oldIds.has(session.id),
+        (session) => !oldIds.has(session.seriesId ?? session.id),
       );
       pendingFocus.current = added[0]?.id ?? null;
       setData(appendEventPage(data, next));
@@ -156,7 +158,10 @@ export function EventResults({
       </div>
       {data.page.items.length ? (
         <>
-          <nav className="event-view-switch" aria-label="Session results view">
+          <nav
+            className="event-view-switch directory-results-view-control"
+            aria-label="Session results view"
+          >
             <Link
               href={listHref}
               scroll={false}

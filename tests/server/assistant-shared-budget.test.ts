@@ -105,7 +105,64 @@ test("same-dataset default keeps the local connection contract without a shared 
   assert.ok(c);
   assert.equal(c.sharedBudget, undefined);
 });
-test("remote readiness follows current local coach/Premium/pilot checks and never substitutes an actor", async () => {
+test("the localhost shared budget is available only to the description route and one Docker profile", () => {
+  const local = {
+    ...env,
+    NODE_ENV: "development",
+    MOVX_HOSTED_ENVIRONMENT: undefined,
+    NEXT_PUBLIC_SITE_URL: "http://localhost:3100",
+    NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:55321",
+    MOVX_ASSISTANT_BUDGET_TOPOLOGY: "local-description-shared-dev",
+    DATABASE_URL:
+      "postgresql://repx_runtime_login:fixture@127.0.0.1:55322/postgres",
+    AI_BUDGET_WORKER_DATABASE_URL:
+      "postgresql://movx_local_description_ai_login.mdzidiqosxbghmfyxphb:fixture@aws-dev.pooler.supabase.com:6543/postgres",
+  };
+  assert.equal(assistantConfig(local), null);
+  assert.equal(
+    assistantConfig(local, "booking-description")?.sharedBudget,
+    true,
+  );
+  for (const patch of [
+    { NODE_ENV: "production" },
+    { MOVX_HOSTED_ENVIRONMENT: "dev" },
+    { MOVX_ASSISTANT_ENABLED: "false" },
+    { NEXT_PUBLIC_SITE_URL: "http://localhost:3217" },
+    { NEXT_PUBLIC_SUPABASE_URL: env.NEXT_PUBLIC_SUPABASE_URL },
+    { NEXT_PUBLIC_SUPABASE_URL: local.NEXT_PUBLIC_SUPABASE_URL + "/auth/v1" },
+    { MOVX_ASSISTANT_PROFILES: "" },
+    { MOVX_ASSISTANT_PROFILES: `${actor.profileId},${randomUUID()}` },
+    { MOVX_ASSISTANT_ENVIRONMENT: "local" },
+    { DATABASE_URL: env.DATABASE_URL },
+    {
+      DATABASE_URL: local.DATABASE_URL.replace(
+        "repx_runtime_login",
+        "postgres",
+      ),
+    },
+    {
+      DATABASE_URL: local.DATABASE_URL.replace("55322", "5432"),
+    },
+    { AI_BUDGET_WORKER_DATABASE_URL: env.AI_BUDGET_WORKER_DATABASE_URL },
+    {
+      AI_BUDGET_WORKER_DATABASE_URL:
+        local.AI_BUDGET_WORKER_DATABASE_URL.replace(
+          "mdzidiqosxbghmfyxphb",
+          "yltijwebedkraypgkqmc",
+        ),
+    },
+    {
+      AI_BUDGET_WORKER_DATABASE_URL:
+        local.AI_BUDGET_WORKER_DATABASE_URL + "?sslmode=disable",
+    },
+  ])
+    assert.equal(
+      assistantConfig({ ...local, ...patch }, "booking-description"),
+      null,
+      JSON.stringify(Object.keys(patch)),
+    );
+});
+test("remote readiness for a verified actor is independent of Premium and coach approval", async () => {
   const c = assistantConfig(env)!,
     access = { coachStatus: "approved" as const, premium: true };
   let reads = 0;
@@ -120,20 +177,15 @@ test("remote readiness follows current local coach/Premium/pilot checks and neve
     budgetState: "ready",
   });
   assert.equal(reads, 1);
-  for (const denied of [
+  for (const enrolled of [
     { ...access, premium: false },
     { ...access, coachStatus: "pending" as const },
     { ...access, coachStatus: "not-applied" as const },
   ])
-    assert.equal(
-      await requestBudgetAccess(c, actor, denied, true, remote),
-      denied,
+    assert.deepEqual(
+      await requestBudgetAccess(c, actor, enrolled, true, remote),
+      { ...enrolled, budgetState: "ready" },
     );
-  const foreign = { ...actor, profileId: randomUUID() };
-  assert.equal(
-    await requestBudgetAccess(c, foreign, access, true, remote),
-    access,
-  );
   assert.equal(
     await requestBudgetAccess(c, actor, access, false, remote),
     access,
@@ -148,7 +200,7 @@ test("remote readiness follows current local coach/Premium/pilot checks and neve
     ),
     access,
   );
-  assert.equal(reads, 1);
+  assert.equal(reads, 4);
 });
 test("central exhaustion is propagated and remote failure cannot become ready", async () => {
   const c = assistantConfig(env)!,

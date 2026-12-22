@@ -161,7 +161,7 @@ body:has(.assistant-dialog[open]) {
   gap: 8px;
   margin-top: 20px;
 }
-.assistant-suggestions button {
+.assistant-suggestions :is(button, a) {
   font: inherit;
   text-align: left;
   padding: 12px;
@@ -171,6 +171,7 @@ body:has(.assistant-dialog[open]) {
   color: #244d3f;
   min-height: 44px;
   cursor: pointer;
+  text-decoration: none;
 }
 .assistant-message {
   margin: 0 0 18px;

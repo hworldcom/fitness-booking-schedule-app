@@ -1,0 +1,77 @@
+.gym-application-page,
+.gym-public-profile {
+  width: min(100% - 32px, 740px);
+  margin: 24px auto 44px;
+  color: var(--public-text, #2d2933);
+}
+.gym-application-page header,
+.gym-public-profile header {
+  margin-block: 18px;
+}
+.gym-application-form {
+  display: grid;
+  gap: 16px;
+}
+.gym-application-form > button {
+  justify-self: start;
+}
+.gym-application-panel,
+.gym-public-profile header {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: clamp(14px, 4vw, 24px);
+  border: 1px solid var(--public-border, #e3dce9);
+  border-radius: 14px;
+  background: #fff;
+}
+.gym-application-panel h2,
+.gym-application-panel p,
+.gym-public-profile header p {
+  margin: 0;
+}
+.gym-application-disciplines,
+.gym-public-profile ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.gym-application-disciplines legend {
+  margin-bottom: 5px;
+  font-weight: 720;
+}
+.gym-application-disciplines label,
+.gym-public-profile li {
+  display: inline-flex;
+  gap: 6px;
+  min-height: 44px;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid #e3dce9;
+  border-radius: 999px;
+}
+.gym-application-page .gym-application-disciplines input {
+  min-width: 16px;
+  min-height: 16px;
+  accent-color: #6939a1;
+}
+.gym-application-errors {
+  color: #7d2347;
+}
+.gym-public-profile h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.gym-public-profile header p {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.gym-public-description {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}

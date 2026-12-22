@@ -1,7 +1,29 @@
-import { CalendarClock, CalendarDays, UsersRound } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarDays,
+  Megaphone,
+  Settings,
+  UsersRound,
+} from "lucide-react";
+import {
+  COACH_CALENDAR_HREF,
+  COACH_MARKETING_HREF,
+  COACH_SETTINGS_HREF,
+} from "@/domain/coach-workspace";
 
 export const COACH_WORKSPACE_DESTINATIONS = Object.freeze([
-  { id: "schedule", label: "Calendar", href: "/coach", Icon: CalendarClock },
+  {
+    id: "events",
+    label: "Activities",
+    href: "/coach/events",
+    Icon: UsersRound,
+  },
+  {
+    id: "schedule",
+    label: "Calendar",
+    href: COACH_CALENDAR_HREF,
+    Icon: CalendarClock,
+  },
   {
     id: "bookings",
     label: "Bookings",
@@ -10,9 +32,20 @@ export const COACH_WORKSPACE_DESTINATIONS = Object.freeze([
   },
   {
     id: "athletes",
-    label: "My athletes",
+    label: "Customers",
     href: "/coach/athletes",
     Icon: UsersRound,
   },
-  { id: "events", label: "Events", href: "/coach/events", Icon: UsersRound },
+  {
+    id: "marketing",
+    label: "Marketing",
+    href: COACH_MARKETING_HREF,
+    Icon: Megaphone,
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    href: COACH_SETTINGS_HREF,
+    Icon: Settings,
+  },
 ] as const);

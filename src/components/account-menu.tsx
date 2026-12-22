@@ -14,9 +14,12 @@ import { useWorkspaceView } from "@/auth/client/use-workspace-view";
 import {
   hasCoachWorkspace,
   workspaceHref,
+  workspaceLabel,
   workspaceProfileHref,
   workspaceSwitchHref,
+  workspaceViewLabel,
 } from "@/auth/workspace-view";
+import { isNavigationHrefActive } from "@/domain/workspace-navigation";
 import { profileInitials } from "@/auth/profile-presentation";
 import { accountProfileImagePresentation } from "@/profile-images/presentation";
 import { Avatar } from "./ui";
@@ -51,7 +54,8 @@ function AccountDisclosure({
   const profile = actor.profile;
   const view = useWorkspaceView(actor, pathname);
   const profileHref = workspaceProfileHref(actor, view);
-  const trainingsHref = workspaceHref(view);
+  const workspacePath = workspaceHref(view);
+  const otherView = view === "coach" ? "athlete" : "coach";
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -120,18 +124,15 @@ function AccountDisclosure({
           <span>Profile</span>
         </Link>
         <Link
-          href={trainingsHref}
+          href={workspacePath}
           className="account-menu-link"
           aria-current={
-            pathname === trainingsHref ||
-            pathname.startsWith(`${trainingsHref}/`)
-              ? "page"
-              : undefined
+            isNavigationHrefActive(pathname, workspacePath) ? "page" : undefined
           }
           onClick={choose}
         >
           <CalendarCheck2 size={18} aria-hidden="true" />
-          <span>Trainings</span>
+          <span>{workspaceLabel(view)}</span>
         </Link>
         <Link
           href="/account"
@@ -145,20 +146,16 @@ function AccountDisclosure({
         {hasCoachWorkspace(actor) && (
           <div className="account-menu-view">
             <span className="account-menu-view-label">
-              {view === "coach" ? "Coach view" : "Athlete view"}
+              {workspaceViewLabel(view)}
             </span>
             <Link
-              href={workspaceSwitchHref(
-                actor,
-                pathname,
-                view === "coach" ? "athlete" : "coach",
-              )}
+              href={workspaceSwitchHref(actor, pathname, otherView)}
               className="account-menu-link"
               onClick={choose}
             >
               <ArrowLeftRight size={18} aria-hidden="true" />
               <span>
-                Switch to {view === "coach" ? "athlete" : "coach"} view
+                Switch to {workspaceViewLabel(otherView).toLowerCase()}
               </span>
             </Link>
           </div>

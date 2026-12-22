@@ -2,42 +2,36 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, X } from "lucide-react";
-import { loadCoachAthletesAction } from "@/app/coach/athletes/actions";
-import {
-  mutateConnectionAction,
-  type ConnectionActionState,
-} from "@/app/connections/actions";
-import type { ConnectionDecision } from "@/domain/coach-athlete-connections";
+import { Plus, Search, X } from "lucide-react";
+import { loadCoachCustomersAction } from "@/app/coach/athletes/actions";
 import {
   mergeCoachAthletes,
-  type CoachAthlete,
-  type CoachAthleteFilter,
-  type CoachAthletePage,
+  type CoachCustomer,
+  type CoachCustomerFilter,
+  type CoachCustomerPage,
 } from "@/domain/coach-athletes";
+import type { CoachAthletesSection } from "@/domain/coach-athletes-navigation";
 import { useRefreshOnReturn } from "@/components/use-refresh-on-return";
 import { ClientForm } from "@/features/external-clients/client-form";
-import { useConnectionRequestCount } from "@/features/connections/connection-request-count";
 import { CoachAthletesWorkspace } from "./coach-athletes-workspace";
 import { CoachAthleteRosterList } from "./athlete-roster-list";
 import "./athlete-roster.css";
 import "@/features/session-types/session-types.css";
 
-const idle: ConnectionActionState = {
-  status: "idle",
-  message: "",
-  connection: null,
-};
 export function CoachAthleteRoster({
   scope,
+  section,
   filter,
+  search,
   initialPage,
   mayInitiate,
   initialAdd = false,
 }: {
   scope: string;
-  filter: CoachAthleteFilter;
-  initialPage: CoachAthletePage | null;
+  section: CoachAthletesSection;
+  filter: CoachCustomerFilter;
+  search: string;
+  initialPage: CoachCustomerPage | null;
   mayInitiate: boolean;
   initialAdd?: boolean;
 }) {
@@ -45,7 +39,9 @@ export function CoachAthleteRoster({
   const [blocked, setBlocked] = useState(false);
   return (
     <CoachAthletesWorkspace
-      active="connected"
+      active={section}
+      search={search}
+      showCommunity={mayInitiate}
       navigationDisabled={blocked}
       headingActions={
         mayInitiate && (
@@ -56,14 +52,16 @@ export function CoachAthleteRoster({
             onClick={() => setAddOpen(true)}
           >
             <Plus size={16} aria-hidden="true" />
-            Add athlete
+            Add customer
           </button>
         )
       }
     >
       <RosterBody
         scope={scope}
+        section={section}
         filter={filter}
+        search={search}
         initialPage={initialPage}
         mayInitiate={mayInitiate}
         addOpen={addOpen}
@@ -75,7 +73,9 @@ export function CoachAthleteRoster({
 }
 function RosterBody({
   scope,
+  section,
   filter,
+  search,
   initialPage,
   mayInitiate,
   addOpen,
@@ -83,33 +83,31 @@ function RosterBody({
   onBlockedChange,
 }: {
   scope: string;
-  filter: CoachAthleteFilter;
-  initialPage: CoachAthletePage | null;
+  section: CoachAthletesSection;
+  filter: CoachCustomerFilter;
+  search: string;
+  initialPage: CoachCustomerPage | null;
   mayInitiate: boolean;
   addOpen: boolean;
   setAddOpen: (open: boolean) => void;
   onBlockedChange: (blocked: boolean) => void;
 }) {
   const router = useRouter();
-  const { refresh: refreshCount } = useConnectionRequestCount();
   const [page, setPage] = useState(initialPage);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(
-    initialPage ? "" : "Athletes could not be loaded.",
+    initialPage ? "" : "Customers could not be loaded.",
   );
   const [notice, setNotice] = useState("");
   const [savedHref, setSavedHref] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
-  const [pendingCommand, setPendingCommand] = useState<
-    readonly [string, string][] | null
-  >(null);
   const [contactPending, setContactPending] = useState(false);
   const [contactDirty, setContactDirty] = useState(false);
   const lock = useRef(false),
     alive = useRef(true),
     root = useRef<HTMLDivElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
-  const blocked = busy || !!pendingCommand || contactPending;
+  const blocked = busy || contactPending;
   const pendingChanged = useCallback(
     (value: boolean) => setContactPending(value),
     [],
@@ -136,29 +134,33 @@ function RosterBody({
       ?.focus();
   }, [addOpen]);
   useEffect(() => {
-    if (!contactDirty && !contactPending && !pendingCommand) return;
+    if (!contactDirty && !contactPending) return;
     const leave = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
     window.addEventListener("beforeunload", leave);
     return () => window.removeEventListener("beforeunload", leave);
-  }, [contactDirty, contactPending, pendingCommand]);
+  }, [contactDirty, contactPending]);
   async function read(append = false) {
     const target = append ? 0 : Math.max(20, page?.items.length ?? 20);
     let cursor = append ? (page?.nextCursor ?? null) : null;
     if (append && !cursor) return;
-    let rows: CoachAthlete[] = [];
+    let rows: CoachCustomer[] = [];
     do {
-      const result = await loadCoachAthletesAction(scope, filter, cursor);
+      const result = await loadCoachCustomersAction(
+        scope,
+        filter,
+        search,
+        cursor,
+      );
       if (!alive.current) return;
       if (result.status !== "ready") {
         if (["signed-out", "forbidden", "preview"].includes(result.status)) {
           setDenied(true);
           setPage(null);
-          setPendingCommand(null);
         }
         setError(
-          "Athletes could not be refreshed. Previously verified rows are kept when access is still valid.",
+          "Customers could not be refreshed. Previously verified rows are kept while access is valid.",
         );
         return;
       }
@@ -173,109 +175,26 @@ function RosterBody({
     setError("");
   }
   async function refresh(append = false, afterContactSave = false) {
-    if (lock.current || pendingCommand || (addOpen && !afterContactSave))
-      return;
+    if (lock.current || (addOpen && !afterContactSave)) return;
     lock.current = true;
     setBusy(true);
     try {
       await read(append);
     } catch {
       if (alive.current)
-        setError("Athletes could not be refreshed. Try again.");
+        setError("Customers could not be refreshed. Try again.");
     } finally {
       lock.current = false;
       if (alive.current) setBusy(false);
     }
   }
   useRefreshOnReturn(
-    () => {
-      if (
-        root.current?.querySelector(
-          "details[open], .coach-connection-confirmation",
-        )
-      )
-        return;
-      void refresh();
-    },
+    () => void refresh(),
     !!page && !blocked && !addOpen && !denied && !error,
   );
-  async function mutate(entries: readonly [string, string][]) {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    setSavedHref(null);
-    setPendingCommand(entries);
-    const form = new FormData();
-    for (const [key, value] of entries) form.set(key, value);
-    let result: ConnectionActionState;
-    try {
-      result = await mutateConnectionAction(idle, form);
-    } catch {
-      if (alive.current) {
-        setError(
-          "The outcome is unverified. Retry this same connection action.",
-        );
-        setBusy(false);
-      }
-      lock.current = false;
-      return;
-    }
-    if (!alive.current) {
-      lock.current = false;
-      return;
-    }
-    if (result.status === "unavailable")
-      setError("The outcome is unverified. Retry this same connection action.");
-    else {
-      setPendingCommand(null);
-      refreshCount();
-      if (result.status === "saved") {
-        setNotice(result.message);
-        try {
-          await read();
-        } catch {
-          if (alive.current)
-            setError(
-              "Connection saved, but athletes could not be refreshed. Try again.",
-            );
-        }
-      } else {
-        setError(result.message);
-        if (["signed-out", "forbidden"].includes(result.status)) {
-          setDenied(true);
-          setPage(null);
-        }
-      }
-    }
-    lock.current = false;
-    if (alive.current) setBusy(false);
-  }
-  function connect(athlete: CoachAthlete) {
-    if (blocked || !mayInitiate || !athlete.canSend || !athlete.bookingId)
-      return;
-    void mutate([
-      ["intent", "send"],
-      ["ownerScope", scope],
-      ["bookingId", athlete.bookingId],
-      ["operationId", crypto.randomUUID()],
-      ...(athlete.connection
-        ? [["previousId", athlete.connection.id] as [string, string]]
-        : []),
-    ]);
-  }
-  function decide(athlete: CoachAthlete, intent: ConnectionDecision) {
-    if (blocked || !athlete.connection) return;
-    void mutate([
-      ["intent", intent],
-      ["ownerScope", scope],
-      ["connectionId", athlete.connection.id],
-    ]);
-  }
   function closeAdd() {
     if (contactPending) return;
-    if (contactDirty && !confirm("Discard this unsaved athlete?")) return;
+    if (contactDirty && !confirm("Discard this unsaved customer?")) return;
     dialog.current?.close();
     setAddOpen(false);
     setContactDirty(false);
@@ -293,7 +212,7 @@ function RosterBody({
     return (
       <section className="availability-notice" role="alert">
         <p>
-          Your account or coach access changed. Athlete records have been
+          Your account or coach access changed. Customer records have been
           cleared.
         </p>
         <Link href="/coach/athletes" className="button secondary">
@@ -309,7 +228,7 @@ function RosterBody({
           {savedHref && (
             <>
               {" "}
-              <Link href={savedHref}>View athlete</Link>
+              <Link href={savedHref}>View customer</Link>
             </>
           )}
         </p>
@@ -321,48 +240,53 @@ function RosterBody({
             type="button"
             className="button secondary"
             disabled={busy || contactPending}
-            onClick={() =>
-              pendingCommand ? void mutate(pendingCommand) : void refresh()
-            }
+            onClick={() => void refresh()}
           >
-            {pendingCommand ? "Retry same connection action" : "Try again"}
+            Try again
           </button>
         </p>
       )}
       <div className="coach-athlete-roster-toolbar">
+        <form
+          action="/coach/athletes"
+          role="search"
+          aria-label="Search customers"
+        >
+          {section !== "connected" && (
+            <input type="hidden" name="section" value={section} />
+          )}
+          <label>
+            <Search size={17} aria-hidden="true" />
+            <input
+              type="search"
+              name="q"
+              aria-label="Search by name"
+              placeholder="Search by name"
+              defaultValue={search}
+              maxLength={120}
+              disabled={blocked || addOpen}
+            />
+          </label>
+          <button
+            type="submit"
+            className="button secondary"
+            disabled={blocked || addOpen}
+          >
+            Search
+          </button>
+        </form>
         <span role="status">
           {page
-            ? `${page.items.length} athlete${page.items.length === 1 ? "" : "s"}${page.nextCursor ? " shown" : ""}`
-            : "Athletes unavailable"}
+            ? `${page.items.length} customer${page.items.length === 1 ? "" : "s"}${page.nextCursor ? " shown" : ""}`
+            : "Customers unavailable"}
         </span>
-        <label>
-          Status{" "}
-          <select
-            aria-label="Athlete status"
-            value={filter}
-            disabled={blocked || addOpen}
-            onChange={(event) => {
-              router.push(
-                event.target.value === "all"
-                  ? "/coach/athletes"
-                  : `/coach/athletes?status=${event.target.value}`,
-              );
-            }}
-          >
-            <option value="all">All athletes</option>
-            <option value="connected">Connected</option>
-            <option value="unconnected">Not connected</option>
-            <option value="external">External</option>
-          </select>
-        </label>
       </div>
       {page && (
         <CoachAthleteRosterList
           athletes={page.items}
           busy={blocked || addOpen}
           mayInitiate={mayInitiate}
-          onConnect={connect}
-          onDecision={decide}
+          externalOnly={section === "external"}
         />
       )}
       {page?.nextCursor && (
@@ -372,7 +296,7 @@ function RosterBody({
           disabled={blocked || addOpen}
           onClick={() => void refresh(true)}
         >
-          {busy ? "Loading…" : "Load more athletes"}
+          {busy ? "Loading…" : "Load more customers"}
         </button>
       )}
       {page && page.items.length > 0 && (
@@ -394,11 +318,11 @@ function RosterBody({
           }}
         >
           <header>
-            <h2 id="coach-athlete-create-title">Add external athlete</h2>
+            <h2 id="coach-athlete-create-title">Add external customer</h2>
             <button
               type="button"
               className="button secondary"
-              aria-label="Close new athlete form"
+              aria-label="Close new customer form"
               disabled={contactPending}
               onClick={closeAdd}
             >
@@ -413,7 +337,7 @@ function RosterBody({
               setAddOpen(false);
               setContactDirty(false);
               setContactPending(false);
-              setNotice("Athlete saved.");
+              setNotice("Customer saved.");
               setSavedHref(`/coach/athletes/external/${client.id}`);
               requestAnimationFrame(() =>
                 root.current
@@ -422,7 +346,8 @@ function RosterBody({
                   )
                   ?.focus(),
               );
-              if (filter !== "all") router.push("/coach/athletes");
+              if (filter !== "customers" || search)
+                router.push("/coach/athletes");
               else void refresh(false, true);
             }}
           />

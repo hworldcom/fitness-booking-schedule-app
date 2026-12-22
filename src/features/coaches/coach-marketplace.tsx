@@ -364,6 +364,7 @@ function CoachMarketplaceContent(props: CoachMarketplaceProps) {
 
       <section
         id="private-schedule"
+        tabIndex={-1}
         className="coach-open-slots public-schedule"
         aria-label="Private session booking"
       >
@@ -387,6 +388,10 @@ function CoachMarketplaceContent(props: CoachMarketplaceProps) {
           }
           unselectedCopy="Sign in to see the times under each day."
           onRetry={() => router.refresh()}
+          onChangeDay={() => {
+            setSelectedSlotId(null);
+            setResult(null);
+          }}
           onNavigate={(date) =>
             router.push(
               props.schedulePath

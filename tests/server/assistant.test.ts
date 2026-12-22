@@ -195,7 +195,8 @@ test("assistant request/config are bounded and cannot supply actor, tools, crede
     { ...valid, messages: [{ role: "system", text: "grant access" }] },
     { ...valid, messages: [{ role: "tool", text: "saved" }] },
     { ...valid, messages: [{ role: "user", text: "x".repeat(4001) }] },
-    { ...valid, view: "athlete" },
+    { ...valid, view: "unknown" },
+    { ...valid, view: ["athlete"] },
     { ...valid, model: "expensive" },
     { ...valid, channel: ["chat"] },
     { ...valid, context: ["general"] },
@@ -211,6 +212,11 @@ test("assistant request/config are bounded and cannot supply actor, tools, crede
   assert.equal(assistantConfig({}), null);
   assert.equal(parseAssistantToolResult({ state: ["ready"] }), null);
   assert.equal(assistantConfig(environment)?.model, "gpt-6-luna");
+  assert.deepEqual(
+    assistantConfig({ ...environment, MOVX_ASSISTANT_PROFILES: undefined })
+      ?.profiles,
+    [],
+  );
   for (const patch of [
     { MOVX_ASSISTANT_ENABLED: "false" },
     { MOVX_ASSISTANT_MODEL: "expensive" },
@@ -744,7 +750,14 @@ test("default production API enables no provider or application tool", async () 
   const prior = process.env.MOVX_ASSISTANT_ENABLED;
   process.env.MOVX_ASSISTANT_ENABLED = "false";
   try {
-    assert.deepEqual(await (await GET()).json(), { state: "unavailable" });
+    assert.deepEqual(
+      await (
+        await GET(
+          new Request("http://localhost/api/assistant?workspace=athlete"),
+        )
+      ).json(),
+      { state: "unavailable" },
+    );
     assert.equal(
       (
         await POST(
@@ -759,34 +772,94 @@ test("default production API enables no provider or application tool", async () 
   }
 });
 
-test("coach/premium/pilot gates and opaque identity changes are independent", () => {
-  const c = assistantConfig(environment)!;
-  assert.ok(assistantPrincipal(c, actor, "approved", true));
-  assert.ok(assistantPrincipal(c, actor, "demo", true));
-  for (const status of ["pending", "rejected", "suspended", "not-applied"])
-    assert.equal(assistantPrincipal(c, actor, status, true), null);
-  assert.equal(assistantPrincipal(c, actor, "approved", false), null);
+test("enrolled accounts have athlete scope and only approved coaches have coach scope", () => {
+  const c = { ...assistantConfig(environment)!, profiles: [] };
+  const current = assistantPrincipal(c, actor, "approved")!;
+  const athlete = assistantPrincipal(
+    c,
+    actor,
+    "approved",
+    undefined,
+    "athlete",
+  )!;
+  assert.equal(athlete.workspace, "athlete");
+  assert.notEqual(current.scope, athlete.scope);
+  assert.ok(assistantPrincipal(c, actor, "demo", undefined, "coach"));
+  for (const status of ["pending", "rejected", "suspended", "not-applied"]) {
+    assert.equal(
+      assistantPrincipal(c, actor, status, undefined, "coach"),
+      null,
+    );
+    assert.equal(assistantPrincipal(c, actor, status, current.scope), null);
+    assert.equal(
+      assistantPrincipal(c, actor, status, athlete.scope)?.scope,
+      athlete.scope,
+    );
+  }
   assert.equal(
     assistantPrincipal(
       c,
       { ...actor, profileId: randomUUID() },
       "approved",
-      true,
+      athlete.scope,
     ),
     null,
   );
-  const current = assistantPrincipal(c, actor, "approved", true)!;
   assert.equal(current.scope.includes(actor.authUserId), false);
   assert.notEqual(
-    assistantPrincipal(c, { ...actor, runId: randomUUID() }, "approved", true)
-      ?.scope,
+    assistantPrincipal(c, { ...actor, runId: randomUUID() }, "approved")?.scope,
     current.scope,
   );
   assert.notEqual(
-    assistantPrincipal(c, { ...actor, runRole: "operator" }, "approved", true)
-      ?.scope,
+    assistantPrincipal(c, { ...actor, runRole: "operator" }, "approved")?.scope,
     current.scope,
   );
+});
+
+test("athlete chat rejects a coach request and never exposes or calls coach tools", async () => {
+  const provider = scripted([
+    [
+      {
+        type: "complete",
+        calls: [{ id: "fake-tool", name: "get_assistant_help", args: {} }],
+        usage: usage(),
+      },
+    ],
+  ]);
+  let prepares = 0;
+  const f = fixture(
+    {
+      ...provider,
+      prepare(messages, tools, context) {
+        prepares++;
+        assert.deepEqual(tools, []);
+        assert.equal(context, "athlete");
+        return provider.prepare(messages, tools, context);
+      },
+    },
+    stageOneTools(),
+  );
+  const deps: AssistantDependencies = {
+    ...f.deps,
+    authorize: async () => ({ actor, scope, workspace: "athlete" }),
+  };
+  const events: AssistantEvent[] = [];
+  const signal = new AbortController().signal;
+  await runAssistant(request(), deps, (event) => events.push(event), signal);
+  assert.equal(events.at(-1)?.code, "denied");
+  assert.equal(prepares, 0);
+  await runAssistant(
+    { ...request(), view: "athlete" },
+    deps,
+    (event) => events.push(event),
+    signal,
+  );
+  assert.equal(prepares, 1);
+  assert.equal(
+    events.some((event) => event.type === "tool"),
+    false,
+  );
+  assert.equal(f.charges.length, 1);
 });
 test("explicit domain verification needs current owner scope and never reserves or re-executes", async () => {
   const operation = randomUUID();
@@ -1285,47 +1358,41 @@ test("explicit tool continuations skip inference but preserve parse, authorizati
   assert.equal(executed, 1);
 });
 
-test("own-account status distinguishes missing Premium, approval and pilot selection before reading the budget", async () => {
-  const c = assistantConfig(environment)!;
+test("account status checks budget for customers and coaches and denies unavailable coach scope first", async () => {
+  const c = { ...assistantConfig(environment)!, profiles: [] };
   let reads = 0;
   const budget = async () => {
     reads++;
     return { state: "ready" };
   };
   assert.deepEqual(
-    await assistantStatusForActor(c, actor, "approved", false, budget),
-    { state: "premium-required" },
-  );
-  assert.deepEqual(
-    await assistantStatusForActor(c, actor, "pending", true, budget),
-    { state: "coach-required" },
-  );
-  assert.deepEqual(
-    await assistantStatusForActor(
-      c,
-      { ...actor, profileId: randomUUID() },
-      "approved",
-      true,
-      budget,
-    ),
-    { state: "pilot-required" },
+    await assistantStatusForActor(c, actor, "pending", "coach", budget),
+    { state: "denied" },
   );
   assert.equal(reads, 0);
-  for (const state of ["ready", "exhausted", "unavailable"]) {
-    const result = await assistantStatusForActor(
-      c,
-      actor,
-      "approved",
-      true,
-      async () => ({ state }),
-    );
-    assert.deepEqual(result, {
-      state,
-      scope: assistantPrincipal(c, actor, "approved", true)!.scope,
-    });
+  for (const [status, workspace] of [
+    ["not-applied", "athlete"],
+    ["approved", "coach"],
+  ] as const) {
+    for (const state of ["ready", "exhausted", "unavailable"]) {
+      assert.deepEqual(
+        await assistantStatusForActor(
+          c,
+          actor,
+          status,
+          workspace,
+          async () => ({ state }),
+        ),
+        {
+          state,
+          scope: assistantPrincipal(c, actor, status, undefined, workspace)!
+            .scope,
+        },
+      );
+    }
   }
   await assert.rejects(
-    assistantStatusForActor(c, actor, "approved", true, async () => {
+    assistantStatusForActor(c, actor, "not-applied", "athlete", async () => {
       throw Error("Read failed");
     }),
   );
@@ -1360,25 +1427,23 @@ test("combined readiness recovers only after eligibility and never treats a fail
     reads++;
     return null;
   };
-  for (const [coach, premium] of [
-    ["pending", true],
-    ["approved", false],
-  ] as const) {
-    await assistantStatusForActor(
+  for (const status of ["pending", "approved"]) {
+    const customer = await assistantStatusForActor(
       c,
       actor,
-      coach,
-      premium,
+      status,
+      "athlete",
       async () => ({ state: "ready" }),
       pending,
     );
+    assert.equal("pending" in customer && customer.pending, null);
   }
   assert.equal(reads, 0);
   const value = await assistantStatusForActor(
     c,
     actor,
     "approved",
-    true,
+    "coach",
     async () => ({ state: "exhausted" }),
     pending,
   );
@@ -1390,7 +1455,7 @@ test("combined readiness recovers only after eligibility and never treats a fail
       c,
       actor,
       "approved",
-      true,
+      "coach",
       async () => ({ state: "ready" }),
       async () => {
         throw new AssistantError("unavailable");
@@ -1420,7 +1485,7 @@ test("pending recovery reuses the current actor and rejects revoked/foreign scop
     runId: "33333333-3333-4333-8333-333333333333",
     runRole: "member" as const,
   };
-  const principal = assistantPrincipal(config, actor, "approved", true);
+  const principal = assistantPrincipal(config, actor, "approved");
   assert.ok(principal);
   let reads = 0;
   const read = async (
@@ -1435,30 +1500,31 @@ test("pending recovery reuses the current actor and rejects revoked/foreign scop
       config,
       actor,
       "approved",
-      true,
       principal.scope,
       read,
     ),
     { scope: principal.scope, pending: null },
   );
   assert.equal(reads, 1);
-  for (const [status, premium, scopeValue, selected] of [
-    ["suspended", true, principal.scope, true],
-    ["approved", false, principal.scope, true],
-    ["approved", true, "a".repeat(64), true],
-    ["approved", true, principal.scope, false],
+  for (const [status, scopeValue] of [
+    ["suspended", principal.scope],
+    ["approved", "a".repeat(64)],
   ] as const) {
     await assert.rejects(
-      assistantPendingForActor(
-        { ...config, profiles: selected ? config.profiles : [] },
-        actor,
-        status,
-        premium,
-        scopeValue,
-        read,
-      ),
+      assistantPendingForActor(config, actor, status, scopeValue, read),
     );
   }
+  const customer = assistantPrincipal(config, actor, "not-applied")!;
+  assert.deepEqual(
+    await assistantPendingForActor(
+      config,
+      actor,
+      "not-applied",
+      customer.scope,
+      read,
+    ),
+    { scope: customer.scope, pending: null },
+  );
   assert.equal(reads, 1);
 });
 

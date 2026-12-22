@@ -13,12 +13,12 @@ export function PendingInvitationNotice({
       <div>
         <h2>
           {pending
-            ? `${invitation.coachName} invited you to connect`
+            ? `${invitation.coachName} invited you to access your sessions`
             : "Review your coach invitation"}
         </h2>
         <p role={pending ? undefined : "status"}>
           {pending
-            ? "Your invitation is still waiting. Review and accept it to add your coach here and access your shared sessions."
+            ? "Your invitation is still waiting. Review and accept it to access your shared sessions."
             : "We couldn’t check the invitation’s current status. Open it to try again."}
         </p>
       </div>

@@ -21,18 +21,18 @@ const athlete: ActorSnapshot = {
   coachAccessStatus: "not-applied",
 };
 
-test("athlete bookings and personal planning select exactly one desktop/mobile destination, including during query loading", () => {
+test("customer navigation selects bookings and communities only, including during query loading", () => {
   for (const [pathname, selectedHref] of [
-    ["/", "/"],
-    ["/sessions/calendar", "/sessions/calendar"],
-    ["/sessions/routine", "/sessions/calendar"],
+    ["/", null],
+    ["/sessions/calendar", null],
+    ["/sessions/routine", null],
     ["/sessions", "/sessions"],
     ["/sessions/groups", "/sessions"],
     ["/sessions/booking-id", "/sessions"],
     ["/sessions/preview", "/sessions"],
     ["/sessions/preview/booking-id", "/sessions"],
     ["/sessions/calendar-other", "/sessions"],
-    ["/my-coaches/history", "/my-coaches"],
+    ["/my-communities/history", "/my-communities"],
     ["/sessions-other", null],
     ["/coaches/fixture", null],
   ] as const) {
@@ -72,6 +72,12 @@ const cases = [
   ["/coach/events", ["bookings"], "events"],
   ["/coach/events/new", [], "events"],
   ["/coach/events/example/edit", [], "events"],
+  ["/coach/marketing", ["bookings"], "marketing"],
+  ["/coach/marketing/campaigns", [], "marketing"],
+  ["/coach/marketing-other", [], null],
+  ["/coach/settings", ["bookings"], "settings"],
+  ["/coach/settings/email-notifications", [], "settings"],
+  ["/coach/settings-other", [], null],
   ["/coach/sessions/example", [], "bookings"],
   ["/coach/bookings/new", [], "bookings"],
   ["/coach/bookings/new-other", [], null],
@@ -115,7 +121,14 @@ test("desktop and mobile expose one selected coach destination without ambiguous
       if (href) assert.ok(current[0].includes(`href="${href}"`));
       assert.deepEqual(
         links.map((link) => /href="([^"]+)"/.exec(link)?.[1]),
-        ["/coach", "/coach?view=bookings", "/coach/athletes", "/coach/events"],
+        [
+          "/coach/events",
+          "/coach?view=schedule",
+          "/coach?view=bookings",
+          "/coach/athletes",
+          "/coach/marketing",
+          "/coach/settings",
+        ],
       );
     }
 });
@@ -127,6 +140,6 @@ test("prerender fallback retains usable links without inventing query selection"
       viewValues: null,
     }),
   );
-  assert.equal((html.match(/<a /g) ?? []).length, 4);
+  assert.equal((html.match(/<a /g) ?? []).length, 6);
   assert.doesNotMatch(html, /aria-current/);
 });

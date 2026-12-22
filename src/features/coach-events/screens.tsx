@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { COACH_CALENDAR_HREF } from "@/domain/coach-workspace";
 import type {
   GroupSession,
   GroupPage,
@@ -17,8 +18,20 @@ import { CoachEventDecisionForm } from "./forms";
 import "@/features/events/events.css";
 import "./coach-events.css";
 
-export function CoachEventsFrame({ children }: { children: ReactNode }) {
-  return <div className="events-page coach-events-page">{children}</div>;
+export function CoachEventsFrame({
+  children,
+  creation = false,
+}: {
+  children: ReactNode;
+  creation?: boolean;
+}) {
+  return (
+    <div
+      className={`events-page coach-events-page${creation ? " coach-event-create-page" : ""}`}
+    >
+      {children}
+    </div>
+  );
 }
 export function CoachEventsState({
   status,
@@ -32,15 +45,15 @@ export function CoachEventsState({
     <section className="events-state" role="alert">
       <h1>
         {denied
-          ? "This coach event is not available to this account"
-          : "Coach Events could not be verified"}
+          ? "This session is not available to this account"
+          : "Activities could not be verified"}
       </h1>
       <p>
         {denied
-          ? "Open your own Events or review your coach access. No other coach’s roster or draft is shown."
+          ? "Open Activities to see your own sessions or review your coach access."
           : "No empty inventory or successful save is assumed. Reload the current state before trying an action again."}
       </p>
-      <a href={href}>Reload Events</a> ·{" "}
+      <a href={href}>Reload Activities</a> ·{" "}
       <Link href="/profile/coach">Review coach profile</Link>
     </section>
   );
@@ -195,7 +208,7 @@ export function CoachEventDetail({
             </>
           )}
           <div className="coach-event-actions">
-            <Link href="/coach">Review Schedule</Link>
+            <Link href={COACH_CALENDAR_HREF}>Review Schedule</Link>
             <Link href="/coach?view=bookings">Review Bookings</Link>
           </div>
         </aside>
@@ -246,7 +259,7 @@ export function CoachEventDetail({
                         registrationId={item.id}
                         intent="approve-registration"
                         label="Approve participant"
-                        acknowledgement={`Approve ${item.name} for this session. Event confirmation remains separate.`}
+                        acknowledgement={`Approve ${item.name} for this session. You'll still need to confirm the session separately.`}
                       />
                       <CoachEventDecisionForm
                         id={session.id}
@@ -255,7 +268,7 @@ export function CoachEventDetail({
                         registrationId={item.id}
                         intent="decline-registration"
                         label="Decline participant"
-                        acknowledgement={`Decline ${item.name}. They cannot reapply to this event.`}
+                        acknowledgement={`Decline ${item.name}. They cannot reapply to this session.`}
                       />
                     </div>
                   )}

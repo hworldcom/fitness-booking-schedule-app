@@ -12,20 +12,39 @@
   color: var(--muted);
   font-size: 13px;
 }
+.coach-athlete-roster-toolbar form,
 .coach-athlete-roster-toolbar label {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
-.coach-athlete-roster-toolbar select {
+.coach-athlete-roster-toolbar label {
   min-height: 44px;
-  max-width: 100%;
   background: var(--white);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 9px 30px 9px 12px;
+  padding: 0 12px;
+}
+.coach-athlete-roster-toolbar label svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.coach-athlete-roster-toolbar input {
+  min-width: 0;
+  width: min(230px, 100%);
+  min-height: 44px;
+  border: 0;
+  background: transparent;
   font: inherit;
+}
+.coach-athlete-roster-toolbar label:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.coach-athlete-roster-toolbar input:focus {
+  outline: 0;
 }
 .coach-athlete-roster-list {
   border: 1px solid var(--line);
@@ -59,7 +78,7 @@
   gap: 12px;
   min-width: 0;
 }
-.coach-athlete-roster-person a {
+.coach-athlete-roster-person :is(a, strong) {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -71,6 +90,11 @@
 }
 .coach-athlete-roster-person .coach-connection-avatar {
   flex-shrink: 0;
+}
+.coach-athlete-roster-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .coach-athlete-roster-status {
   display: inline-flex;
@@ -223,9 +247,11 @@
   .coach-athlete-roster-person {
     grid-column: 1 / -1;
   }
-  .coach-athlete-roster-status {
+  .coach-athlete-roster-statuses {
     grid-column: 1;
     margin-left: 52px;
+  }
+  .coach-athlete-roster-status {
     font-size: 11px;
   }
   .coach-athlete-roster-date {
@@ -240,12 +266,8 @@
     grid-row: 2 / span 2;
     align-self: center;
   }
-  .coach-athlete-roster-toolbar label {
-    font-size: 0;
-  }
-  .coach-athlete-roster-toolbar select {
+  .coach-athlete-roster-toolbar input {
     font-size: 16px;
-    width: 150px;
   }
   .coach-athlete-roster-row .coach-connection-avatar {
     width: 40px;

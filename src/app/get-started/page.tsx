@@ -1,16 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight, CalendarDays, Compass } from "lucide-react";
-import { authenticationStageHref } from "@/auth/return-to";
+import { ArrowUpRight, Compass, UsersRound } from "lucide-react";
+import { CREATE_COMMUNITY_PATH } from "@/domain/gym-community";
 import { AccountEntryLayout } from "@/features/auth/account-entry-layout";
 
 export const metadata: Metadata = {
   title: "Get Started",
   description:
-    "Find private training, discover fitness events, or coach on MovX Club.",
+    "Find private training, discover fitness events, or create a community on MovX Club.",
 };
-
-const coachProfile = "/profile/coach";
 
 export default function GetStartedPage() {
   return (
@@ -37,41 +35,27 @@ export default function GetStartedPage() {
           </span>
           <ArrowUpRight size={20} aria-hidden="true" />
         </Link>
-        <section
-          className="account-entry-coach"
-          aria-labelledby="account-entry-coach-title"
+        <Link
+          className="account-entry-athlete"
+          href={CREATE_COMMUNITY_PATH}
+          prefetch={false}
+          aria-labelledby="account-entry-community-title"
+          aria-describedby="account-entry-community-description"
         >
-          <div className="account-entry-coach-heading">
-            <span className="account-entry-option-icon" aria-hidden="true">
-              <CalendarDays size={18} />
+          <span className="account-entry-option-icon" aria-hidden="true">
+            <UsersRound size={18} />
+          </span>
+          <span className="account-entry-option-copy">
+            <strong id="account-entry-community-title">
+              Create a community
+            </strong>
+            <span id="account-entry-community-description">
+              Apply as a coach, gym, or studio.
             </span>
-            <div className="account-entry-option-copy">
-              <h2 id="account-entry-coach-title">I’m here to coach</h2>
-              <p>Manage your sessions, schedule and events.</p>
-            </div>
-          </div>
-          <div className="account-entry-coach-links">
-            <Link
-              href={authenticationStageHref("sign-in", coachProfile, "coach")}
-            >
-              Sign in <ArrowUpRight size={14} aria-hidden="true" />
-            </Link>
-            <Link
-              href={authenticationStageHref("register", coachProfile, "coach")}
-            >
-              Apply to coach <ArrowUpRight size={14} aria-hidden="true" />
-            </Link>
-          </div>
-        </section>
+          </span>
+          <ArrowUpRight size={20} aria-hidden="true" />
+        </Link>
       </div>
-      {/* Native fragment navigation focuses the partner section. */}
-      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-      <a className="account-entry-partner" href="/how-it-works#gyms">
-        <span>Run a gym or studio?</span>
-        <strong>
-          Partner with MovX <ArrowUpRight size={14} aria-hidden="true" />
-        </strong>
-      </a>
     </AccountEntryLayout>
   );
 }

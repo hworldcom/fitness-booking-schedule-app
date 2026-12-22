@@ -1,4 +1,4 @@
-// MOV-376: only exact disposable databases/logins are writable; no hosted target.
+// Only exact disposable databases and logins are writable.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -10,7 +10,8 @@ import {
   assertLocalSupabaseConfiguration,
 } from "./lib/local-supabase-project.mjs";
 
-assert.equal(process.argv.length, 2);
+const accountAccess = process.argv[2] === "--account-access";
+assert.equal(process.argv.length, accountAccess ? 3 : 2);
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const tag = randomUUID().replaceAll("-", "").slice(0, 12);
 const output = `test-results/usd-ai-budget-database/${tag}`;
@@ -82,9 +83,12 @@ if (
   ).trim() === "f"
 )
   auxiliaryRoles.push("app_ai_budget_worker");
-const target = "20261212000100_ai_usd_budget.sql";
+const usdMigration = "20261212000100_ai_usd_budget.sql";
+const target = accountAccess
+  ? "20261220000200_assistant_account_access.sql"
+  : usdMigration;
 const files = readdirSync("supabase/migrations")
-  .filter((f) => f.endsWith(".sql") && f < target)
+  .filter((f) => f.endsWith(".sql") && f <= usdMigration && f < target)
   .sort();
 const migration = readFileSync("supabase/migrations/" + target, "utf8");
 const connect = (url) =>
@@ -120,13 +124,14 @@ const context = (client, actor, fn) =>
     await tx`select set_config('app.current_auth_user_id',${actor.auth},true),set_config('app.current_profile_id',${actor.profile},true),set_config('app.current_run_id',${actor.run},true),set_config('app.current_run_role','member',true)`;
     return fn(tx);
   });
-const enroll = async (admin) => {
+const enroll = async (admin, premium = true) => {
   await admin`insert into app.demo_runs(slug,name,status,catalogue_visibility,schedule_anchor_date,starts_at,ends_at) select ${"shared-budget-" + randomUUID()},'Disposable shared budget catalogue','active','public',current_date,clock_timestamp(),clock_timestamp()+interval '365 days' where not exists(select 1 from app.demo_runs where status='active' and catalogue_visibility='public')`;
   const auth = randomUUID();
   await admin`insert into auth.users(id,email,email_confirmed_at,is_sso_user,is_anonymous)values(${auth},${`mov376-${auth}@example.test`},clock_timestamp(),false,false)`;
   const [r] =
     await admin`select * from app.enroll_application_identity(${auth}::uuid,'Budget fixture','Budget fixture',${"qa_" + auth.replaceAll("-", "").slice(0, 12)})`;
-  await admin`select app.set_premium_ai_access(${r.identity_profile_id}::uuid,${r.identity_run_id}::uuid,${auth}::uuid,${randomUUID()}::uuid,0,true,'MOV-376 fixture','MOV-376')`;
+  if (premium)
+    await admin`select app.set_premium_ai_access(${r.identity_profile_id}::uuid,${r.identity_run_id}::uuid,${auth}::uuid,${randomUUID()}::uuid,0,true,'MOV-376 fixture','MOV-376')`;
   return { auth, profile: r.identity_profile_id, run: r.identity_run_id };
 };
 const publish = async (admin, value = policy()) =>
@@ -154,7 +159,7 @@ async function usdContracts(name, urls) {
     worker = connect(urls.app_ai_budget_worker),
     externalClient = connect(urls.external_a);
   try {
-    const local = await enroll(admin),
+    const local = await enroll(admin, !accountAccess),
       external = {
         auth: randomUUID(),
         profile: randomUUID(),
@@ -163,9 +168,73 @@ async function usdContracts(name, urls) {
       authority = (
         await admin`select authority_id from app.ai_budget_control`
       )[0].authority_id;
-    await admin`insert into app.ai_budget_issuers(login_role) values(${new URL(urls.external_a).username})`;
-    await admin`insert into app.ai_budget_issuer_actors(login_role,auth_user_id,profile_id,run_id,run_role,enabled,valid_until)
-      values(${new URL(urls.external_a).username},${external.auth},${external.profile},${external.run},'member',true,clock_timestamp()+interval '1 hour')`;
+    const issuer = new URL(urls.external_a).username;
+    await admin`insert into app.ai_budget_issuers(login_role) values(${issuer})`;
+    const enableIssuer = async (enabled) => {
+      if (accountAccess)
+        await admin`update app.ai_budget_issuer_runs set enabled=${enabled} where login_role=${issuer} and run_id=${external.run}::uuid`;
+      else
+        await admin`update app.ai_budget_issuer_actors set enabled=${enabled} where login_role=${issuer}`;
+    };
+    if (accountAccess) {
+      await admin`insert into app.ai_budget_issuer_runs(login_role,run_id,valid_until)
+        values(${issuer},${external.run}::uuid,clock_timestamp()+interval '1 hour')`;
+      await assert.rejects(
+        externalClient`select * from app.ai_budget_issuer_runs`,
+        denied(),
+      );
+      const readStatus = (client, value) =>
+        context(
+          client,
+          value,
+          (tx) => tx`select app.current_ai_budget_status() value`,
+        );
+      await assert.rejects(readStatus(externalClient, external), denied());
+      await enableIssuer(true);
+      await assert.rejects(
+        readStatus(externalClient, { ...external, run: randomUUID() }),
+        denied(),
+      );
+      const foreign = connect(urls.external_b);
+      try {
+        await assert.rejects(readStatus(foreign, external), denied());
+      } finally {
+        await foreign.end();
+      }
+      const runtime = connect(urls.app_runtime);
+      try {
+        await assert.rejects(
+          readStatus(runtime, { ...local, auth: randomUUID() }),
+          denied(),
+        );
+        const pending = (actor) =>
+          context(
+            runtime,
+            actor,
+            (tx) =>
+              tx`select app.assistant_coach_command('pending',null,null,null) value`,
+          );
+        await assert.rejects(pending(local), denied());
+        const coach = await enroll(admin, false);
+        await context(runtime, coach, async (tx) => {
+          await tx`select app.submit_owned_coach_application()`;
+          await tx`select app.save_owned_coach_application_contact(0,'{"phoneNumber":"+493012345678","instagramUrl":null,"facebookUrl":null,"linkedinUrl":null}'::jsonb)`;
+          await tx`select app.upsert_owned_coach_profile('Assistant fixture','A disposable coach for the command authority check.',array['Boxing'],'Europe/Berlin','hidden',null,'Disposable Berlin fixture',52.51,13.4,'manual',null)`;
+        });
+        await assert.rejects(pending(coach), denied());
+        await admin`select app.review_coach_application(${coach.profile}::uuid,'pending','approved','Disposable account-access review','database-test','movx-identity-application-v1')`;
+        assert.equal((await pending(coach))[0].value, null);
+      } finally {
+        await runtime.end();
+      }
+      pass(
+        name +
+          ": existing actor verification, isolated issuer/run opt-in and non-Premium coach journal",
+      );
+    } else {
+      await admin`insert into app.ai_budget_issuer_actors(login_role,auth_user_id,profile_id,run_id,run_role,enabled,valid_until)
+        values(${issuer},${external.auth},${external.profile},${external.run},'member',true,clock_timestamp()+interval '1 hour')`;
+    }
     const basis = {
       ...policy(),
       provider: "openai",
@@ -367,7 +436,7 @@ async function usdContracts(name, urls) {
       reserveText(externalClient, local, authority, parent),
       denied(),
     );
-    await admin`update app.ai_budget_issuer_actors set enabled=false where login_role=${new URL(urls.external_a).username}`;
+    await enableIssuer(false);
     await assert.rejects(
       reserveText(externalClient, external, authority, parent),
       denied(),
@@ -400,7 +469,7 @@ async function usdContracts(name, urls) {
       name +
         ": exact cache arithmetic/replay, private financial authority, revoked issuer settlement and month isolation",
     );
-    await admin`update app.ai_budget_issuer_actors set enabled=true where login_role=${new URL(urls.external_a).username}`;
+    await enableIssuer(true);
     const overrunOp = randomUUID();
     await context(
       worker,
@@ -501,7 +570,9 @@ try {
     "postgres",
     "--schema-only",
   ]);
-  for (const mode of ["fresh", "upgrade", "text", "audio", "speech"]) {
+  for (const mode of accountAccess
+    ? ["fresh", "upgrade"]
+    : ["fresh", "upgrade", "text", "audio", "speech"]) {
     const name = `mov376_${randomUUID().replaceAll("-", "").slice(0, 12)}_${mode === "upgrade" ? "upgrade" : "fresh"}`;
     assert.equal(
       query(
@@ -622,18 +693,30 @@ try {
     }
     const after = rows(name);
     for (const [t, v] of Object.entries(before)) assert.equal(after[t], v, t);
-    assert.equal(Object.keys(after).length, Object.keys(before).length + 3);
+    assert.equal(
+      Object.keys(after).length,
+      Object.keys(before).length + (accountAccess ? 1 : 3),
+    );
     assert.equal(query("postgres", rolesSql), roleState);
-    const changed = [
-      "reserve_ai_budget",
-      "reserve_ai_audio_budget",
-      "reserve_ai_speech_budget",
-      "settle_ai_budget",
-      "settle_ai_audio_budget",
-      "settle_ai_speech_budget",
-      "current_ai_budget_status",
-      "set_ai_budget_policy",
-    ];
+    const changed = accountAccess
+      ? [
+          "reserve_ai_budget",
+          "reserve_ai_audio_budget",
+          "reserve_ai_speech_budget",
+          "current_ai_budget_status",
+          "ai_budget_financial_actor_valid",
+          "assistant_coach_command",
+        ]
+      : [
+          "reserve_ai_budget",
+          "reserve_ai_audio_budget",
+          "reserve_ai_speech_budget",
+          "settle_ai_budget",
+          "settle_ai_audio_budget",
+          "settle_ai_speech_budget",
+          "current_ai_budget_status",
+          "set_ai_budget_policy",
+        ];
     const finalCatalog = JSON.parse(query(name, catalogSql));
     for (const f of JSON.parse(catalog)) {
       const next = finalCatalog.find((x) => x.signature === f.signature);

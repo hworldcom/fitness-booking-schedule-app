@@ -28,7 +28,7 @@ type ConversationConfig = {
   speak: Parameters<typeof createVoiceConversation>[0]["speak"];
   stopSpeech(): void;
 };
-function createBrowserConversation(chat: AssistantChat) {
+function createBrowserConversation(chat: AssistantChat, greeting?: string) {
   let config: ConversationConfig = {
     context: "general",
     ready: false,
@@ -53,6 +53,7 @@ function createBrowserConversation(chat: AssistantChat) {
   const conversation = createVoiceConversation({
     chat,
     voice,
+    greeting,
     context: () => config.context,
     ready: () => config.ready,
     visible: () => !document.hidden,
@@ -82,8 +83,9 @@ export function useAssistantVoice(
   state: ChatState,
   path: string,
   context: AssistantRequest["context"],
+  greeting?: string,
 ) {
-  const [runtime] = useState(() => createBrowserConversation(chat));
+  const [runtime] = useState(() => createBrowserConversation(chat, greeting));
   const { voice, conversation, message } = runtime;
   const recording = useSyncExternalStore(
     voice.subscribe,

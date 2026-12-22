@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useActor } from "@/auth/client/actor-provider";
 import { useAuthSession } from "@/auth/client/session-provider";
+import { COACH_CALENDAR_HREF } from "@/domain/coach-workspace";
 import { CoachCalendar } from "./coach-calendar";
 import { calendarActorAccess } from "./coach-calendar-model";
 import type { ComponentProps } from "react";
@@ -20,7 +21,7 @@ export function CoachCalendarWorkspace(
               ? "Verifying calendar access. Private data is hidden until access is checked."
               : "Your account or coach access changed. Reload before viewing this calendar."}
           </p>
-          <Link href="/coach" className="button secondary">
+          <Link href={COACH_CALENDAR_HREF} className="button secondary">
             Reload workspace
           </Link>
         </section>

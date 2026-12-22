@@ -19,6 +19,7 @@ export function workspaceViewForPath(path: string): WorkspaceView | null {
   if (within(path, "/coach") || within(path, "/profile/coach")) return "coach";
   if (
     within(path, "/sessions") ||
+    within(path, "/my-communities") ||
     within(path, "/my-coaches") ||
     within(path, "/profile")
   )
@@ -44,7 +45,15 @@ export function workspaceViewStorageKey(actor: ActorSnapshot) {
 }
 
 export function workspaceHref(view: WorkspaceView) {
-  return view === "coach" ? "/coach" : "/sessions/calendar";
+  return view === "coach" ? "/coach" : "/sessions";
+}
+
+export function workspaceLabel(view: WorkspaceView) {
+  return view === "coach" ? "Trainings" : "My bookings";
+}
+
+export function workspaceViewLabel(view: WorkspaceView) {
+  return view === "coach" ? "Community view" : "Personal view";
 }
 
 export function workspaceProfileHref(

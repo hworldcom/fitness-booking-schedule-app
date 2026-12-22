@@ -374,7 +374,7 @@ function Editor({
         );
         setMessage(
           r.status === "conflict"
-            ? "The class, connection, booking or time changed. Reload and check the current details."
+            ? "The class, booking, scheduling permission or time changed. Reload and check the current details."
             : r.status === "invalid"
               ? "Check the duration and Berlin start time."
               : r.status === "signed-out"
@@ -614,8 +614,8 @@ function Editor({
               {clientKind === "platform" &&
                 options.athletes.items.length === 0 && (
                   <p>
-                    Use Add external athlete to book someone who hasn’t joined
-                    MovX.
+                    Athletes with scheduling permission appear here. Add an
+                    external athlete to book someone who hasn’t joined MovX.
                   </p>
                 )}
               {clientKind === "external" && (

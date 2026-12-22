@@ -7,6 +7,7 @@ import {
   type ProfileImageMutationSnapshot,
 } from "@/profile-images/contracts";
 import { withAuthorizedActor } from "@/server/authorization/service";
+import { authorizedActorScope } from "@/server/authorization/contracts";
 import { currentActorProjection } from "@/server/db/authorization/repository";
 import {
   ProfileImageReferenceConflictError,
@@ -195,8 +196,11 @@ export async function bookingRequestClientAvatarBytes(requestId: string) {
   });
 }
 
-async function currentCoachPortraitUploadState() {
+async function currentCoachPortraitUploadState(expectedScope?: string) {
   return withAuthorizedActor(async (transaction, actor) => {
+    const scope = authorizedActorScope(actor);
+    if (expectedScope !== undefined && scope !== expectedScope)
+      return { outcome: "forbidden" as const };
     const owner = await currentActorProjection(transaction, actor);
     if (
       owner.coachAccess.status !== "approved" &&
@@ -209,13 +213,14 @@ async function currentCoachPortraitUploadState() {
     return Object.freeze({
       outcome: "ready" as const,
       profileId: actor.profileId,
+      scope,
       reference,
     });
   });
 }
 
-export async function uploadCurrentCoachPortrait(input: Uint8Array) {
-  const current = await currentCoachPortraitUploadState();
+export async function uploadCurrentCoachPortrait(input: Uint8Array, expectedScope?: string) {
+  const current = await currentCoachPortraitUploadState(expectedScope);
   if (current.status !== "authorized") {
     return authorizationMutationResult(current.status);
   }
@@ -239,7 +244,9 @@ export async function uploadCurrentCoachPortrait(input: Uint8Array) {
     { scope: "coach-portrait", path },
     canonical.bytes,
     async () => {
-      const result = await withAuthorizedActor(async (transaction) => {
+      const result = await withAuthorizedActor(async (transaction, actor) => {
+        if (authorizedActorScope(actor) !== currentValue.scope)
+          return { outcome: "forbidden" as const };
         try {
           return {
             outcome: "saved" as const,
@@ -261,6 +268,7 @@ export async function uploadCurrentCoachPortrait(input: Uint8Array) {
           status: result.status === "preview" ? "forbidden" : result.status,
         };
       if (result.value.outcome === "conflict") return { status: "conflict" };
+      if (result.value.outcome === "forbidden") return { status: "forbidden" };
       return {
         status: "attached",
         value: result.value.reference.updatedAt,

@@ -1,0 +1,105 @@
+.customer-workspace {
+  --customer-line: var(--coach-shell-border, #dcc8e3);
+  --customer-tint: var(--coach-shell-lavender, #f8effc);
+  --customer-accent: #692784;
+  min-width: 0;
+  width: 100%;
+  color: var(--ink);
+}
+
+.customer-workspace.booking-page-frame {
+  padding: 0;
+}
+
+.customer-workspace-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 16px;
+  row-gap: 14px;
+}
+
+.customer-workspace-heading h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 5vw, 3.65rem);
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+}
+
+.customer-workspace .workspace-section-navigation {
+  flex-basis: 100%;
+  margin: 0 0 20px;
+  padding-block-end: 14px;
+  border-bottom: 1px solid var(--customer-line);
+}
+
+.customer-workspace.community-directory > .workspace-section-navigation {
+  margin-top: 16px;
+}
+
+.customer-workspace .workspace-section-navigation > a {
+  border-color: var(--customer-line);
+  color: var(--customer-accent);
+}
+
+.customer-workspace .workspace-section-navigation > a:hover {
+  background: var(--customer-tint);
+  border-color: var(--customer-accent);
+}
+
+.customer-workspace .workspace-section-navigation > a[aria-current="page"] {
+  border-color: var(--customer-accent);
+  background: var(--customer-accent);
+  color: #fff;
+}
+
+.customer-workspace .workspace-section-navigation > a:focus-visible {
+  outline-color: var(--coach-shell-focus, #7927b4);
+}
+
+.customer-workspace
+  :is(
+    .client-session-workspace .client-request-card,
+    .client-session-workspace .client-session-card,
+    .client-session-workspace .client-sessions-state,
+    .group-history-card,
+    .events-state,
+    .booking-loading-card,
+    .community-directory-list li,
+    .customer-communities-empty
+  ) {
+  border: 1px solid var(--customer-line);
+  border-radius: 18px;
+  background: #fffefa;
+}
+
+.customer-workspace :is(.client-session-date-tile, .booking-loading-card span) {
+  background: var(--customer-tint);
+}
+
+.customer-workspace :is(.client-request-heading, .client-sessions-heading) {
+  border-color: var(--customer-line);
+}
+
+.customer-workspace .community-directory-list {
+  display: grid;
+  gap: 12px;
+}
+
+.customer-workspace
+  :is(.community-directory-list li, .customer-communities-empty) {
+  padding: clamp(14px, 2.5vw, 22px);
+  overflow-wrap: anywhere;
+}
+
+.customer-communities-empty,
+.customer-group-terms {
+  color: var(--muted);
+}
+
+.customer-group-terms {
+  margin: 14px 0 0;
+}

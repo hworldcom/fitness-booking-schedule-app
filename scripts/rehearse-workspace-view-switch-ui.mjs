@@ -98,16 +98,15 @@ async function publicMobileChecks(browser) {
       }
       await expect(nav()).toBeVisible();
       await expect(
-        nav().getByRole("link", { name: "My training", exact: true }),
-      ).toHaveAttribute("href", "/sessions/calendar");
+        nav().getByRole("link", { name: "My bookings", exact: true }),
+      ).toHaveAttribute("href", "/sessions");
       await expect(nav().getByRole("link").last()).toHaveText(
-        "Switch to coach view",
+        "Switch to community view",
       );
-      await expect(nav().locator('[aria-current="page"]')).toHaveCount(
-        href === "/" ? 1 : 0,
-      );
-      if (href === "/")
-        await expect(nav().locator('[aria-current="page"]')).toHaveText("Home");
+      await expect(nav().locator('[aria-current="page"]')).toHaveCount(0);
+      await expect(
+        nav().getByRole("link", { name: "Communities", exact: true }),
+      ).toBeVisible();
       assert.equal(
         await nav().evaluate((el) => getComputedStyle(el).position),
         "fixed",
@@ -143,14 +142,14 @@ async function publicMobileChecks(browser) {
         });
     }
     record(
-      `${width}px public browsing header/no sidebar, signed-in bottom bar policy, Home/current,44px/no overflow/footer clearance`,
+      `${width}px public browsing header/no sidebar, signed-in bottom bar policy, workspace links, 44px/no overflow/footer clearance`,
     );
   }
   await page.setViewportSize({ width: 375, height: 812 });
   await open("/sessions/calendar");
-  await nav().getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("link", { name: "MovX Club home", exact: true }).click();
   await expect(page).toHaveURL(base + "/");
-  await nav().getByRole("link", { name: "Bookings", exact: true }).focus();
+  await nav().getByRole("link", { name: "My bookings", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(base + "/sessions");
   await open("/coach");
@@ -169,9 +168,9 @@ async function publicMobileChecks(browser) {
   await open("/explore");
   await expect(
     nav().getByRole("link", { name: "Calendar", exact: true }),
-  ).toHaveAttribute("href", "/coach");
+  ).toHaveAttribute("href", "/coach?view=schedule");
   await expect(nav().getByRole("link").last()).toHaveText(
-    "Switch to athlete view",
+    "Switch to personal view",
   );
   assert.ok(
     await page.evaluate(
@@ -193,7 +192,7 @@ async function publicMobileChecks(browser) {
   });
   await nav().getByRole("link").last().focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(base + "/sessions/calendar");
+  await expect(page).toHaveURL(base + "/sessions");
   record(
     "public mobile workspace handoff, keyboard links,375/320px coach preference/reload and separated view switch",
   );
@@ -208,7 +207,7 @@ async function publicMobileChecks(browser) {
     await open("/");
     await expect(nav()).toBeVisible();
     await expect(
-      nav().getByRole("link", { name: "My training", exact: true }),
+      nav().getByRole("link", { name: "My bookings", exact: true }),
     ).toBeVisible();
     await expect(nav().getByRole("link", { name: /^Switch to/ })).toHaveCount(
       ["demo", "suspended"].includes(status) ? 1 : 0,
@@ -264,7 +263,7 @@ async function publicMobileChecks(browser) {
       ),
     );
     await expect(
-      nav().getByRole("link", { name: "My training", exact: true }),
+      nav().getByRole("link", { name: "My bookings", exact: true }),
     ).toBeVisible();
     await expect(
       nav().getByRole("link", { name: "Calendar", exact: true }),
@@ -349,7 +348,7 @@ try {
     "coach/athletes",
     "sessions",
     "sessions/calendar",
-    "my-coaches",
+    "my-communities",
     "explore",
     "profile",
     "profile/coach",
@@ -443,15 +442,20 @@ try {
     for (const width of [1440, 768, 760, 430, 375, 320]) {
       await page.setViewportSize({ width, height: 812 });
       await cookie("approved");
-      await open("/my-coaches");
+      await open("/my-communities");
       const nav = page.getByRole("navigation", {
         name: width > 760 ? "Main navigation" : "Mobile navigation",
         exact: true,
       });
-      for (const [label, href] of [
-        ["coach", "/coach"],
-        ["athlete", "/sessions/calendar"],
+      for (const [label, currentView, href] of [
+        ["community", "Personal view", "/coach"],
+        ["personal", "Community view", "/sessions"],
       ]) {
+        if (width > 760) {
+          await expect(
+            page.locator(".authenticated-sidebar-heading > span"),
+          ).toHaveText(currentView);
+        }
         const link = nav.getByRole("link", {
           name: `Switch to ${label} view`,
           exact: true,
@@ -462,12 +466,23 @@ try {
         );
         assert.equal(await link.getAttribute("aria-current"), null);
         await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
-        const line = await nav.getByRole("separator").boundingBox(),
-          box = await link.boundingBox();
-        assert.ok(
-          line && box && line.width > 100 && line.height <= 2 && line.y < box.y,
-        );
-        assert.ok(box.height >= 44);
+        const box = await link.boundingBox();
+        assert.ok(box && box.height >= 44);
+        if (width <= 760 && label === "personal") {
+          const quickLinks = nav.locator(".coach-workspace-quick-links");
+          await expect(quickLinks).toHaveCSS("border-top-width", "1px");
+          await expect(
+            quickLinks.getByRole("link", { name: "Get started", exact: true }),
+          ).toBeVisible();
+          await expect(quickLinks.getByRole("link").last()).toHaveText(
+            "Switch to personal view",
+          );
+        } else {
+          const line = await nav.getByRole("separator").boundingBox();
+          assert.ok(
+            line && line.width > 100 && line.height <= 2 && line.y < box.y,
+          );
+        }
         await link.focus();
         assert.ok(
           await link.evaluate(
@@ -484,15 +499,15 @@ try {
       }
       await page.reload();
       await expect(nav.getByRole("link").last()).toHaveText(
-        "Switch to coach view",
+        "Switch to community view",
       );
       await page.goBack();
       await expect(nav.getByRole("link").last()).toHaveText(
-        "Switch to athlete view",
+        "Switch to personal view",
       );
       await page.goForward();
       await expect(nav.getByRole("link").last()).toHaveText(
-        "Switch to coach view",
+        "Switch to community view",
       );
       await page
         .getByRole("button", { name: "Show content failure", exact: true })
@@ -565,7 +580,7 @@ try {
       "suspended",
     ]) {
       await cookie(status);
-      await open("/my-coaches");
+      await open("/my-communities");
       const nav = page.getByRole("navigation", {
         name: "Main navigation",
         exact: true,
@@ -575,7 +590,7 @@ try {
       );
       if (["demo", "suspended"].includes(status)) {
         await nav
-          .getByRole("link", { name: "Switch to coach view", exact: true })
+          .getByRole("link", { name: "Switch to community view", exact: true })
           .click();
         await expect(page).toHaveURL(base + "/coach");
       }
@@ -615,11 +630,11 @@ try {
       await expect(
         page
           .locator(".account-menu-panel")
-          .getByRole("link", { name: "Switch to coach view", exact: true }),
+          .getByRole("link", { name: "Switch to community view", exact: true }),
       ).toBeVisible();
     }
     await cookie("approved");
-    await open("/my-coaches");
+    await open("/my-communities");
     await cookie("unavailable");
     await refresh();
     await expect(desktop.getByRole("link", { name: /^Switch to/ })).toHaveCount(
@@ -628,7 +643,10 @@ try {
     await cookie("approved");
     await refresh();
     await expect(
-      desktop.getByRole("link", { name: "Switch to coach view", exact: true }),
+      desktop.getByRole("link", {
+        name: "Switch to community view",
+        exact: true,
+      }),
     ).toBeVisible();
     await cookie("signed-out");
     await refresh();
@@ -658,7 +676,7 @@ try {
       .click();
     await page
       .locator(".account-menu-panel")
-      .getByRole("link", { name: "Switch to coach view", exact: true })
+      .getByRole("link", { name: "Switch to community view", exact: true })
       .click();
     await expect(page).toHaveURL(base + "/profile/coach");
     record(
@@ -671,15 +689,15 @@ try {
         },
       }),
     );
-    await open("/my-coaches");
+    await open("/my-communities");
     await desktop
-      .getByRole("link", { name: "Switch to coach view", exact: true })
+      .getByRole("link", { name: "Switch to community view", exact: true })
       .click();
     await expect(page).toHaveURL(base + "/coach");
     await desktop
-      .getByRole("link", { name: "Switch to athlete view", exact: true })
+      .getByRole("link", { name: "Switch to personal view", exact: true })
       .click();
-    await expect(page).toHaveURL(base + "/sessions/calendar");
+    await expect(page).toHaveURL(base + "/sessions");
     record("explicit switching works when session storage is unavailable");
   }
   await context.close();

@@ -79,20 +79,26 @@ function searchFailureMessage(error: unknown) {
 export function CoachLocationPicker({
   initialLocation,
   searchConfiguration,
+  suggestedAddress = "",
+  purpose = "coach",
 }: {
   initialLocation: CoachProjection["location"] | null;
   searchConfiguration: LocationSearchConfiguration;
+  suggestedAddress?: string;
+  purpose?: "coach" | "gym";
 }) {
   const existing = initialDraft(initialLocation);
   const startsWithSearch =
     searchConfiguration.status === "ready" &&
     (!existing || existing.source === "permanent-geocoding");
   const [entryMode, setEntryMode] = useState<"facility" | "address" | "manual">(
-    startsWithSearch ? "facility" : "manual",
+    startsWithSearch ? (suggestedAddress ? "address" : "facility") : "manual",
   );
   const [draft, setDraft] = useState<LocationDraft | null>(existing);
   const [confirmed, setConfirmed] = useState(Boolean(existing));
-  const [query, setQuery] = useState(existing?.label ?? "");
+  const [query, setQuery] = useState(
+    existing?.label ?? suggestedAddress.slice(0, 160),
+  );
   const [candidates, setCandidates] = useState<readonly LocationCandidate[]>(
     Object.freeze([]),
   );
@@ -193,7 +199,7 @@ export function CoachLocationPicker({
     value: string,
   ) => {
     const current = draft ?? {
-      label: "",
+      label: suggestedAddress,
       latitude: Number.NaN,
       longitude: Number.NaN,
       source: "manual" as const,
@@ -299,7 +305,9 @@ export function CoachLocationPicker({
             <small>
               {entryMode === "facility"
                 ? "Search by name for any facility within Berlin. If yours is missing, choose Own address."
-                : "Search for your own meeting address within Berlin, then select and confirm it. You can also enter coordinates manually."}
+                : purpose === "gym"
+                  ? "Search for your gym’s address within Berlin, then select and confirm it. You can also enter coordinates manually."
+                  : "Search for your own meeting address within Berlin, then select and confirm it. You can also enter coordinates manually."}
             </small>
             <small>
               <LocationSearchAttribution />
@@ -394,8 +402,11 @@ export function CoachLocationPicker({
                 </div>
               )}
               <p>
-                Drag the pin only to clarify the coach-selected meeting point,
-                then confirm what will be public.
+                Drag the pin to clarify{" "}
+                {purpose === "gym"
+                  ? "the gym entrance"
+                  : "the coach-selected meeting point"}
+                , then confirm what will be public.
               </p>
             </div>
           )}
@@ -405,7 +416,7 @@ export function CoachLocationPicker({
           <label className="coach-field coach-field-wide">
             <span>Public location label</span>
             <input
-              value={draft?.label ?? ""}
+              value={draft?.label ?? suggestedAddress}
               onChange={(event) => updateManual("label", event.target.value)}
               maxLength={240}
               placeholder="For example: Tempelhofer Feld — main entrance"

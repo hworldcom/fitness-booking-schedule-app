@@ -13,7 +13,7 @@ export type AssistantRequest = Readonly<{
   turnId: string;
   scope: string;
   channel: "chat" | "voice";
-  view: "coach";
+  view: "coach" | "athlete";
   context:
     | "general"
     | "availability"
@@ -121,7 +121,7 @@ export function parseAssistantRequest(value: unknown): AssistantRequest | null {
     !/^[a-f0-9]{64}$/.test(value.scope) ||
     typeof value.channel !== "string" ||
     !["chat", "voice"].includes(value.channel) ||
-    value.view !== "coach" ||
+    (value.view !== "coach" && value.view !== "athlete") ||
     typeof value.context !== "string" ||
     ![
       "general",

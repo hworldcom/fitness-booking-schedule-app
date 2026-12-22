@@ -300,7 +300,9 @@ export function CoachExploreResults({
     if (!mobile || !hydrated || !rootRef.current) return;
     const root = rootRef.current;
     const navigation = document.querySelector<HTMLElement>(".mobile-nav");
-    const toolbar = root.querySelector<HTMLElement>(".explore-search-toolbar");
+    const toolbar = root.querySelector<HTMLElement>(
+      ".directory-search-toolbar",
+    );
     const summary = root.querySelector<HTMLElement>(".coach-results-summary");
     const header = document.querySelector<HTMLElement>(".public-header");
     if (view === "map") window.scrollTo({ top: 0, behavior: "instant" });
@@ -603,13 +605,16 @@ export function CoachExploreResults({
   return (
     <div
       ref={rootRef}
-      className={`coach-discovery explore-discovery ${hydrated ? "explore-enhanced" : ""} explore-${view}-view`}
+      className={`coach-discovery explore-discovery public-directory ${hydrated ? "explore-enhanced" : ""} explore-${view}-view`}
     >
-      <div className="explore-page-heading">
+      <div className="directory-heading">
         <h1>Explore</h1>
+        <Link className="directory-heading-action" href="/events">
+          Classes and events
+        </Link>
         <button
           type="button"
-          className="explore-browser-places"
+          className="explore-browser-places directory-heading-action"
           disabled={!saved.ready || !preferenceScope}
           onClick={() => openPlaces()}
         >
@@ -716,7 +721,7 @@ export function CoachExploreResults({
             )}
           </div>
           <nav
-            className="explore-results-view-control"
+            className="directory-results-view-control"
             aria-label="Explore results view"
           >
             <Link

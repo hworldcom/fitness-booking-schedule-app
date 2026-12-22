@@ -49,8 +49,8 @@ export default function Fixture() {
       <ActorProvider initialActor={actor}>
         <Shell>
           <div className="training-page">
-            {pathname === "/my-coaches" ? (
-              <h1>My coaches</h1>
+            {pathname === "/my-communities" ? (
+              <h1>Communities</h1>
             ) : detail ? (
               <BookingEditor bookingId="20200000-0000-4000-8000-000000000001" />
             ) : unavailable ? (

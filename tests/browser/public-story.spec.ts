@@ -11,7 +11,7 @@ async function openPublicPartners(page: Page) {
   return partners;
 }
 
-test("Home opens Explore and Events from one discovery hero", async ({
+test("Home opens Explore from its search and public navigation", async ({
   page,
 }) => {
   await page.goto("/");
@@ -19,38 +19,52 @@ test("Home opens Explore and Events from one discovery hero", async ({
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: headline })).toBeVisible();
   await expect(
-    main.getByText("Book private training and find events near you."),
+    main.getByText("find trainings and events near you", { exact: true }),
   ).toBeVisible();
   const form = main.getByRole("form", { name: "Search coaches" });
   const input = form.getByRole("searchbox", { name: "Search coach or focus" });
   const search = form.getByRole("button", { name: "Search", exact: true });
-  await expect(form).toHaveAttribute("action", "/explore");
+  await expect(form).toHaveAttribute("action", "/explore/communities");
   await expect(input).toHaveAttribute("maxlength", "80");
+  await expect(input).toHaveAttribute(
+    "placeholder",
+    "Search Boxing, wellness ...",
+  );
+  await expect(input).toHaveAccessibleDescription("Search area Berlin");
+  await expect(form.locator("#home-search-area")).toBeVisible();
   await expect(search).toBeInViewport();
   await input.fill("  Muay  Thai & Boxing  ");
   await input.press("Enter");
   await expect(page).toHaveURL(
-    /\/explore\?q=Muay\+Thai\+%26\+Boxing(?:&view=(?:list|map))?$/,
+    /\/explore\/communities\?query=Muay\+Thai\+%26\+Boxing&area=Berlin$/,
   );
   await expect(
-    page.getByRole("searchbox", { name: "Search coach or focus" }),
+    page.getByRole("searchbox", { name: "Search communities" }),
   ).toHaveValue("Muay Thai & Boxing");
 
   for (const blank of ["", "   "]) {
     await page.goto("/");
     await input.fill(blank);
     await search.click();
-    await expect(page).toHaveURL(/\/explore(?:\?view=(?:list|map))?$/);
+    await expect(page).toHaveURL(/\/explore\/communities\?area=Berlin$/);
   }
 
   await page.goto("/");
   const menu = page.locator(".public-mobile-menu > summary");
   if (await menu.isVisible()) await menu.click();
-  await page
-    .getByRole("navigation", { name: "Public navigation" })
-    .getByRole("link", { name: "Events", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/events$/);
+  const navigation = page.getByRole("navigation", {
+    name: "Public navigation",
+  });
+  await expect(
+    navigation.getByRole("link", { name: "Events", exact: true }),
+  ).toHaveCount(0);
+  await navigation
+    .getByRole("link", { name: "Explore", exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(/\/explore$/);
+  await expect(
+    page.getByRole("heading", { name: "Explore Classes & events" }),
+  ).toBeAttached();
 
   await page.goto("/?discipline=bjj&q=ignored");
   await expect(page).toHaveURL(
@@ -61,12 +75,233 @@ test("Home opens Explore and Events from one discovery hero", async ({
   await expect(main.getByRole("heading", { name: headline })).toBeVisible();
 });
 
+test("Get the app opens its public coming-soon page", async ({ page }) => {
+  await page.goto("/");
+  const appLink = page.getByRole("link", { name: "Get the app", exact: true });
+  await appLink.press("Enter");
+  await expect(page).toHaveURL(/\/coming-soon\/app$/);
+  await expect(page.getByRole("banner")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "The MovX app is coming soon" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Back to home" }).press("Enter");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(appLink).toBeVisible();
+});
+
+test("Explore opens location below its controls and uses geolocation only on request", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    let succeeds: PositionCallback | undefined;
+    let fails: PositionErrorCallback | null | undefined;
+    Object.defineProperty(navigator.geolocation, "getCurrentPosition", {
+      value: (
+        success: PositionCallback,
+        failure?: PositionErrorCallback | null,
+      ) => {
+        succeeds = success;
+        fails = failure;
+        const html = document.documentElement;
+        html.dataset.locationRequests = String(
+          Number(html.dataset.locationRequests ?? 0) + 1,
+        );
+      },
+    });
+    window.addEventListener("fixture-location", (event) => {
+      if ((event as CustomEvent<boolean>).detail) {
+        succeeds?.({
+          coords: { latitude: 52.51234, longitude: 13.44567, accuracy: 80 },
+        } as GeolocationPosition);
+      } else {
+        fails?.({ code: 1 } as GeolocationPositionError);
+      }
+    });
+  });
+  const respond = (allowed: boolean) =>
+    page.evaluate((detail) => {
+      window.dispatchEvent(new CustomEvent("fixture-location", { detail }));
+    }, allowed);
+  await page.route("https://tiles.openfreemap.org/**", (route) =>
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+  );
+  await page.goto("/explore");
+  const berlin = page.getByRole("button", { name: "Berlin", exact: true });
+  const trigger = page.locator(".explore-location-button");
+  const picker = page.getByRole("group", { name: "Location", exact: true });
+  const locate = picker.getByRole("button", { name: "Use current location" });
+  const nearMe = page.getByRole("button", { name: "Near me", exact: true });
+  const requests = page.locator("html");
+  await berlin.press("Enter");
+  await expect(picker).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(picker.getByRole("button")).toHaveCount(2);
+  await expect(picker.getByRole("searchbox")).toHaveCount(0);
+  await expect(picker.getByRole("button", { name: "Berlin" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(requests).not.toHaveAttribute("data-location-requests", /\d/);
+  const bounds = await picker.boundingBox();
+  const searchBar = await page.locator(".explore-search-pill").boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
+  expect(bounds!.x + bounds!.width / 2).toBeCloseTo(
+    searchBar!.x + searchBar!.width / 2,
+    0,
+  );
+  expect(bounds!.y).toBeGreaterThanOrEqual(searchBar!.y + searchBar!.height);
+  expect(bounds!.y).toBeLessThanOrEqual(searchBar!.y + searchBar!.height + 8);
+
+  const activitySearch = page.getByRole("searchbox", {
+    name: "Search classes and events",
+  });
+  await activitySearch.click();
+  await expect(picker).toHaveCount(0);
+  await expect(activitySearch).toBeFocused();
+  await trigger.press("Enter");
+  await picker.getByRole("button", { name: "Berlin" }).press("Tab");
+  await expect(page.getByRole("link", { name: "Show map" })).toBeFocused();
+  await expect(picker).toHaveCount(0);
+  await trigger.press("Enter");
+  await trigger.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(picker).toHaveCount(0);
+  await trigger.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(locate).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(requests).toHaveAttribute("data-location-requests", "1");
+  await respond(false);
+  await expect(picker.getByRole("alert")).toContainText(
+    "permission was denied",
+  );
+  await expect(locate).toBeEnabled();
+  await locate.press("Enter");
+  await expect(requests).toHaveAttribute("data-location-requests", "2");
+  await page.keyboard.press("Escape");
+  await expect(berlin).toBeFocused();
+  await respond(true);
+  await expect(nearMe).toHaveCount(0);
+
+  await berlin.press("Enter");
+  await locate.press("Enter");
+  await expect(requests).toHaveAttribute("data-location-requests", "3");
+  await respond(true);
+  await expect(nearMe).toBeFocused();
+  await page
+    .getByRole("navigation", { name: "Explore views" })
+    .getByRole("link", { name: "Communities", exact: true })
+    .click();
+  await expect(nearMe).toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search communities" });
+  await search.fill("Boxing");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/explore\/communities\?query=Boxing$/);
+  await expect(nearMe).toBeVisible();
+
+  await page.getByRole("link", { name: "Show map" }).click();
+  await expect(
+    page.getByRole("img", { name: /requested device location/ }),
+  ).toBeVisible();
+  await nearMe.press("Enter");
+  await expect(picker).toBeVisible();
+  const mapControls = await page.locator(".explore-map-actions").boundingBox();
+  const mapPicker = await picker.boundingBox();
+  expect(mapPicker!.y - (mapControls!.y + mapControls!.height)).toBeCloseTo(
+    6,
+    0,
+  );
+  expect(mapPicker!.x).toBeCloseTo(mapControls!.x, 0);
+  await expect(locate).toHaveAttribute("aria-pressed", "true");
+  await picker.getByRole("button", { name: "Berlin" }).press("Enter");
+  await expect(picker).toHaveCount(0);
+  await expect(berlin).toBeFocused();
+  await expect(
+    page.getByRole("img", { name: /requested device location/ }),
+  ).toHaveCount(0);
+  await expect(requests).toHaveAttribute("data-location-requests", "3");
+  await expect(page).toHaveURL(
+    /\/explore\/communities\?query=Boxing&layout=map$/,
+  );
+});
+
+test("Explore Filters centres a blurred modal on cards and map", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile") {
+    await page.setViewportSize({ width: 393, height: 480 });
+  }
+  await page.route("https://tiles.openfreemap.org/**", (route) =>
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+  );
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  const dialog = page.getByRole("dialog", { name: "Filters", exact: true });
+
+  async function checkPlacement() {
+    await expect(filters).toBeEnabled();
+    await filters.press("Enter");
+    await expect(dialog).toBeVisible();
+    const placement = await dialog.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return {
+        x,
+        y,
+        width,
+        height,
+        viewportWidth: document.documentElement.clientWidth,
+        viewportHeight: document.documentElement.clientHeight,
+        modal: element.matches(":modal"),
+        blur: getComputedStyle(element, "::backdrop").backdropFilter,
+      };
+    });
+    expect(placement.modal).toBe(true);
+    expect(placement.blur).toMatch(/blur\([1-9]/);
+    expect(placement.x).toBeGreaterThanOrEqual(0);
+    expect(placement.y).toBeGreaterThan(0);
+    expect(placement.x + placement.width / 2).toBeCloseTo(
+      placement.viewportWidth / 2,
+      0,
+    );
+    expect(placement.y + placement.height / 2).toBeCloseTo(
+      placement.viewportHeight / 2,
+      0,
+    );
+  }
+
+  await page.goto("/explore");
+  await checkPlacement();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(filters).toBeFocused();
+
+  await checkPlacement();
+  await dialog.getByRole("checkbox", { name: "Boxing", exact: true }).check();
+  await dialog.getByRole("button", { name: "Apply filters" }).press("Enter");
+  await expect(page).toHaveURL(/\/explore\?category=Boxing$/);
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto("/explore/communities?layout=map&category=Boxing");
+  await checkPlacement();
+  await expect(
+    dialog.getByRole("checkbox", { name: "Boxing", exact: true }),
+  ).toBeChecked();
+  await page.mouse.click(4, 4);
+  await expect(dialog).toHaveCount(0);
+  await expect(filters).toBeFocused();
+});
+
 test("public pages reuse one header with Get Started and partner navigation", async ({
   page,
 }) => {
   for (const path of [
     "/",
+    "/coming-soon/app",
     "/explore",
+    "/explore/communities",
     "/events",
     "/how-it-works",
     "/privacy",
@@ -98,16 +333,17 @@ test("public pages reuse one header with Get Started and partner navigation", as
     await expect(
       header.getByRole("link", { name: "Get Started", exact: true }),
     ).toHaveAttribute("href", "/get-started");
-    await expect(
-      header.getByRole("link", { name: "Become a coach" }),
-    ).toHaveCount(0);
     const menu = header.locator(".public-mobile-menu > summary");
     if (await menu.isVisible()) await menu.click();
+    await expect(header.locator('a[href="/events"]')).toHaveCount(0);
+    await expect(
+      header.getByRole("link", { name: "Create a community", exact: true }),
+    ).toHaveAttribute("href", "/create-community");
     await expect(
       header.locator(".public-partner-menu > summary:visible"),
     ).toBeVisible();
 
-    if (path === "/explore") {
+    if (path.startsWith("/explore")) {
       await expect(
         header.getByRole("link", { name: "Explore", exact: true }),
       ).toHaveCSS("color", "rgb(222, 255, 97)");
@@ -145,25 +381,26 @@ test("Get Started brings athletes, coaches and gyms to the real destinations", a
   await expect(page).toHaveURL(/\/explore(?:\?view=(?:list|map))?$/);
 
   await page.goto("/get-started");
-  await chooser.getByRole("link", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(
-    /\/sign-in\?returnTo=%2Fprofile%2Fcoach&intent=coach$/,
-  );
+  await chooser
+    .getByRole("link", { name: "Create a community", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/create-community$/);
+  await chooser.getByRole("link", { name: /^Coach Offer training/ }).click();
   await expect(
-    page.getByRole("heading", { name: "Welcome back.", exact: true }),
-  ).toBeVisible();
-  await page.goto("/get-started");
-  await chooser.getByRole("link", { name: "Apply to coach" }).click();
+    chooser.getByRole("link", { name: "Sign in", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "/sign-in?returnTo=%2Fprofile%2Fcoach&intent=coach",
+  );
+  await chooser.getByRole("link", { name: "Create an account" }).click();
   await expect(page).toHaveURL(
     /\/register\?returnTo=%2Fprofile%2Fcoach&intent=coach$/,
   );
+  await page.goto("/create-community");
+  await chooser.getByRole("link", { name: /^Gym or studio Apply/ }).click();
   await expect(
-    page.getByRole("heading", { name: "Create your account" }),
-  ).toBeVisible();
-  await page.goto("/get-started");
-  await chooser.getByRole("link", { name: /Partner with MovX/ }).click();
-  await expect(page).toHaveURL(/\/how-it-works#gyms$/);
-  await expect(page.locator("#gyms")).toBeFocused();
+    chooser.getByRole("link", { name: "Create an account" }),
+  ).toHaveAttribute("href", "/register?returnTo=%2Fcreate-community%2Fgym");
 });
 
 test("contextual registration and the partner menu keep their destinations", async ({
@@ -198,11 +435,10 @@ test("contextual registration and the partner menu keep their destinations", asy
   await expect(page).toHaveURL(/\/how-it-works#gyms$/);
   await expect(page.locator("#gyms")).toBeFocused();
   await expect(
-    page.getByRole("link", { name: "Contact MovX" }),
-  ).toHaveAttribute(
-    "href",
-    "mailto:hello@movx.club?subject=Gym%20or%20studio%20interest",
-  );
+    page
+      .locator("#gyms")
+      .getByRole("link", { name: "Create a community", exact: true }),
+  ).toHaveAttribute("href", "/create-community");
 
   await page.goto("/");
   partners = await openPublicPartners(page);
@@ -211,11 +447,8 @@ test("contextual registration and the partner menu keep their destinations", asy
   await expect(page).toHaveURL(/\/how-it-works#coaches$/);
   await expect(page.locator("#coaches")).toBeFocused();
   await expect(
-    page.locator("#coaches").getByRole("link", { name: "Become a coach" }),
-  ).toHaveAttribute(
-    "href",
-    "/sign-in?intent=coach&returnTo=%2Fprofile%2Fcoach",
-  );
+    page.locator("#coaches").getByRole("link", { name: "Create a community" }),
+  ).toHaveAttribute("href", "/create-community");
 });
 
 test("Home fits the approved widths with motion off and failed artwork", async ({
@@ -338,8 +571,17 @@ test("Home links and native partner disclosure work without JavaScript", async (
     });
     await input.fill("  strength  ");
     await input.press("Enter");
-    await expect(page).toHaveURL(/\/explore\?q=strength$/);
-    await expect(input).toHaveValue("strength");
+    await expect(page).toHaveURL(
+      /\/explore\/communities\?query=strength&area=Berlin$/,
+    );
+    await expect(
+      page.getByRole("searchbox", { name: "Search communities" }),
+    ).toHaveValue("strength");
+    await page.goto("/");
+    await page.getByRole("link", { name: "Get the app" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "The MovX app is coming soon" }),
+    ).toBeVisible();
   } finally {
     await context.close();
   }
@@ -369,11 +611,8 @@ test("how it works guides athletes and coaches through real training choices", a
   await expect(
     page
       .locator("#coaches")
-      .getByRole("link", { name: "Become a coach", exact: true }),
-  ).toHaveAttribute(
-    "href",
-    "/sign-in?intent=coach&returnTo=%2Fprofile%2Fcoach",
-  );
+      .getByRole("link", { name: "Create a community", exact: true }),
+  ).toHaveAttribute("href", "/create-community");
   await navigation.getByRole("link", { name: "Common questions" }).click();
   const confirmation = page
     .locator("summary")

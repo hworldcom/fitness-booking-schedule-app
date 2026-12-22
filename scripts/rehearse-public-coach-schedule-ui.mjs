@@ -21,6 +21,7 @@ for (const entry of [
   "public",
   "tests",
   "scripts",
+  "config",
   "supabase",
   "docs",
   "README.md",
@@ -125,6 +126,8 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   const area = () => page.locator("#private-schedule");
   const times = () => area().locator(".seven-day-times button");
+  const activeTimes = () =>
+    area().locator(".seven-day-card:not([hidden]) .seven-day-times button");
   const cards = () => area().locator(".seven-day-card");
   const commands = async () =>
     JSON.parse(await page.getByTestId("typed-commands").innerText());
@@ -149,6 +152,47 @@ try {
   }
   await open();
   await expect(cards()).toHaveCount(7);
+  const formats = page.getByRole("navigation", { name: "Training format" });
+  const privateLink = formats.getByRole("link", { name: "Private training" });
+  await expect(privateLink).toHaveAttribute("aria-current", "true");
+  const heroScheduleLink = page.getByRole("link", {
+    name: "View schedule",
+    exact: true,
+  });
+  await heroScheduleLink.press("Enter");
+  await expect(page).toHaveURL(/#private-schedule$/);
+  await expect(area()).toBeFocused();
+  await expect(activeTimes().first()).toBeVisible();
+  const groupLink = formats.getByRole("link", { name: "Group sessions" });
+  await groupLink.press("Enter");
+  await expect(groupLink).toHaveAttribute("aria-current", "true");
+  await expect(area()).toBeHidden();
+  const group = page.locator("#groups");
+  await expect(group).toBeFocused();
+  await expect(
+    group.getByRole("link", { name: /Evening boxing class/ }),
+  ).toHaveAttribute("href", "/events/public-schedule-group");
+  await group
+    .getByRole("button", { name: /Tuesday.*20 October/ })
+    .press("Enter");
+  await expect(
+    group.getByText("No group sessions listed for this day."),
+  ).toBeVisible();
+  await heroScheduleLink.press("Enter");
+  await expect(area()).toBeFocused();
+  await expect(privateLink).toHaveAttribute("aria-current", "true");
+  const days = area().getByRole("group", { name: "Choose a day" });
+  const emptyDay = days.getByRole("button", { name: /Sunday.*18 October/ });
+  await emptyDay.press("Enter");
+  await expect(emptyDay).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    area().getByText("No private sessions available", { exact: true }),
+  ).toBeVisible();
+  await days.getByRole("button", { name: /Friday.*16 October/ }).press("Enter");
+  await expect(activeTimes().first()).toBeVisible();
+  record(
+    "private-first header and format navigation, keyboard calendar focus, published group rows and day selection",
+  );
   await expect(area().locator('input[type="date"]')).toHaveCount(0);
   await expect(
     area().getByRole("button", { name: "Previous 7 days" }),
@@ -380,6 +424,9 @@ try {
   await expect(times()).toHaveCount(18);
   await expect(cards()).toHaveCount(7);
   await expect(
+    area().getByRole("button", { name: /Thursday.*22 October/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
     area().getByRole("button", { name: "Send request", exact: false }),
   ).toBeDisabled();
   record(
@@ -391,6 +438,9 @@ try {
     .selectOption("saved");
   await control("Legacy booking").click();
   await expect(times()).toHaveCount(60);
+  await area()
+    .getByRole("button", { name: /Friday.*16 October/ })
+    .click();
   await expect(times().filter({ hasText: "Requested" })).toHaveCount(1);
   await times().first().click();
   const original = await area()
@@ -422,6 +472,9 @@ try {
   await control("Previous 7 days").click();
   await expect(times()).toHaveCount(59);
   await expect(times().filter({ hasText: "Requested" })).toHaveCount(1);
+  await area()
+    .getByRole("button", { name: /Thursday.*22 October/ })
+    .click();
   await times().filter({ hasText: "Requested" }).click();
   await expect(control("Withdraw request")).toBeVisible();
   record(
@@ -441,7 +494,9 @@ try {
       `overflow at ${width}`,
     );
     const small = await area()
-      .locator(".seven-day-pages button, .seven-day-times button, select")
+      .locator(
+        ".seven-day-pages button, .booking-day, .seven-day-times button, select",
+      )
       .evaluateAll((nodes) =>
         nodes
           .filter(
@@ -453,7 +508,7 @@ try {
       );
     assert.deepEqual(small, [], `touch targets at ${width}`);
     const wrappedTimes = await times()
-      .locator(":scope > span")
+      .locator(".booking-row-time")
       .evaluateAll((nodes) =>
         nodes
           .filter(

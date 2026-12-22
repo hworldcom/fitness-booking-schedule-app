@@ -7,17 +7,11 @@ import {
   type LocalPerson,
 } from "./lib/local-connection-rehearsal";
 import { upsertOwnedCoachProfileRecord } from "../src/server/db/coaches/repository";
+import { saveOwnedCoachApplicationContact } from "../src/server/db/coaches/application-contact-repository";
+import { submitOwnedCoachApplicationRecord } from "../src/server/db/coaches/application-repository";
 
-const {
-  base,
-  database,
-  person,
-  approveCoach,
-  work,
-  cookieHeader,
-  cleanup,
-  booking,
-} = await localConnectionRehearsal("DEV0331");
+const { base, database, person, work, cookieHeader, cleanup, booking } =
+  await localConnectionRehearsal("DEV0331");
 const expect = baseExpect.configure({ timeout: 30_000 });
 const tag = randomUUID().replaceAll("-", "").slice(0, 10);
 const first = `dev0331_${tag}`,
@@ -90,6 +84,13 @@ const profile = (owner: LocalPerson, visibility: "visible" | "hidden") => ({
   independentLocation: null,
 });
 try {
+  const [capability] =
+    await database`select to_regclass('app.coach_public_handles_one_current_per_owner') is not null as migrated`;
+  assert.equal(
+    capability.migrated,
+    true,
+    "Install the username release migration in the local rehearsal target first.",
+  );
   assert.equal(
     (
       await database`select id from auth.users where raw_app_meta_data->>'movx_test_ticket'='DEV0331'`
@@ -110,7 +111,23 @@ try {
     { mode: 0o600 },
   );
   await request("/api/coach/public-url");
-  await approveCoach(owner);
+  await work(owner, submitOwnedCoachApplicationRecord);
+  await work(owner, (tx) =>
+    saveOwnedCoachApplicationContact(
+      tx,
+      {
+        phoneNumber: "+4915123456789",
+        instagramUrl: null,
+        facebookUrl: null,
+        linkedinUrl: null,
+      },
+      0,
+    ),
+  );
+  await work(owner, (tx) =>
+    upsertOwnedCoachProfileRecord(tx, profile(owner, "hidden")),
+  );
+  await database`select app.review_coach_application(${owner.actor.profileId}::uuid, 'pending', 'approved', 'Tagged public URL fixture approval.', 'local-test', 'movx-identity-application-v1')`;
   const slug = await work(owner, (tx) =>
     upsertOwnedCoachProfileRecord(tx, profile(owner, "visible")),
   );
@@ -268,18 +285,29 @@ try {
     400,
   );
   await rename(owner, second);
-  const alias = await request(
+  const released = await request(
     canonical + "?date=2026-10-20&secret=private",
     undefined,
     { redirect: "manual" },
   );
-  assert.equal(alias.status, 307);
+  assert.equal(released.headers.get("location"), null);
+  assert.match(await released.text(), /A little off the beaten track/);
+  const currentLegacy = await request(
+    `/coaches/${slug}?date=2026-10-20&secret=private`,
+    undefined,
+    { redirect: "manual" },
+  );
+  assert.equal(currentLegacy.status, 307);
   assert.equal(
-    alias.headers.get("location"),
+    currentLegacy.headers.get("location"),
     `/@${second}?date=2026-10-20#private-schedule`,
   );
   await rename(owner, null, 409);
-  await rename(athlete, first, 409);
+  await rename(athlete, first);
+  assert.match(
+    await (await request(canonical)).text(),
+    /A little off the beaten track/,
+  );
   assert.deepEqual(
     await database`select to_jsonb(b) value from app.coach_private_bookings b where id=${privateBooking.bookingId}::uuid`,
     stableBooking,
@@ -295,7 +323,7 @@ try {
     .getByRole("button", { name: "Edit username", exact: true })
     .click();
   await expect(
-    page.getByText(/Previous public links stay reserved/),
+    page.getByText(/someone else can claim the old username/),
   ).toBeVisible();
   await page.locator("#account-username").fill("");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -313,7 +341,7 @@ try {
       /A little off the beaten track/,
     );
   checks.push(
-    "legacy/date and alias redirects discard private queries; API/UI clear recovery and takeover refusal; stable booking identity; hidden canonical/alias revocation",
+    "legacy/date redirects discard private queries; old username released; API/UI clear recovery; stable booking identity; hidden canonical revocation",
   );
   completed = true;
 } catch (error) {

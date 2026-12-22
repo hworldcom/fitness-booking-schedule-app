@@ -36,25 +36,15 @@ for (const active of ["calendar", "routine", "private", "group"] as const) {
     assert.doesNotMatch(html, /role="tab/);
   });
 
-  test(`${active} heading explains the selected session lifecycle`, () => {
+  test(`${active} heading names the active workspace and retains its tabs`, () => {
     const html = renderToStaticMarkup(
       createElement(MySessionsHeading, { active }),
     );
     assert.ok(
       html.includes(
-        `<h1>${active === "private" || active === "group" ? "Bookings" : "My training"}</h1>`,
+        `<h1>${active === "private" || active === "group" ? "My bookings" : "My training"}</h1>`,
       ),
     );
-    assert.ok(
-      html.includes(
-        active === "calendar"
-          ? "Your personal workouts and coaching sessions, together in one calendar."
-          : active === "routine"
-            ? "Build your weekly routine and make time for your personal workouts."
-            : active === "private"
-              ? "Your one-to-one coaching: booking requests, confirmed sessions and past training."
-              : "A seat reservation alone does not confirm a session.",
-      ),
-    );
+    assert.match(html, /aria-label="Session type"/);
   });
 }

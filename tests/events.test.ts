@@ -15,6 +15,7 @@ import {
   registrationStatus,
 } from "@/features/events/event-contract";
 import { EventCard, EventTerms } from "@/features/events/event-ui";
+import { eventSeriesDays } from "@/features/events/series-days";
 import type { GroupSession } from "@/domain/group-sessions";
 
 const id = "10000000-0000-4000-8000-000000000001";
@@ -57,6 +58,36 @@ const event: GroupSession = {
   canCancel: false,
   canEdit: false,
 };
+test("class schedules group exact times by Berlin date and preserve the linked occurrence", () => {
+  const first = {
+    slug: "first",
+    startsAt: "2026-12-21T23:30:00Z",
+    endsAt: "2026-12-22T00:30:00Z",
+  };
+  const current = {
+    slug: "evening",
+    startsAt: "2026-12-22T18:00:00Z",
+    endsAt: "2026-12-22T19:00:00Z",
+  };
+  const later = {
+    slug: "later",
+    startsAt: "2027-01-05T18:00:00Z",
+    endsAt: "2027-01-05T19:00:00Z",
+  };
+  const { days, currentDay } = eventSeriesDays(current, [
+    later,
+    first,
+    current,
+  ]);
+  assert.deepEqual(
+    days.map(({ date }) => date),
+    ["2026-12-22", "2027-01-05"],
+  );
+  assert.deepEqual(currentDay.occurrences, [first, current]);
+  assert.deepEqual(eventSeriesDays(current, [later]).currentDay.occurrences, [
+    current,
+  ]);
+});
 test("shared event terms show an overnight end date and no confirmation invitation for a closed session", () => {
   const html = renderToStaticMarkup(
     createElement(EventTerms, {
@@ -320,4 +351,29 @@ test("registration issue URLs cannot invent success or reflect arbitrary text", 
     /could not verify the outcome/,
   );
   assert.match(eventIssueMessage("actor-changed")!, /changed no registration/);
+});
+
+test("a recurring card links to each exact date without presenting one date's capacity as a series total", () => {
+  const second = "group-22222222222242228222222222222222";
+  const html = renderToStaticMarkup(
+    createElement(EventCard, {
+      session: {
+        ...event,
+        seriesId: event.id,
+        audience: "community",
+        seriesDates: [
+          { slug: event.slug, startsAt: event.startsAt, endsAt: event.endsAt },
+          {
+            slug: second,
+            startsAt: "2026-10-19T10:00:00.000Z",
+            endsAt: "2026-10-19T11:00:00.000Z",
+          },
+        ],
+      },
+    }),
+  );
+  assert.match(html, /Community/);
+  assert.match(html, /Choose a date/);
+  assert.ok(html.includes(`href="/events/${second}"`));
+  assert.doesNotMatch(html, /seats reserved|Invite a friend/);
 });

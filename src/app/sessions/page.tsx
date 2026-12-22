@@ -1,4 +1,3 @@
-import { connectionWorkspaceVersion } from "@/server/connections/workspace-version";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -8,14 +7,12 @@ import { signInHref } from "@/auth/return-to";
 import { ProtectedAccessUnavailable } from "@/features/auth/protected-access";
 import { ClientBookingRequests } from "@/features/profile/client-booking-requests";
 import { BookingPageFrame } from "@/features/profile/booking-page-frame";
-import { ConnectionWorkspace } from "@/features/connections/connection-workspace";
-import { UNAVAILABLE_CONNECTION_PAGES } from "@/features/connections/connection-model";
-import "@/features/connections/connections.css";
+import { ClientSessions } from "@/features/profile/client-sessions";
 import { currentClientSessionWorkspace } from "@/server/coaches/booking-request-service";
 import { currentCoachAccess } from "@/server/coaches/service";
 import { BookingPageLoading } from "@/features/profile/booking-page-loading";
 
-export const metadata: Metadata = { title: "Bookings" };
+export const metadata: Metadata = { title: "My bookings" };
 
 export default function Page() {
   return (
@@ -99,17 +96,8 @@ async function PrivateSessionsContent() {
         </aside>
       )}
       <ClientBookingRequests initialPage={bookingState.requests} />
-      <ConnectionWorkspace
-        view="sessions"
-        role="athlete"
-        mayInitiate={true}
-        initialPages={UNAVAILABLE_CONNECTION_PAGES}
+      <ClientSessions
         key={bookingState.actorScope}
-        sourceVersion={connectionWorkspaceVersion(
-          bookingState.actorScope,
-          "athlete",
-          [bookingState.bookings, bookingState.requests],
-        )}
         bookings={bookingState.bookings}
         referenceTime={new Date().toISOString()}
       />

@@ -10,10 +10,11 @@ import { createSpeechTiming } from "./speech-timing";
 export async function voiceStatus(
   deps: VoiceDependencies,
   timing = createSpeechTiming("voice-status"),
+  scope?: string,
 ) {
   let outcome = "unavailable";
   try {
-    const principal = await deps.authorize();
+    const principal = await deps.authorize(scope);
     timing.mark("readiness");
     outcome = await deps.ready(principal);
     return timing.attach(

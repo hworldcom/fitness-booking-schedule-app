@@ -1,0 +1,1010 @@
+.gym-workspace-frame,
+.activity-detail,
+.gym-listing-page,
+.gym-invitation-card {
+  --gym-paper: #fffdf6;
+  --gym-card: #fffefa;
+  --gym-ink: #27112f;
+  --gym-muted: #674f6c;
+  --gym-purple: #692784;
+  --gym-line: #e8dbeb;
+  --gym-wash: #f7eef9;
+  --gym-lime: #deff61;
+  --gym-gradient: linear-gradient(
+    116deg,
+    #f8fa91 0%,
+    #ffeb67 40%,
+    #f5a8d1 72%,
+    #b68bf1 100%
+  );
+  color: var(--gym-ink);
+}
+
+.gym-workspace-frame {
+  display: grid;
+  grid-template-columns: minmax(155px, 210px) minmax(0, 1fr);
+  width: min(100% - 32px, 1220px);
+  margin: 24px auto 48px;
+  min-height: 60vh;
+  background: var(--gym-paper);
+  border: 1px solid var(--gym-line);
+  border-radius: 22px;
+}
+
+.gym-workspace-frame h1,
+.gym-listing-page h1,
+.gym-invitation-card h1 {
+  margin: 0;
+  color: var(--gym-ink);
+  font-size: clamp(2.1rem, 5vw, 4rem);
+  line-height: 1.05;
+  letter-spacing: -0.055em;
+  overflow-wrap: anywhere;
+}
+
+.gym-workspace-frame h2,
+.gym-listing-page h2 {
+  margin: 0;
+  color: var(--gym-ink);
+  font-size: clamp(1.35rem, 3vw, 2rem);
+  letter-spacing: -0.04em;
+}
+
+.gym-workspace-frame h3,
+.gym-listing-page h3 {
+  margin: 0;
+  color: var(--gym-ink);
+  overflow-wrap: anywhere;
+}
+
+.gym-workspace-frame p,
+.gym-listing-page p,
+.gym-invitation-card p {
+  margin: 0;
+  color: var(--gym-muted);
+  overflow-wrap: anywhere;
+}
+
+.gym-workspace-frame > aside {
+  min-width: 0;
+  padding: clamp(14px, 2.5vw, 26px);
+  border-right: 1px solid var(--gym-line);
+}
+
+.gym-workspace-frame > aside > strong {
+  overflow-wrap: anywhere;
+}
+
+.gym-workspace-frame aside nav {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 21px;
+}
+
+.gym-workspace-frame aside nav a {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 10px;
+  color: var(--gym-ink);
+  font-size: 0.91rem;
+  font-weight: 720;
+  text-decoration: none;
+}
+
+.gym-workspace-frame aside nav a:hover {
+  background: var(--gym-wash);
+}
+
+.gym-workspace-frame aside nav a[aria-current="page"] {
+  color: var(--gym-purple);
+  background: #f1e4f5;
+  box-shadow: inset 3px 0 #853cb0;
+}
+
+.gym-workspace-content {
+  min-width: 0;
+  padding: clamp(16px, 4vw, 44px);
+}
+
+.gym-workspace-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.gym-workspace-stack,
+.gym-editor-grid,
+.gym-listing-cards {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+.gym-workspace-card {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  padding: clamp(15px, 3vw, 24px);
+  border: 1px solid var(--gym-line);
+  border-radius: 18px;
+  background: var(--gym-card);
+}
+
+.gym-workspace-card > .gym-action {
+  justify-self: start;
+}
+
+.gym-editor-grid {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+
+.gym-workspace-frame .gym-editor-title {
+  margin-bottom: 13px;
+}
+
+.gym-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  max-width: 480px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.gym-steps li {
+  border-top: 3px solid var(--gym-line);
+  color: var(--gym-muted);
+  padding-top: 6px;
+  font-size: 0.87rem;
+  font-weight: 700;
+}
+
+.gym-steps li[aria-current="step"] {
+  border-color: #903cb0;
+  color: var(--gym-purple);
+}
+
+.gym-fields,
+.gym-form-fields,
+.gym-field {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.gym-form-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.gym-field {
+  gap: 5px;
+  font-weight: 700;
+}
+
+.gym-field input,
+.gym-field select,
+.gym-field textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #aa91ad;
+  border-radius: 10px;
+  color: var(--gym-ink);
+  background: #fff;
+  font: inherit;
+  font-weight: 500;
+}
+
+.gym-field small {
+  color: var(--gym-muted);
+  font-weight: 500;
+}
+
+.gym-field textarea {
+  resize: vertical;
+}
+
+.gym-fields > button,
+.gym-form-fields > button {
+  justify-self: start;
+}
+
+.gym-split-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gym-inline-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gym-inline-field input {
+  width: 18px;
+  height: 18px;
+  min-height: auto;
+  accent-color: var(--gym-purple);
+}
+
+.gym-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid #8e7398;
+  border-radius: 10px;
+  background: var(--gym-card);
+  color: var(--gym-ink);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 740;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.gym-action:hover {
+  background: var(--gym-wash);
+}
+.gym-action.primary {
+  border-color: #778551;
+  background: var(--gym-lime);
+}
+.gym-action.primary:hover {
+  background: #efffa6;
+}
+.gym-action:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.gym-workspace-frame
+  :is(a, button, input, select, textarea, summary):focus-visible,
+.gym-listing-page :is(a, button):focus-visible,
+.gym-invitation-card :is(a, button):focus-visible {
+  outline: 3px solid #7927b4;
+  outline-offset: 3px;
+}
+
+.gym-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gym-workspace-frame .gym-form-error,
+.gym-invitation-card .gym-form-error {
+  color: #962752;
+  font-weight: 700;
+}
+
+.gym-back-link {
+  display: inline-flex;
+  margin-bottom: 12px;
+  color: var(--gym-purple, #692784);
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.gym-team-entry {
+  display: grid;
+  gap: 11px;
+  padding: 13px 0;
+  border-top: 1px solid var(--gym-line);
+}
+
+.gym-team-entry summary {
+  cursor: pointer;
+  color: var(--gym-purple);
+  font-weight: 700;
+}
+
+.gym-team-entry details p {
+  margin: 7px 0;
+}
+
+.gym-workspace-frame .gym-eyebrow {
+  margin-bottom: 8px;
+  color: var(--gym-purple);
+  font-weight: 700;
+}
+
+.gym-review-list {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.gym-listing-page {
+  display: grid;
+  gap: 17px;
+  width: min(100% - 32px, 925px);
+  margin: 24px auto 52px;
+}
+
+.gym-listing-page > .gym-back-link {
+  justify-self: start;
+  margin-bottom: 0;
+}
+
+.gym-listing-page > section h2 {
+  margin-bottom: 10px;
+  scroll-margin-top: 80px;
+}
+
+.gym-reservation-summary {
+  min-width: 0;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--gym-line);
+  border-radius: 18px;
+  background:
+    var(--gym-gradient) top / 100% 5px no-repeat,
+    var(--gym-wash);
+}
+
+.gym-reservation-summary h2,
+.gym-reservation-panel h2 {
+  font-size: 1.35rem;
+}
+
+.gym-reservation-summary dl {
+  display: grid;
+  gap: 16px;
+  margin: 16px 0 0;
+}
+
+.gym-reservation-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.gym-reservation-fact {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.gym-reservation-fact svg {
+  color: var(--gym-purple);
+}
+
+.gym-reservation-fact dt,
+.gym-reservation-fact small {
+  color: var(--gym-muted);
+  font-size: 0.85rem;
+}
+
+.gym-reservation-fact dd {
+  font-weight: 650;
+}
+
+.gym-reservation-fact small {
+  display: block;
+  font-weight: 500;
+}
+
+.gym-reservation-fee {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--gym-line);
+  font-weight: 720;
+}
+
+.gym-reservation-fee dd {
+  font-size: 1.25rem;
+}
+
+.gym-reservation-panel .gym-action {
+  min-height: 44px;
+}
+
+.gym-reservation-panel .gym-form-error {
+  color: #962752;
+  font-weight: 700;
+}
+
+.gym-reservation-panel .gym-reservation-status {
+  justify-self: start;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--gym-wash);
+  color: var(--gym-ink);
+  font-weight: 700;
+}
+
+.gym-reservation-panel .gym-reservation-status[data-status="reserved"] {
+  background: var(--gym-lime);
+}
+
+@media (max-width: 680px) {
+  .gym-reservation-summary {
+    padding: 14px 16px;
+  }
+
+  .gym-reservation-summary dl {
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .gym-reservation-fee {
+    padding-top: 9px;
+  }
+}
+
+.gym-listing-identity,
+.gym-listing-card {
+  min-width: 0;
+}
+
+.gym-listing-cover,
+.gym-listing-card-cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--gym-gradient);
+}
+
+.gym-listing-cover::before,
+.gym-listing-card-cover::before {
+  position: absolute;
+  z-index: -1;
+  top: -50px;
+  right: -15px;
+  width: 230px;
+  height: 230px;
+  border: 1px solid #6b327e40;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 14px #c369bf20,
+    0 0 0 32px #793bbc1a,
+    0 0 0 51px #a25ec51c;
+  content: "";
+}
+
+.gym-listing-cover {
+  min-height: clamp(108px, 22vw, 190px);
+  border-radius: 18px;
+}
+
+.gym-listing-heading {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin-top: -36px;
+  padding-inline: 8px;
+}
+
+.gym-listing-heading > p:first-of-type {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.gym-listing-heading ul {
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 13px;
+  color: var(--gym-purple);
+  font-size: 0.9rem;
+  list-style: none;
+}
+
+.gym-listing-logo {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border: 3px solid var(--gym-card);
+  border-radius: 50%;
+  background: var(--gym-ink);
+  color: var(--gym-lime);
+  font-size: 1.42rem;
+  font-weight: 850;
+  overflow: hidden;
+}
+
+.gym-profile-actions {
+  position: relative;
+  align-items: flex-start;
+}
+
+.gym-profile-memberships {
+  padding: 20px;
+  border: 1px solid var(--gym-line);
+  border-radius: 16px;
+  background: var(--gym-wash);
+  scroll-margin-block-start: 86px;
+}
+
+.gym-membership-state,
+.gym-profile-action-status {
+  align-self: center;
+  color: var(--gym-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.gym-community-command,
+.gym-message-composer {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  justify-items: start;
+}
+
+.gym-message-composer .coach-field {
+  width: 100%;
+}
+
+.gym-engagement-list,
+.gym-private-messages {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gym-engagement-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--gym-line);
+}
+
+.gym-private-messages li {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--gym-wash);
+  overflow-wrap: anywhere;
+}
+
+.gym-private-messages li[data-own="true"] {
+  background: #f0f8d8;
+}
+.gym-private-messages p {
+  white-space: pre-wrap;
+}
+.gym-private-messages time,
+.gym-engagement-list time {
+  font-size: 0.78rem;
+  color: var(--gym-muted);
+}
+
+@media (max-width: 550px) {
+  .gym-profile-actions .coach-website-share {
+    position: static;
+  }
+}
+
+.gym-class-schedule {
+  display: grid;
+  gap: 12px;
+}
+
+.gym-class-schedule-heading,
+.gym-class-selected-date {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.gym-listing-page .gym-class-schedule-heading h2 {
+  margin-bottom: 0;
+}
+
+.gym-schedule-mode,
+.gym-appointment-link {
+  color: var(--gym-purple);
+  font-size: 0.875rem;
+  font-weight: 720;
+  text-underline-offset: 3px;
+}
+
+.gym-week-calendar {
+  padding: 10px clamp(4px, 2vw, 14px);
+  border: 1px solid var(--gym-line);
+  border-radius: 14px;
+  background: var(--gym-card);
+}
+
+.gym-calendar-month,
+.gym-class-selected-date > span {
+  color: var(--gym-muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.gym-calendar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.gym-calendar-weeks {
+  display: flex;
+  gap: 4px;
+}
+
+.gym-calendar-header,
+.gym-calendar-days {
+  max-width: 600px;
+  margin-inline: auto;
+}
+
+.gym-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(2px, 0.6vw, 8px);
+  margin-top: 4px;
+}
+
+.gym-calendar-day,
+.gym-calendar-arrow {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  border: 0;
+  border-radius: 9px;
+  color: var(--gym-ink);
+  text-decoration: none;
+}
+
+.gym-calendar-day {
+  gap: 3px;
+  min-height: 55px;
+  padding: 5px 0;
+  font-size: 0.7rem;
+}
+
+.gym-calendar-day strong {
+  font-size: 1.12rem;
+  line-height: 1;
+}
+
+.gym-calendar-day:hover,
+.gym-calendar-arrow[href]:hover {
+  background: var(--gym-wash);
+}
+
+.gym-calendar-day[aria-current="date"] {
+  background: var(--gym-lime);
+  box-shadow: inset 0 0 0 1px var(--gym-ink);
+}
+
+.gym-calendar-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+.gym-calendar-dot[data-has-class="true"] {
+  background: var(--gym-purple);
+}
+
+.gym-calendar-arrow {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+}
+
+.gym-calendar-arrow:disabled {
+  opacity: 0.35;
+}
+
+.gym-class-selected-date h3 {
+  font-size: 1rem;
+}
+
+.gym-listing-rows {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.gym-listing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--gym-line);
+  border-radius: 12px;
+  background: var(--gym-card);
+}
+
+.gym-listing-row-details {
+  flex: 1 1 130px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gym-listing-row-details small,
+.gym-listing-row-details span {
+  display: block;
+  color: var(--gym-muted);
+}
+
+.gym-class-date {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--gym-wash);
+  color: var(--gym-purple);
+  font-size: 0.79rem;
+  font-weight: 720;
+}
+
+.gym-schedule-classes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gym-schedule-row {
+  position: relative;
+  display: grid;
+  grid-template-areas: "time details price coach";
+  grid-template-columns:
+    minmax(3.75rem, 5rem) minmax(0, 1.4fr) minmax(4rem, 0.9fr)
+    44px;
+  align-items: center;
+  column-gap: clamp(8px, 2vw, 22px);
+  min-height: 82px;
+  padding: 10px 2px;
+  border-top: 1px solid var(--gym-line);
+}
+
+.gym-schedule-row:hover {
+  background: color-mix(in srgb, var(--gym-wash) 55%, transparent);
+}
+
+.gym-schedule-time {
+  grid-area: time;
+  color: var(--gym-purple);
+  font-size: clamp(1.15rem, 3vw, 1.55rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.gym-schedule-time small {
+  display: block;
+  margin-top: 4px;
+  color: var(--gym-muted);
+  font-size: 0.8rem;
+  font-weight: 580;
+}
+
+.gym-schedule-class {
+  grid-area: details;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gym-schedule-class-link {
+  color: var(--gym-ink);
+  font-size: 1rem;
+  font-weight: 780;
+  text-decoration: none;
+}
+
+.gym-schedule-class-link::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: "";
+}
+
+.gym-listing-page .gym-schedule-class-link:focus-visible {
+  outline: none;
+}
+
+.gym-schedule-class-link:focus-visible::after {
+  outline: 3px solid var(--gym-purple);
+  outline-offset: -3px;
+}
+
+.gym-schedule-meta {
+  margin-top: 3px;
+  color: var(--gym-muted);
+  font-size: 0.865rem;
+}
+
+.gym-schedule-coach-name,
+.gym-schedule-coach-avatar {
+  position: relative;
+  z-index: 2;
+}
+
+.gym-schedule-coach-name {
+  color: var(--gym-purple);
+  font-weight: 720;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.gym-schedule-coach-name::after {
+  position: absolute;
+  inset: -4px 0;
+  content: "";
+}
+
+.gym-schedule-coach-avatar {
+  grid-area: coach;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  align-self: center;
+  border-radius: 50%;
+}
+
+.gym-schedule-coach-avatar .avatar {
+  width: 42px;
+  height: 42px;
+  border: 0;
+  font-size: 0.9rem;
+}
+
+.gym-schedule-price {
+  grid-area: price;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  align-items: baseline;
+}
+
+.gym-schedule-price small {
+  color: var(--gym-muted);
+}
+
+.gym-coach-preview.dialog {
+  width: min(390px, 100% - 32px);
+  border-color: var(--gym-line);
+  background: var(--gym-card);
+}
+
+.gym-coach-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.gym-coach-preview-actions .gym-action {
+  min-height: 44px;
+}
+
+@media (max-width: 560px) {
+  .gym-schedule-row {
+    grid-template-areas:
+      "time details coach"
+      ". price coach";
+    grid-template-columns: minmax(3rem, 3.7rem) minmax(0, 1fr) 44px;
+    align-items: start;
+    row-gap: 4px;
+    padding-block: 12px;
+  }
+}
+
+.gym-listing-cards {
+  grid-template-columns: repeat(auto-fill, min(100%, 13.25rem));
+}
+
+.gym-listing-card {
+  overflow: hidden;
+  border: 1px solid var(--gym-line);
+  border-radius: 16px;
+  background: var(--gym-card);
+}
+
+.gym-listing-card-cover {
+  display: flex;
+  align-items: flex-end;
+  min-height: 95px;
+  padding: 11px 15px;
+}
+
+.gym-listing-card-cover span {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--gym-card);
+  color: var(--gym-purple);
+  font-size: 0.78rem;
+  font-weight: 720;
+}
+
+.gym-listing-card-body {
+  display: grid;
+  gap: 7px;
+  padding: 13px 16px;
+}
+
+.gym-appointment-card {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.gym-appointment-card .gym-listing-card-cover {
+  min-height: 0;
+  aspect-ratio: 4 / 5;
+  border-radius: 14px;
+}
+
+.gym-appointment-card .gym-listing-card-body {
+  gap: 4px;
+  padding: 9px 2px 4px;
+  font-size: 0.85rem;
+}
+
+.gym-appointment-link {
+  justify-self: start;
+}
+
+.gym-appointment-link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.gym-invitation-card {
+  width: min(100% - 32px, 590px);
+  margin: 30px auto;
+}
+
+@media (max-width: 800px) {
+  .gym-workspace-frame {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gym-workspace-frame > aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--gym-line);
+  }
+
+  .gym-workspace-frame aside nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 9px;
+  }
+}
+
+@media (max-width: 560px) {
+  .gym-editor-grid,
+  .gym-split-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

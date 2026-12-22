@@ -10,11 +10,11 @@
 
 Step 1 retained quality 95 to verify caching independently. Step 2 selects quality 85 after comparing actual optimized responses at 95, 85 and 75 in matching desktop, phone and high-density crops. The bounded optimizer allowlist is now 75/85/95, preserving other images' default quality and compatibility with older quality-95 requests. Step 3 uses `sizes="100vw"` for Home/Explore and keeps `(max-width: 480px) 480px, 100vw` explicitly for Events. Its double-height phone frame needs 480 CSS pixels of source width even when the visible viewport is narrower. Intermediate 960, 1440 and 2880 device widths reduce rounding up for phone and desktop pixel densities; all previous width variants remain available. Original JPEGs, format settings, eager/high-priority loading, banner dimensions and CSS crops are unchanged. Public background compression/caching does not change uploaded/profile-image normalization, authorization or caching, and no broad cache override is added.
 
-## Events tug-of-war photograph
+## Former Events tug-of-war photograph
 
 `events-tug-of-war.jpg` is the user-supplied photograph, copied unchanged from `amari-shutters-S1Xo-Ygp_q0-unsplash.jpg` under [DEV0353](https://github.com/hworldcom/movx-work-records/blob/b49f60b2454b3de9345c395acbc08f324bcdabb3/originals/tickets/archive/frontend/DEV0353-add-face-free-events-banner.md). The local original is 7680 × 5120, 7,166,194 bytes, visually matching the supplied attachment at a higher resolution. SHA-256: `aba1e97d807452f71bd6cd8ec999790bd992df5d404e4c8230bdbb8d2ffb3728`. The filename credits Amari Shutters / Unsplash. It illustrates group activity and does not identify a MovX session, coach or confirmed venue.
 
-The displayed hero always uses only the photograph's lower half: a centered, cover-scaled image fills a frame twice the banner height, anchored at the bottom of the clipped banner. The visible top therefore corresponds to the source midpoint at any aspect ratio; every face in this particular photo is above it. This preserves the source bytes without blur, retouching or stretching. Next.js retains its normal fill sizing and supplies optimized responsive sources at quality 85 under DEV0392 (previously 95). Shared banner heights match Home/Explore. A future image change must recheck face locations; this framing rule is specific to the inspected source.
+[MOV-391](https://linear.app/movx/issue/MOV-391) retires the photograph from the Events directory. The former hero displayed the lower half of the source in a double-height, bottom-aligned frame. Every face in this photograph is above the source midpoint. DEV0392 delivered the historical responsive variants at quality 85.
 
 ## Explore training photograph
 

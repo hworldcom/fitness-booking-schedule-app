@@ -25,6 +25,42 @@ export function readDeviceCoordinates(
   });
 }
 
+export function requestDevicePosition(): Promise<LocationDevicePosition> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Location is unavailable in this browser."));
+      return;
+    }
+
+    // Permission prompts do not consistently count towards the native timeout.
+    const deadline = setTimeout(
+      () => reject(new Error("Location is taking too long. Try again.")),
+      15_000,
+    );
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        clearTimeout(deadline);
+        const point = readDeviceCoordinates(coords);
+        if (point) resolve(point);
+        else reject(new Error("Your device returned an invalid location."));
+      },
+      (error) => {
+        clearTimeout(deadline);
+        reject(
+          new Error(
+            error.code === 1
+              ? "Location permission was denied. Allow location for this website in your browser settings, then try again."
+              : error.code === 3
+                ? "Finding your location timed out. Try again."
+                : "Your location could not be found. Try again.",
+          ),
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
+    );
+  });
+}
+
 export function deviceAccuracyLabel(accuracyMeters: number | null) {
   if (
     accuracyMeters === null ||

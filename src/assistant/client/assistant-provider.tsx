@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -25,7 +26,7 @@ import {
 import { useActor } from "@/auth/client/actor-provider";
 import { useAuthSession } from "@/auth/client/session-provider";
 import { useWorkspaceView } from "@/auth/client/use-workspace-view";
-import { workspaceViewForPath } from "@/auth/workspace-view";
+import { workspaceViewLabel, type WorkspaceView } from "@/auth/workspace-view";
 import { Modal } from "@/components/ui";
 import { useAssistantVoice } from "./use-assistant-voice";
 import { VoiceProgress } from "./voice-progress";
@@ -36,6 +37,7 @@ import {
   COACH_ASSISTANT_EXAMPLES,
   COACH_ASSISTANT_LIMITS,
 } from "../capabilities";
+import { ATHLETE_VOICE_GREETING } from "../voice-prompts";
 import {
   assistantRecord,
   type AssistantRequest,
@@ -68,11 +70,12 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const view = useWorkspaceView(actor, pathname);
   const checkAccess =
     actor.status === "authorized" && session.status === "signed-in";
-  const eligible =
-    checkAccess &&
+  const workspace =
     actor.status === "authorized" &&
     ["approved", "demo"].includes(actor.coachAccessStatus) &&
-    view === "coach";
+    view === "coach"
+      ? "coach"
+      : "athlete";
   // Token renewal is not an actor change. Never key private memory by expiry.
   const verifiedIdentity =
     actor.status === "authorized" && session.status === "signed-in"
@@ -93,28 +96,24 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     session.status === "signed-in" &&
     previousIdentity.startsWith(
       `${session.subject}:${session.loginContext ?? "legacy"}:`,
-    ) &&
-    workspaceViewForPath(pathname) !== "athlete"
+    )
       ? previousIdentity
       : verifiedIdentity;
   if (previousIdentity !== identity) setPreviousIdentity(identity);
   return (
     <AssistantSession
       key={identity}
-      eligible={eligible}
+      workspace={checkAccess ? workspace : undefined}
       checkAccess={checkAccess}
       hintIdentity={
         checkAccess && session.status === "signed-in" && !!session.loginContext
-          ? verifiedIdentity
+          ? `${verifiedIdentity}:${workspace}`
           : null
       }
       invalidateHint={
         ["signed-out", "recovery-required", "disabled"].includes(
           session.status,
-        ) ||
-        actor.status === "forbidden" ||
-        (actor.status === "authorized" &&
-          !["approved", "demo"].includes(actor.coachAccessStatus))
+        ) || actor.status === "forbidden"
       }
     >
       {children}
@@ -122,13 +121,13 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   );
 }
 function AssistantSession({
-  eligible,
+  workspace,
   checkAccess,
   hintIdentity,
   invalidateHint,
   children,
 }: {
-  eligible: boolean;
+  workspace: WorkspaceView | undefined;
   checkAccess: boolean;
   hintIdentity: string | null;
   invalidateHint: boolean;
@@ -138,12 +137,27 @@ function AssistantSession({
     path = usePathname();
   const opener = useRef<HTMLButtonElement | null>(null);
   const opening = useRef(0);
-  const [accessOpen, setAccessOpen] = useState(false);
-  const [chat] = useState(() =>
-    createAssistantChat(fetch, () => {
-      window.dispatchEvent(new Event("movx-assistant-committed"));
-      router.refresh();
-    }),
+  const eligible = checkAccess;
+  const [accessOpener, setAccessOpener] = useState<string | null>(null);
+  const accessKey = workspace ?? "guest";
+  const accessOpen = accessOpener === accessKey;
+  const [lastWorkspace, setLastWorkspace] = useState(workspace);
+  if (workspace && workspace !== lastWorkspace) {
+    setLastWorkspace(workspace);
+    setAccessOpener(null);
+  }
+  const chat = useMemo(
+    () =>
+      createAssistantChat(
+        fetch,
+        () => {
+          window.dispatchEvent(new Event("movx-assistant-committed"));
+          router.refresh();
+        },
+        undefined,
+        lastWorkspace,
+      ),
+    [lastWorkspace, router],
   );
   const [hints] = useState(() => createEligibilityHints(browserHintStorage()));
   const subscribe = useCallback(
@@ -277,7 +291,7 @@ function AssistantSession({
   useEffect(() => {
     const leave = () => {
       opening.current++;
-      setAccessOpen(false);
+      setAccessOpener(null);
     };
     window.addEventListener("pagehide", leave);
     return () => window.removeEventListener("pagehide", leave);
@@ -291,9 +305,6 @@ function AssistantSession({
       chat.suspend();
       return;
     }
-    // Clear private conversation on workspace departure without remounting
-    // the page/router. Unverified same-subject renewal above only suspends.
-    if (!eligible) chat.clear();
     const focus = () => {
       if (chat.snapshot().open || accessOpen)
         void ensureAccess(knownAccessGuidance(chat.snapshot().access));
@@ -328,11 +339,11 @@ function AssistantSession({
     if (checkAccess) void primeAccess();
   }, [checkAccess, primeAccess, path]);
   useEffect(() => {
-    if (eligible && state.open && state.scope) void chat.pending();
-  }, [chat, eligible, state.open, state.scope]);
+    if (workspace === "coach" && state.open && state.scope) void chat.pending();
+  }, [chat, workspace, state.open, state.scope]);
   const close = () => {
     opening.current++;
-    setAccessOpen(false);
+    setAccessOpener(null);
     chat.close();
     requestAnimationFrame(() => {
       if (opener.current?.isConnected)
@@ -362,7 +373,7 @@ function AssistantSession({
                 return;
               if (eligible && reusableEligibility(chat.snapshot())) chat.open();
               else {
-                setAccessOpen(true);
+                setAccessOpener(accessKey);
                 void ensureAccess();
               }
             })();
@@ -373,14 +384,15 @@ function AssistantSession({
       {children}
       <AssistantEntry floating />
       {(accessOpen || state.open) && !(eligible && state.scope) && (
-        <AssistantAccess
-          eligible={eligible}
-          access={state.access}
+        <AssistantAccess access={state.access} onClose={close} />
+      )}
+      {workspace && state.open && state.scope && (
+        <Conversation
+          key={workspace}
+          workspace={workspace}
+          chat={chat}
           onClose={close}
         />
-      )}
-      {eligible && state.open && state.scope && (
-        <Conversation chat={chat} onClose={close} />
       )}
     </Context.Provider>
   );
@@ -401,6 +413,8 @@ function reusableEligibility(state: ChatState) {
     validEligibilityTimestamp(state.eligibilityCheckedAt)
   );
 }
+const assistantName = "MovX AI";
+
 function knownAccessGuidance(access: ChatState["access"]) {
   return ["premium-required", "coach-required", "pilot-required"].includes(
     access,
@@ -423,59 +437,46 @@ export function AssistantEntry({ floating = false }: { floating?: boolean }) {
       }}
     >
       <Bot size={19} aria-hidden="true" />
-      <span>Assistant</span>
+      <span>{assistantName}</span>
     </button>
   );
 }
 function AssistantAccess({
-  eligible,
   access,
   onClose,
 }: {
-  eligible: boolean;
   access: ChatState["access"];
   onClose: () => void;
 }) {
   const { actor } = useActor(),
     { session } = useAuthSession();
   const signedIn = session.status === "signed-in";
-  const hasCoachWorkspace =
-    actor.status === "authorized" &&
-    ["approved", "demo"].includes(actor.coachAccessStatus);
   const guest =
     session.status === "signed-out" || session.status === "disabled";
   const unavailable =
     (!guest && (!signedIn || actor.status !== "authorized")) ||
-    ["unavailable", "denied", "sign-in-required"].includes(access);
-  const premiumRequired =
-    guest || (!unavailable && access === "premium-required");
-  const checking = !guest && !unavailable && access === "checking";
-  const title = premiumRequired
-    ? "Available with Premium"
+    [
+      "unavailable",
+      "denied",
+      "sign-in-required",
+      "premium-required",
+      "coach-required",
+      "pilot-required",
+    ].includes(access);
+  const title = guest
+    ? `Sign in to use ${assistantName}`
     : unavailable
-      ? "Assistant temporarily unavailable"
-      : checking
-        ? "Checking assistant access…"
-        : access === "pilot-required"
-          ? "Coach pilot access required"
-          : access === "coach-required"
-            ? "Approved coach access required"
-            : "Open your coach workspace";
-  const message = premiumRequired
-    ? "The assistant requires Premium access. This first release is available to selected approved coaches."
+      ? `${assistantName} temporarily unavailable`
+      : `Checking ${assistantName} access…`;
+  const message = guest
+    ? "Get help finding private training, exploring events, and using MovX."
     : unavailable
-      ? "We couldn’t verify your assistant access right now. This does not mean your account needs Premium."
-      : checking
-        ? "We’re verifying your account access. You can keep using the app while this finishes."
-        : access === "pilot-required"
-          ? "You have Premium. This account is not included in the current coach pilot."
-          : access === "coach-required"
-            ? "You have Premium. This first release supports approved coaches."
-            : "Your assistant access is available from your coach workspace.";
+      ? `We couldn’t open ${assistantName} right now. Try again in a moment.`
+      : "We’re verifying your account access.";
   return (
     <Modal
-      title="AI assistant"
-      eyebrow={premiumRequired ? "PREMIUM FEATURE" : "AI ASSISTANT"}
+      title={assistantName}
+      eyebrow="MOVX CLUB"
       className="assistant-dialog"
       onClose={onClose}
     >
@@ -485,19 +486,7 @@ function AssistantAccess({
           <h3>{title}</h3>
           <p>{message}</p>
         </div>
-        {guest ? (
-          <>
-            <p>Sign in to check your access.</p>
-            <Link href="/sign-in">Sign in</Link>
-          </>
-        ) : hasCoachWorkspace && !eligible ? (
-          <>
-            <p>The assistant is available from your coach workspace.</p>
-            <Link href="/coach" onClick={onClose}>
-              Open coach workspace
-            </Link>
-          </>
-        ) : null}
+        {guest ? <Link href="/sign-in">Sign in</Link> : null}
       </div>
     </Modal>
   );
@@ -674,9 +663,11 @@ function ResultCard({
 function Conversation({
   chat,
   onClose,
+  workspace,
 }: {
   chat: AssistantChat;
   onClose: () => void;
+  workspace: WorkspaceView;
 }) {
   const state = useSyncExternalStore(
     chat.subscribe,
@@ -689,7 +680,14 @@ function Conversation({
     dialogBody = useRef<HTMLDivElement>(null),
     conversationHistory = useRef<HTMLDivElement>(null),
     end = useRef<HTMLDivElement>(null);
-  const audio = useAssistantVoice(chat, state, path, assistantContext(path));
+  const athlete = workspace === "athlete";
+  const audio = useAssistantVoice(
+    chat,
+    state,
+    path,
+    assistantContext(path),
+    athlete ? ATHLETE_VOICE_GREETING : undefined,
+  );
   const sessionOn = audio.session.phase !== "off";
   const showComposer = !sessionOn || audio.session.phase === "paused";
   const messageActive = !["idle", "error"].includes(audio.messageSession.phase);
@@ -745,8 +743,8 @@ function Conversation({
   }, [state.items, state.busy]);
   return (
     <Modal
-      title="Coach assistant"
-      eyebrow="YOUR COACH WORKSPACE"
+      title={assistantName}
+      eyebrow={workspaceViewLabel(workspace)}
       className="assistant-dialog"
       onClose={() => {
         audio.reset();
@@ -776,10 +774,31 @@ function Conversation({
           className="assistant-history"
           ref={conversationHistory}
           role="log"
-          aria-label="Assistant conversation"
+          aria-label={`${assistantName} conversation`}
           aria-live="off"
         >
-          {state.items.length === 0 && (
+          {state.items.length === 0 && athlete && (
+            <div className="assistant-welcome">
+              <Bot size={30} aria-hidden="true" />
+              <h3>How can I help?</h3>
+              <p>
+                Ask how to find private training, join an event, or manage your
+                bookings in MovX.
+              </p>
+              <div className="assistant-suggestions">
+                <Link href="/explore" onClick={onClose}>
+                  Explore training
+                </Link>
+                <Link href="/events" onClick={onClose}>
+                  Find events
+                </Link>
+                <Link href="/sessions" onClick={onClose}>
+                  My bookings
+                </Link>
+              </div>
+            </div>
+          )}
+          {state.items.length === 0 && !athlete && (
             <div className="assistant-welcome">
               <Bot size={30} aria-hidden="true" />
               <h3>What would you like to set up?</h3>
@@ -788,7 +807,7 @@ function Conversation({
               </p>
               <ul
                 className="assistant-capabilities"
-                aria-label="Available coach assistant actions"
+                aria-label="Available coach setup actions"
               >
                 {COACH_ASSISTANT_CAPABILITIES.map(({ name, description }) => (
                   <li key={name}>
@@ -819,10 +838,12 @@ function Conversation({
             <article
               key={item.id}
               className={`assistant-message assistant-message-${item.role}`}
-              aria-label={item.role === "user" ? "You" : "Assistant reply"}
+              aria-label={
+                item.role === "user" ? "You" : `${assistantName} reply`
+              }
             >
               <span className="assistant-speaker">
-                {item.role === "user" ? "You" : "Assistant"}
+                {item.role === "user" ? "You" : assistantName}
               </span>
               {item.text && <p>{item.text}</p>}
               {item.results.map((result, index) => (
@@ -884,7 +905,7 @@ function Conversation({
                 ? "Checking the change outcome…"
                 : state.activity === "discard"
                   ? "Discarding the proposal…"
-                  : "Assistant is working…"
+                  : `${assistantName} is working…`
             : state.notice}
         </div>
         {state.readiness !== "ready" && (
@@ -892,7 +913,7 @@ function Conversation({
             <p>
               {state.readiness === "exhausted"
                 ? "The app’s shared monthly AI allowance has been reached."
-                : "The assistant is temporarily unavailable. You can still use the coach workspace."}
+                : `${assistantName} is temporarily unavailable. You can continue using MovX.`}
             </p>
             {state.readiness === "exhausted" && state.resetsAt && (
               <p>
@@ -990,7 +1011,7 @@ function Conversation({
             className="assistant-sr-only"
             htmlFor="coach-assistant-message"
           >
-            Message your assistant
+            Message {assistantName}
           </label>
           <div className="assistant-composer-row">
             <div className="assistant-composer-box">
@@ -1003,7 +1024,7 @@ function Conversation({
                   rows={sessionOn ? 1 : 2}
                   maxLength={4000}
                   value={state.draft}
-                  placeholder="Ask your assistant…"
+                  placeholder={`Ask ${assistantName}…`}
                   onPointerDown={() => audio.conversation.typing()}
                   onChange={(event) => {
                     audio.conversation.typing();

@@ -155,7 +155,7 @@ export async function rehearseMemberWelcome({
         }
       }
       const workspaceReturn = page.getByRole("link", {
-        name: "Back to My training",
+        name: "Back to My bookings",
         exact: true,
       });
       const returnBox = await workspaceReturn.boundingBox();

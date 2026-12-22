@@ -16,6 +16,10 @@ import {
   withActorDatabaseContext,
 } from "@/server/db/authorization/repository";
 import type { AuthorizedActor } from "@/server/authorization/contracts";
+import {
+  currentApplicationProfile,
+  currentOrdinaryApplicationProfile,
+} from "@/server/db/identity/repository";
 
 const url = process.env.DATABASE_TEST_URL,
   allowed =
@@ -89,8 +93,12 @@ test(
       admin`select app.set_premium_ai_access(${actor.profileId}::uuid,${actor.runId}::uuid,${actor.authUserId}::uuid,${randomUUID()}::uuid,${revision},${enabled},'Disposable access fixture','MOV-354 rehearsal')`;
     try {
       // The schema-only clone intentionally has no retained control/policy rows.
-      // Initialize only the disabled singleton inside this exact disposable target.
+      // Re-create the default control rows inside this exact disposable target.
       await admin`insert into app.ai_budget_control(singleton) values(true)`;
+      const [currencySchema] = await admin`
+        select to_regclass('app.ai_budget_currency_control') is not null as installed`;
+      if (currencySchema.installed)
+        await admin`insert into app.ai_budget_currency_control(singleton) values(true)`;
       await admin`insert into app.demo_runs(slug,name,status,catalogue_visibility,schedule_anchor_date,starts_at,ends_at) values(${"mov354-" + randomUUID()},'Isolated speech access catalogue','active','public',current_date,now(),now()+interval '30 days')`;
       const owner = await enroll(),
         other = await enroll(),
@@ -98,6 +106,33 @@ test(
       await premium(owner, 0, true);
       await premium(other, 0, true);
       await premium(pending, 0, true);
+      await t.test(
+        "draft identity requires a current ordinary session for the enrolled account",
+        async () => {
+          const subject = owner.authUserId,
+            ordinary = randomUUID(),
+            recovery = randomUUID();
+          for (const id of [ordinary, recovery])
+            await admin`insert into auth.sessions(id,user_id,created_at,updated_at) values(${id}::uuid,${subject}::uuid,now(),now())`;
+          const identity = (id: string, authUserId = subject) =>
+            currentOrdinaryApplicationProfile(authUserId, id, runtime);
+          const grant = async (id: string, purpose: string) => {
+            const [row] = await runtime.queryClient`
+              select app.grant_application_auth_session(${subject}::uuid,${id}::uuid,${purpose},'/sessions',null) result`;
+            assert.equal(row.result, true);
+          };
+          assert.equal(await identity(ordinary), null);
+          await grant(ordinary, "ordinary");
+          await grant(recovery, "recovery");
+          const profile = await currentApplicationProfile(subject, runtime);
+          assert.equal(profile?.profileId, owner.profileId);
+          assert.deepEqual(await identity(ordinary), profile);
+          assert.equal(await identity(ordinary, other.authUserId), null);
+          assert.equal(await identity(recovery), null);
+          await runtime.queryClient`select app.revoke_application_auth_sessions(${subject}::uuid,${ordinary}::uuid)`;
+          assert.equal(await identity(ordinary), null);
+        },
+      );
       await t.test(
         "initial/final results match the existing full projection and authority functions",
         async () => {

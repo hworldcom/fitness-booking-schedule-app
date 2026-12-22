@@ -23,6 +23,8 @@ const actor: Extract<ActorSnapshot, { status: "authorized" }> = {
 const browsing = [
   "/",
   "/explore",
+  "/explore/communities",
+  "/gyms/e45f0141-16c0-4b79-aac0-f4ae94744034",
   "/events",
   "/events/fixture",
   "/how-it-works",
@@ -55,12 +57,22 @@ test("public shell keeps exact browsing and Auth route boundaries while mobile b
     "/events/fixture/edit",
     "/privacy/other",
     "/explore-more",
+    "/explore/communities/edit",
+    "/gyms/e45f0141-16c0-4b79-aac0-f4ae94744034/edit",
     "/coach",
     "/sessions",
     "/@fixture_coach/edit",
   ]) {
     assert.equal(isPublicBrowsingPath(path), false, path);
     assert.equal(isPublicMarketplacePath(path), false, path);
+  }
+  for (const path of [
+    "/create-community",
+    "/create-community/coach",
+    "/create-community/gym",
+  ]) {
+    assert.equal(isPublicMarketplacePath(path), true, path);
+    assert.equal(isPublicBrowsingPath(path), false, path);
   }
 });
 
@@ -93,13 +105,15 @@ test("mobile website navigation requires an authorized actor and excludes Auth a
     "/profile/coach",
     "/profile/coach/edit",
     "/messages",
+    "/coach/events/new",
   ])
     assert.equal(shouldRenderMobileNavigation(actor, path), false, path);
   for (const path of [
     "/coach",
     "/coach/athletes",
+    "/coach/events",
     "/sessions/calendar",
-    "/my-coaches",
+    "/my-communities",
   ])
     for (const a of [actor, { status: "preview" } as const])
       assert.equal(shouldRenderMobileNavigation(a, path), true);
@@ -109,7 +123,14 @@ test("public bottom destinations retain the selected view without elevating ordi
   for (const path of browsing) {
     assert.deepEqual(
       mobileNavigationForActor(actor, path, "coach").map((x) => x.href),
-      ["/coach", "/coach?view=bookings", "/coach/athletes", "/coach/events"],
+      [
+        "/coach/events",
+        "/coach?view=schedule",
+        "/coach?view=bookings",
+        "/coach/athletes",
+        "/coach/marketing",
+        "/coach/settings",
+      ],
     );
     for (const coachAccessStatus of [
       "not-applied",
@@ -122,11 +143,11 @@ test("public bottom destinations retain the selected view without elevating ordi
           path,
           "coach",
         ).map((x) => x.href),
-        ["/", "/sessions/calendar", "/sessions", "/my-coaches"],
+        ["/sessions", "/my-communities"],
       );
     assert.deepEqual(
       mobileNavigationForActor(actor, path, "athlete").map((x) => x.href),
-      ["/", "/sessions/calendar", "/sessions", "/my-coaches"],
+      ["/sessions", "/my-communities"],
     );
   }
 });

@@ -283,18 +283,15 @@ export function HowItWorksStory() {
           <div className="section-intro">
             <h2 id="gyms-title">Gyms &amp; studios</h2>
             <p>
-              Run a gym or studio? Tell us about your venue and the private
-              training or group sessions your coaches offer. MovX will follow up
-              by email.
+              Run a gym or studio? Apply to list your gym in Communities. After
+              MovX approves your application, you can publish your profile.
             </p>
           </div>
           <div className="coach-panel-footer">
-            <a
-              className="button primary"
-              href="mailto:hello@movx.club?subject=Gym%20or%20studio%20interest"
-            >
-              Contact MovX <ArrowRight className="icon" aria-hidden="true" />
-            </a>
+            <Link className="button primary" href="/create-community">
+              Create a community{" "}
+              <ArrowRight className="icon" aria-hidden="true" />
+            </Link>
           </div>
         </div>
       </section>
@@ -407,11 +404,8 @@ export function HowItWorksStory() {
             </li>
           </ol>
           <div className="coach-panel-footer">
-            <Link
-              className="button primary"
-              href="/sign-in?intent=coach&returnTo=%2Fprofile%2Fcoach"
-            >
-              Become a coach
+            <Link className="button primary" href="/create-community">
+              Create a community
               <ArrowRight className="icon" aria-hidden="true" />
             </Link>
             <span>One profile. One calendar. Your coaching business.</span>

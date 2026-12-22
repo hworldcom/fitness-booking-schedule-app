@@ -10,12 +10,15 @@ import {
 } from "@/features/coaches/marketplace-search-contract";
 import { publicCoachDirectory } from "@/server/coaches/service";
 import { resolveLocationSearchConfiguration } from "@/location";
+import { PublicExplorePage } from "@/app/explore/public-explore-page";
+import { isLegacyExploreQuery } from "@/explore/contracts";
 
 export const metadata: Metadata = {
-  title: "Explore coaches",
-  description:
-    "Browse martial-arts and fitness coaches by discipline and coach-confirmed public training place.",
+  title: "Explore classes and events",
+  description: "Discover private training, group classes and events in Berlin.",
 };
+
+export const dynamic = "force-dynamic";
 
 export default async function Page({
   searchParams,
@@ -23,12 +26,15 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const rawSearchParams = await searchParams;
+  if (!isLegacyExploreQuery(rawSearchParams)) {
+    return <PublicExplorePage section="activities" search={rawSearchParams} />;
+  }
   const filters = normalizeCoachExploreFilters(rawSearchParams);
   const explicitView = canonicalCoachExploreView(rawSearchParams);
   if (
     !isCanonicalCoachDirectorySearch(rawSearchParams, filters, explicitView)
   ) {
-    redirect(coachDirectoryHref(filters, {}, explicitView));
+    redirect(coachDirectoryHref(filters, {}, explicitView ?? "list"));
   }
   return (
     <CoachDirectory

@@ -7,6 +7,12 @@ export function publicCoachHandle(segment: string): string | null {
     ? value.slice(1).toLowerCase()
     : null;
 }
+export function isPublicCoachProfilePath(path: string) {
+  return (
+    /^\/coaches\/[^/]+$/.test(path) ||
+    (path.startsWith("/") && publicCoachHandle(path.slice(1)) !== null)
+  );
+}
 export function coachProfileHref(coach: { slug: string; publicPath?: string }) {
   return coach.publicPath && /^\/@[a-z][a-z0-9_]{2,29}$/.test(coach.publicPath)
     ? coach.publicPath

@@ -440,7 +440,7 @@ export async function rehearseAssistantVoiceUI({
     await start();
     await expect(composer()).not.toBeVisible();
     await expect(
-      dialog().getByRole("log", { name: "Assistant conversation" }),
+      dialog().getByRole("log", { name: "MovX AI conversation" }),
     ).toBeVisible();
     const endBounds = await dialog()
       .getByRole("button", { name: "End conversation", exact: true })

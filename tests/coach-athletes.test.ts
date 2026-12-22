@@ -65,22 +65,31 @@ test("roster identities and cursor precision distinguish same-name people from e
   assert.equal(isCoachAthleteFilter("external"), true);
   assert.equal(isCoachAthleteFilter(["all", "external"]), false);
 });
-test("registered and external rows expose only the appropriate connection or invitation action", () => {
+test("athlete rows keep history and external invitations after connection retirement", () => {
   const render = (athletes: CoachAthlete[], mayInitiate = true) =>
     renderToStaticMarkup(
       createElement(CoachAthleteRosterList, {
-        athletes,
+        athletes: athletes.map((athlete) => ({
+          ...athlete,
+          attendee: false,
+          follower: false,
+          communityMember: false,
+          rosterRelationship: true,
+        })),
         busy: false,
         mayInitiate,
-        onConnect() {},
-        onDecision() {},
+        externalOnly: false,
       }),
     );
   const html = render([unlinked]);
-  assert.match(html, /External athlete/);
+  assert.match(html, /External customer/);
   assert.match(html, /Invite/);
   assert.doesNotMatch(html, /Not connected|shared session|Connect<|Refresh/);
-  assert.match(render([contact]), /Connect</);
+  assert.match(
+    render([{ ...contact, externalClientId: null }]),
+    /MovX customer/,
+  );
+  assert.doesNotMatch(render([contact]), /Connect<|Reconnect</);
   assert.doesNotMatch(render([contact], false), /Connect<|Invite/);
   assert.doesNotMatch(render([unlinked], false), />Invite</);
   const pending: CoachAthlete = {
@@ -113,7 +122,7 @@ test("registered and external rows expose only the appropriate connection or inv
     },
   };
   assert.equal(coachAthleteStatusLabel(pending), "Request received");
-  assert.match(render([pending]), /View request/);
+  assert.doesNotMatch(render([pending]), /View request|Request received/);
   assert.doesNotMatch(render([pending]), /Connect</);
   const connected: CoachAthlete = {
     ...pending,
@@ -127,8 +136,8 @@ test("registered and external rows expose only the appropriate connection or inv
     },
   };
   assert.equal(coachAthleteHref(connected), `/coach/athletes/${external}`);
-  assert.match(render([connected]), /Manage Same name/);
-  assert.match(render([connected]), /Disconnect/);
+  assert.ok(render([connected]).includes(`href="/coach/athletes/${external}"`));
+  assert.doesNotMatch(render([connected]), /Disconnect|Manage Same name/);
 });
 test("last-session dates do not label a future-only or absent session as completed history", () => {
   assert.match(athleteSessionDate(contact), /^Next: 1 Jan 2027$/);

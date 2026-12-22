@@ -4,14 +4,20 @@ import { redirect } from "next/navigation";
 import { CoachProfileEditor } from "@/features/coaches/coach-profile-editor";
 import { CoachApplicationGate } from "@/features/coaches/coach-application-gate";
 import { signInHref } from "@/auth/return-to";
+import { supabasePublicConfig } from "@/auth/config";
 import { resolveLocationSearchConfiguration } from "@/location";
-import { currentCoachEditor } from "@/server/coaches/service";
+import { confirmedPublicBookingSitePath, currentCoachEditor } from "@/server/coaches/service";
 import { currentCoachPublicHandle } from "@/server/coaches/public-url-service";
 import { CoachProfileCanvas } from "@/features/coaches/website/coach-profile-canvas";
 import { loadCoachPagePresentation } from "@/app/_coaches/public-coach-page";
 import { calendarDate, calendarHref } from "@/domain/coach-calendar";
 import { availabilityHref } from "@/features/coaches/availability-editor-model";
 import { isAvailabilityDate } from "@/domain/effective-availability";
+import { BOOKING_SITE_IMPORT_HREF } from "@/domain/booking-site-import";
+import { CoachWorkspaceOwnerBoundary } from "@/features/coaches/coach-workspace-owner-boundary";
+import { BookingSiteDraftProvider } from "@/features/coaches/booking-site-draft";
+import { BookingSiteImport } from "@/features/coaches/booking-site-import";
+import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
 
 export const metadata: Metadata = { title: "Your coach profile" };
 
@@ -20,13 +26,21 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const state = await currentCoachEditor();
+  const [state, query] = await Promise.all([
+    currentCoachEditor(),
+    searchParams,
+  ]);
+  const importRequested = query.setup === "import";
+  const returnHref = importRequested
+    ? BOOKING_SITE_IMPORT_HREF
+    : "/profile/coach";
+  const signIn = signInHref(returnHref);
   if (state.status !== "authorized") {
     if (state.status === "signed-out") {
-      redirect(signInHref("/profile/coach"));
+      redirect(signIn);
     }
     if (state.status === "forbidden") {
-      redirect(`${signInHref("/profile/coach")}&reason=forbidden`);
+      redirect(`${signIn}&reason=forbidden`);
     }
     if (state.status === "preview") {
       return (
@@ -38,10 +52,7 @@ export default async function Page({
             editing a profile requires a verified email-backed MovX identity.
           </p>
           <div className="protected-access-actions">
-            <Link
-              className="button dark"
-              href="/sign-in?returnTo=%2Fprofile%2Fcoach"
-            >
+            <Link className="button dark" href={signIn}>
               Go to sign-in
             </Link>
             <Link className="button secondary" href="/explore">
@@ -56,7 +67,7 @@ export default async function Page({
         <span className="eyebrow">COACH PROFILE UNAVAILABLE</span>
         <h1>We couldn’t verify your coach profile right now.</h1>
         <p>No profile data was shown and no mutation was attempted.</p>
-        <Link className="button secondary" href="/profile/coach">
+        <Link className="button secondary" href={returnHref}>
           Try again
         </Link>
       </section>
@@ -68,19 +79,46 @@ export default async function Page({
   ) {
     return <CoachApplicationGate access={state.coachAccess} />;
   }
-  if (state.coach && ["approved", "demo"].includes(state.coachAccess.status)) {
-    const [presentation, publicUrl, query] = await Promise.all([
+  const mayImport = ["approved", "demo"].includes(state.coachAccess.status);
+  if (importRequested && mayImport) {
+    const liveCoach = state.coach?.visibility === "visible" ? state.coach : null;
+    const [publicUrl, liveUrl] = await Promise.all([
+      currentCoachPublicHandle(),
+      liveCoach ? confirmedPublicBookingSitePath(liveCoach.slug, liveCoach.profileId) : null,
+    ]);
+    const site = supabasePublicConfig()?.siteUrl;
+    return (
+      <CoachWorkspaceOwnerBoundary
+        scope={state.actorScope}
+        actorIdentity={state.actorIdentity}
+        returnHref={returnHref}
+      >
+        <BookingSiteDraftProvider key={state.actorScope}>
+          <section className="protected-access-state">
+            <Link href={COACH_GET_STARTED_HREF}>Back to Get Started</Link>
+            <BookingSiteImport
+              initialDisplayName={state.coach?.displayName ?? state.ownerDisplayName}
+              publicUrl={publicUrl}
+              coach={state.coach}
+              liveUrl={liveUrl ?? undefined}
+              siteHost={site ? new URL(site).host : "movx.club"}
+              gyms={state.gyms}
+              scope={state.actorScope}
+              locationSearchConfiguration={resolveLocationSearchConfiguration(
+                process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY,
+              )}
+            />
+          </section>
+        </BookingSiteDraftProvider>
+      </CoachWorkspaceOwnerBoundary>
+    );
+  }
+  if (state.coach && mayImport) {
+    const [presentation, publicUrl] = await Promise.all([
       state.coach.visibility === "visible"
-        ? searchParams.then((query) =>
-            loadCoachPagePresentation(
-              state.coach!.slug,
-              query,
-              "/profile/coach",
-            ),
-          )
+        ? loadCoachPagePresentation(state.coach!.slug, query, "/profile/coach")
         : Promise.resolve(null),
       currentCoachPublicHandle(),
-      searchParams,
     ]);
     // Public data is supplemental, and must belong to this exact owner.
     const publicProps =

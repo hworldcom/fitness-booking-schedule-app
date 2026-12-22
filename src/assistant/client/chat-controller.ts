@@ -8,6 +8,7 @@ import {
   type AssistantToolResult,
 } from "@/domain/assistant";
 import { sessionUuid } from "@/domain/session-types";
+import type { WorkspaceView } from "@/auth/workspace-view";
 import {
   assistantCapabilities,
   validEligibilityTimestamp,
@@ -198,6 +199,7 @@ export function createAssistantChat(
   transport: typeof fetch = fetch,
   committed: () => void = () => {},
   uuid: () => string = () => crypto.randomUUID(),
+  workspace?: WorkspaceView,
 ) {
   let state = initial(),
     generation = 0,
@@ -483,8 +485,11 @@ export function createAssistantChat(
     )
       publish({ access: "checking" });
     try {
+      const search = new URLSearchParams();
+      if (recover) search.set("recover", "1");
+      if (workspace) search.set("workspace", workspace);
       const response = await transport(
-        recover ? "/api/assistant?recover=1" : "/api/assistant",
+        search.size ? `/api/assistant?${search}` : "/api/assistant",
         {
           cache: "no-store",
           // Hosted identity and budget reads can outlast a cold local route.
@@ -647,7 +652,7 @@ export function createAssistantChat(
       turnId,
       scope,
       channel: selection ? "chat" : state.draftChannel,
-      view: "coach",
+      view: workspace ?? "coach",
       context,
       messages: assistantHistory(items),
     };

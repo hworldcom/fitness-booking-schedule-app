@@ -5,7 +5,7 @@ import { signInHref } from "@/auth/return-to";
 import { currentConnectedAthleteDetail } from "@/server/coaches/athlete-detail-service";
 import { AthleteDetail } from "@/features/coaches/athlete-detail";
 
-export const metadata: Metadata = { title: "Athlete details" };
+export const metadata: Metadata = { title: "Customer details" };
 export const dynamic = "force-dynamic";
 export default async function Page({
   params,
@@ -26,7 +26,7 @@ export default async function Page({
   if (result.status !== "authorized")
     return (
       <section className="protected-access-state" role="alert">
-        <h1>Athlete details unavailable</h1>
+        <h1>Customer details unavailable</h1>
         <p>We couldn’t verify your connection right now.</p>
         <Link href={destination} className="button secondary">
           Try again

@@ -245,7 +245,7 @@ export async function rehearsePersonConversations({
       .getByRole("button", { name: "Details", exact: true })
       .click();
     await expect(
-      A.getByRole("link", { name: "View session in My training", exact: true }),
+      A.getByRole("link", { name: "View session in My bookings", exact: true }),
     ).toHaveAttribute("href", "/sessions/" + bookings[1]);
     await expect(composer(A, b.name)).toHaveValue(
       "Draft survives an unavailable read",

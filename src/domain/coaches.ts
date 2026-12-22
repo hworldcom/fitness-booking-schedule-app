@@ -307,6 +307,8 @@ export type CoachEditorState =
       status: "authorized";
       coach: CoachProjection | null;
       gyms: readonly CoachGymOption[];
+      actorScope: string;
+      actorIdentity: string;
       ownerDisplayName: string;
       coachAccess: CoachAccessProjection;
       applicationContact?:

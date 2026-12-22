@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseCoachAthlete } from "@/server/db/connections/coach-athletes-repository";
+import {
+  parseCoachAthlete,
+  parseCoachCustomer,
+} from "@/server/db/connections/coach-athletes-repository";
 const id = "20000000-0000-4000-8000-000000000001";
 const row = {
   key: `e:${id}`,
@@ -40,4 +43,29 @@ test("roster parser excludes private email and rejects identity/permission contr
   };
   assert.equal(parseCoachAthlete(registered).profileId, id);
   assert.throws(() => parseCoachAthlete({ ...registered, bookingId: null }));
+});
+
+test("customer parser accepts a name-only attendee and rejects ambiguous or private fields", () => {
+  const attendee = {
+    ...row,
+    key: `p:${id}`,
+    externalClientId: null,
+    profileId: id,
+    status: "unconnected",
+    attendee: true,
+    follower: false,
+    communityMember: false,
+    rosterRelationship: false,
+  };
+  assert.equal(parseCoachCustomer(attendee).attendee, true);
+  assert.equal(parseCoachCustomer(attendee).rosterRelationship, false);
+  for (const patch of [
+    { email: "private@example.test" },
+    { attendee: false },
+    { follower: "false" },
+    { bookingId: id },
+    { externalClientId: id },
+  ]) {
+    assert.throws(() => parseCoachCustomer({ ...attendee, ...patch }));
+  }
 });

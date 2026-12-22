@@ -27,6 +27,36 @@ export type CoachAthletePage = Readonly<{
   items: readonly CoachAthlete[];
   nextCursor: CoachAthleteCursor | null;
 }>;
+export const COACH_CUSTOMER_FILTERS = [
+  "customers",
+  "attendees",
+  "followers",
+  "external-customers",
+] as const;
+export type CoachCustomerFilter = (typeof COACH_CUSTOMER_FILTERS)[number];
+export type CoachCustomer = CoachAthlete &
+  Readonly<{
+    attendee: boolean;
+    follower: boolean;
+    communityMember: boolean;
+    rosterRelationship: boolean;
+  }>;
+export type CoachCustomerPage = Omit<CoachAthletePage, "items"> &
+  Readonly<{ items: readonly CoachCustomer[] }>;
+
+export function isCoachCustomerFilter(
+  value: unknown,
+): value is CoachCustomerFilter {
+  return COACH_CUSTOMER_FILTERS.some((filter) => filter === value);
+}
+
+export function isCoachCustomerSearch(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 120 &&
+    !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)
+  );
+}
 export function isCoachAthleteFilter(
   value: unknown,
 ): value is CoachAthleteFilter {
@@ -72,9 +102,9 @@ export function coachAthleteStatusLabel(athlete: CoachAthlete) {
       : "Request sent";
   return "Not connected";
 }
-export function mergeCoachAthletes(
-  current: readonly CoachAthlete[],
-  next: readonly CoachAthlete[],
+export function mergeCoachAthletes<T extends CoachAthlete>(
+  current: readonly T[],
+  next: readonly T[],
 ) {
   const rows = new Map(current.map((athlete) => [athlete.key, athlete]));
   for (const athlete of next) rows.set(athlete.key, athlete);

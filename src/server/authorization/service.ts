@@ -29,6 +29,7 @@ export type AuthorizedResult<T> =
 
 type AuthorizedWorkOptions = Readonly<{
   rethrow?: (error: unknown) => boolean;
+  isolationLevel?: "repeatable read";
 }>;
 
 export async function withAuthorizedActor<T>(
@@ -72,8 +73,11 @@ export async function withAuthorizedSession<T>(
   });
 
   try {
-    const value = await withActorDatabaseContext(actor, (transaction) =>
-      work(transaction, actor),
+    const value = await withActorDatabaseContext(
+      actor,
+      (transaction) => work(transaction, actor),
+      undefined,
+      options?.isolationLevel,
     );
     return Object.freeze({ status: "authorized", actor, value });
   } catch (error) {

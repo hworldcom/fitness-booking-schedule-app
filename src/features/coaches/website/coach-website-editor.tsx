@@ -43,6 +43,7 @@ import {
 import "./coach-website-editor.css";
 import { CoachMediaEditor } from "./coach-media-editor";
 import type { OwnedCoachMedia } from "@/domain/coach-media";
+import { BookingSiteCoverImage, bookingSiteDraftImageFile, useBookingSiteDraft } from "../booking-site-draft";
 
 export type CoachWebsiteEditorSnapshot = {
   content: EditorSnapshot<CoachWebsite, CoachWebsiteContent>;
@@ -209,6 +210,7 @@ function ScopedWebsiteEditor({
   coach: CoachProjection;
   publicationAllowed: boolean;
 }) {
+  const bookingSiteDraft = useBookingSiteDraft();
   const [website] = useState(
     () =>
       new RevisionEditor<CoachWebsite, CoachWebsiteContent>(
@@ -323,7 +325,7 @@ function ScopedWebsiteEditor({
       }),
     );
   }
-  async function banner(file: File | null, remove = false) {
+  async function banner(file: Blob | null, remove = false) {
     if (
       !remove &&
       (!file ||
@@ -336,7 +338,7 @@ function ScopedWebsiteEditor({
       );
       return;
     }
-    await website.mutate(
+    return website.mutate(
       (expectedRevision) =>
         editorRequest(`${WEBSITE_API}/banner`, parseOwnedWebsite, "website", {
           method: remove ? "DELETE" : "POST",
@@ -348,6 +350,15 @@ function ScopedWebsiteEditor({
         }),
       true,
     );
+  }
+  async function saveCoverDraft() {
+    if (!bookingSiteDraft?.cover) return;
+    try {
+      const file = bookingSiteDraftImageFile(bookingSiteDraft.cover);
+      if (await banner(file)) bookingSiteDraft.setCover(null);
+    } catch {
+      website.notice("The cover draft could not be opened. Try again or choose another image.");
+    }
   }
   async function saveRate() {
     const parsed = parseCoachStartingRateText(rateState.draft?.amount);
@@ -824,6 +835,20 @@ function ScopedWebsiteEditor({
             {contentState.saved?.banner && (
               <p>Banner saved. View it in your website preview.</p>
             )}
+            {bookingSiteDraft?.cover && (
+              <div>
+                <BookingSiteCoverImage url={bookingSiteDraft.cover} />
+                <p>Imported cover photo draft</p>
+                <button className="button secondary" type="button" disabled={blocked}
+                  onClick={() => void saveCoverDraft()}>
+                  Save cover photo
+                </button>
+                <button className="button secondary" type="button" disabled={contentState.busy}
+                  onClick={() => bookingSiteDraft.setCover(null)}>
+                  Discard cover draft
+                </button>
+              </div>
+            )}
             <label className="coach-field">
               <span>
                 {contentState.saved?.banner
@@ -837,7 +862,9 @@ function ScopedWebsiteEditor({
                 onChange={(event) => {
                   const file = event.target.files?.[0] ?? null;
                   event.target.value = "";
-                  if (file) void banner(file);
+                  if (file) void banner(file).then((saved) => {
+                    if (saved) bookingSiteDraft?.setCover(null);
+                  });
                 }}
               />
             </label>

@@ -187,3 +187,31 @@ test("owner paging preserves database microseconds and rejects ambiguous/partial
   assert.equal(ownerIssueMessage("published"), null);
   assert.equal(ownerIssueMessage("<script>"), null);
 });
+
+test("weekly Community drafts keep the exact booking dates and reject ambiguous audience fields", () => {
+  const form = draft();
+  form.set("audience", "community");
+  form.set("recurrenceMode", "weekly");
+  form.set("recurrenceWeekdays", "1,3");
+  form.set("recurrenceUntil", "2027-07-26");
+  form.set("recurrenceLead", "6");
+
+  const parsed = parseOwnerForm(form);
+  if (parsed?.command.action !== "save-draft") assert.fail();
+  assert.equal(parsed.command.args.audience, "community");
+  assert.equal(parsed.command.args.startsAt, "2027-07-21T16:00:00.000Z");
+  assert.equal(parsed.command.args.endsAt, "2027-07-21T17:30:00.000Z");
+  assert.equal(
+    parsed.command.args.decisionDeadlineAt,
+    "2027-07-21T10:00:00.000Z",
+  );
+  assert.deepEqual(parsed.command.args.recurrence?.weekdays, [1, 3]);
+
+  form.append("audience", "everyone");
+  assert.equal(parseOwnerForm(form), null);
+  form.set("audience", "friends");
+  assert.equal(parseOwnerForm(form), null);
+  form.set("audience", "community");
+  form.set("recurrenceUntil", "2027-11-01");
+  assert.equal(parseOwnerForm(form), null);
+});

@@ -290,7 +290,10 @@ async function assertCoachPrimaryNavigation(page) {
     .getByRole("navigation", { name: /^(Main|Mobile) navigation$/ })
     .getByRole("link", { name: "Calendar", exact: true });
   await workspaceLink.first().waitFor();
-  assert.equal(await workspaceLink.first().getAttribute("href"), "/coach");
+  assert.equal(
+    await workspaceLink.first().getAttribute("href"),
+    "/coach?view=schedule",
+  );
   await workspaceLink.first().focus();
   assert.equal(
     await workspaceLink
@@ -308,7 +311,7 @@ async function assertCoachPrimaryNavigation(page) {
     page.getByRole("link", { name: "Trainings", exact: true }),
   ).toHaveAttribute("href", "/coach");
   await expect(
-    page.getByRole("link", { name: "Switch to athlete view", exact: true }),
+    page.getByRole("link", { name: "Switch to personal view", exact: true }),
   ).toHaveAttribute("href", "/sessions");
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
@@ -372,7 +375,9 @@ async function rehearseAvailability(
   primaryGymName,
   secondaryGymName,
 ) {
-  await page.goto(`${siteUrl}/coach`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${siteUrl}/coach?view=schedule&section=availability`, {
+    waitUntil: "domcontentloaded",
+  });
   await page.waitForLoadState("networkidle");
   await page
     .getByRole("heading", { name: "Run your coaching week." })
@@ -488,7 +493,9 @@ async function rehearseAvailability(
     fullPage: true,
   });
 
-  await page.goto(`${siteUrl}/coach`, { waitUntil: "networkidle" });
+  await page.goto(`${siteUrl}/coach?view=schedule&section=availability`, {
+    waitUntil: "networkidle",
+  });
   const removePrimaryCell = page.getByRole("button", {
     name: `Remove ${primaryGymName} from ${workingDay.weekday} ${workingDay.firstHour}–11:00`,
   });

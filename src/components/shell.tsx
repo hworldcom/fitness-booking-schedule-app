@@ -1,5 +1,10 @@
 "use client";
-import { publicCoachHandle } from "@/domain/coach-public-url";
+import { isPublicCoachProfilePath } from "@/domain/coach-public-url";
+import {
+  GYM_INVITATION_PREFIX,
+  GYM_WORKSPACE_PATH,
+  isGymBookingPath,
+} from "@/domain/gym-workspace";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -9,7 +14,6 @@ import {
   ArrowLeft,
   BriefcaseBusiness,
   BookOpenCheck,
-  CalendarCheck2,
   CalendarDays,
   House,
   Info,
@@ -27,6 +31,8 @@ import {
   hasCoachWorkspace as hasCoachWorkspaceNavigation,
   resolveWorkspaceView,
   workspaceHref,
+  workspaceLabel,
+  workspaceViewLabel,
   type WorkspaceView,
 } from "@/auth/workspace-view";
 import { useUnreadMessages } from "@/messages/use-unread-messages";
@@ -41,6 +47,7 @@ import { WorkspaceNavigation } from "./workspace-navigation";
 import { WorkspaceViewSwitch } from "./workspace-view-switch";
 import { COACH_WORKSPACE_DESTINATIONS } from "./coach-workspace-destinations";
 import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
+import { CoachActivityCreateMenu } from "@/components/booking-site-first-session";
 import { isNavigationHrefActive } from "@/domain/workspace-navigation";
 import { Brand, Modal, Pill } from "./ui";
 
@@ -70,21 +77,15 @@ const coachProfileNavigation = {
   Icon: UserRound,
 };
 
-const clientNavigation = {
-  label: "My training",
-  href: "/sessions/calendar",
-  Icon: CalendarCheck2,
-};
-
-const myCoachesNavigation = {
-  label: "My coaches",
-  href: "/my-coaches",
+const myCommunitiesNavigation = {
+  label: "Communities",
+  href: "/my-communities",
   Icon: UsersRound,
 };
 
 const athleteBookingsNavigation = {
-  label: "Bookings",
-  href: "/sessions",
+  label: workspaceLabel("athlete"),
+  href: workspaceHref("athlete"),
   Icon: BookOpenCheck,
 };
 
@@ -100,9 +101,14 @@ const messagesNavigation = {
   Icon: MessageSquare,
 };
 
+const groupSessionCreationPath = "/coach/events/new";
+const sessionTypesPath = "/coach/session-types";
+
 const publicBrowsingPaths = new Set([
   "/",
+  "/coming-soon/app",
   "/explore",
+  "/explore/communities",
   "/events",
   "/how-it-works",
   "/privacy",
@@ -110,6 +116,8 @@ const publicBrowsingPaths = new Set([
 
 const publicAuthenticationPaths = new Set([
   GET_STARTED_PATH,
+  "/create-community",
+  "/create-community/coach",
   "/sign-in",
   "/register",
   "/check-email",
@@ -133,12 +141,17 @@ function allNavigationForActor(
 ) {
   if (actor.status === "authorized") {
     return resolveWorkspaceView(actor, path, view) === "coach"
-      ? [...COACH_WORKSPACE_DESTINATIONS, messagesNavigation]
+      ? [
+          ...COACH_WORKSPACE_DESTINATIONS.filter(
+            ({ id }) =>
+              actor.coachAccessStatus !== "suspended" ||
+              (id !== "marketing" && id !== "settings"),
+          ),
+          messagesNavigation,
+        ]
       : [
-          publicNavigationBeforeAccount[0],
-          clientNavigation,
           athleteBookingsNavigation,
-          myCoachesNavigation,
+          myCommunitiesNavigation,
           messagesNavigation,
         ];
   }
@@ -149,9 +162,9 @@ function allNavigationForActor(
   ].filter(
     ({ href }) =>
       (!isCoachWorkspacePath(path) &&
-        !isNavigationHrefActive(path, clientNavigation.href) &&
-        !isNavigationHrefActive(path, athleteBookingsNavigation.href) &&
-        !isNavigationHrefActive(path, myCoachesNavigation.href) &&
+        !path.startsWith("/sessions/") &&
+        path !== "/sessions" &&
+        !isNavigationHrefActive(path, myCommunitiesNavigation.href) &&
         !isNavigationHrefActive(path, accountProfileNavigation.href)) ||
       !["/explore", "/events", howItWorksNavigation.href].includes(href),
   );
@@ -210,7 +223,7 @@ export function workspaceRoleLabel(
   switch (actor.coachAccessStatus) {
     case "approved":
     case "demo":
-      return view === "coach" ? "Coach view" : "Athlete view";
+      return workspaceViewLabel(view);
     case "suspended":
       return "Coach access limited";
     case "pending":
@@ -218,7 +231,7 @@ export function workspaceRoleLabel(
     case "rejected":
       return "Coach application needs changes";
     case "not-applied":
-      return "Athlete view";
+      return workspaceViewLabel("athlete");
   }
 }
 
@@ -233,29 +246,38 @@ export function publicAccountNavigationForActor(
 }
 
 export function isPublicBrowsingPath(path: string) {
-  const coachSlug = path.startsWith("/coaches/")
-    ? path.slice("/coaches/".length)
-    : "";
   const eventSlug = path.startsWith("/events/")
     ? path.slice("/events/".length)
     : "";
   return (
     publicBrowsingPaths.has(path) ||
-    (path.startsWith("/") && publicCoachHandle(path.slice(1)) !== null) ||
-    (eventSlug.length > 0 && !eventSlug.includes("/")) ||
-    (coachSlug.length > 0 && !coachSlug.includes("/"))
+    /^\/gyms\/[0-9a-f-]{36}$/u.test(path) ||
+    isGymBookingPath(path) ||
+    isPublicCoachProfilePath(path) ||
+    (eventSlug.length > 0 && !eventSlug.includes("/"))
   );
 }
 
 export function isPublicMarketplacePath(path: string) {
-  return publicAuthenticationPaths.has(path) || isPublicBrowsingPath(path);
+  return (
+    path === "/create-community/gym" ||
+    path === GYM_WORKSPACE_PATH ||
+    path.startsWith(GYM_INVITATION_PREFIX) ||
+    publicAuthenticationPaths.has(path) ||
+    isPublicBrowsingPath(path)
+  );
 }
 
 export function shouldRenderMobileNavigation(
   actor: ActorSnapshot,
   path: string,
 ) {
-  if (path === "/messages" || path === "/account" || isProfilePath(path))
+  if (
+    path === groupSessionCreationPath ||
+    path === "/messages" ||
+    path === "/account" ||
+    isProfilePath(path)
+  )
     return false;
   return (
     !isPublicMarketplacePath(path) ||
@@ -275,7 +297,8 @@ export function MessageShell({
   const root = useRef<HTMLDivElement>(null);
   const profile = actor.status === "authorized" ? actor.profile : null;
   const view = useWorkspaceView(actor, "/messages");
-  const coachWorkspace = view === "coach";
+  const returnLabel =
+    view === "coach" ? "Coach workspace" : workspaceLabel(view);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -306,12 +329,10 @@ export function MessageShell({
               <Link
                 href={workspaceHref(view)}
                 className="messages-workspace-return"
-                aria-label={`Back to ${coachWorkspace ? "Coach workspace" : "My training"}`}
+                aria-label={`Back to ${returnLabel}`}
               >
                 <ArrowLeft size={16} aria-hidden="true" />
-                <span>
-                  {coachWorkspace ? "Coach workspace" : "My training"}
-                </span>
+                <span>{returnLabel}</span>
               </Link>
               <NotificationBell actor={actor} />
               <AccountMenu actor={actor} pathname="/messages" />
@@ -330,14 +351,82 @@ export function MessageShell({
 
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
+  if (path === sessionTypesPath) return children;
+  return (
+    <WorkspaceShell
+      path={path}
+      creation={path === groupSessionCreationPath ? "group" : undefined}
+    >
+      {children}
+    </WorkspaceShell>
+  );
+}
+
+export function SessionTypesShell({
+  startPrivate,
+  children,
+}: {
+  startPrivate: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <WorkspaceShell
+      path={sessionTypesPath}
+      creation={startPrivate ? "private" : undefined}
+    >
+      {children}
+    </WorkspaceShell>
+  );
+}
+
+function WorkspaceShell({
+  path,
+  creation,
+  children,
+}: {
+  path: string;
+  creation?: "group" | "private";
+  children: ReactNode;
+}) {
   const { actor } = useActor();
   const view = useWorkspaceView(actor, path);
   const [aboutOpen, setAboutOpen] = useState(false);
   const unreadCount = useUnreadMessages(
-    actor.status === "authorized"
+    actor.status === "authorized" && !creation
       ? `${actor.demoRun.slug}:${actor.profile.slug}`
       : null,
   );
+  if (creation) {
+    const destination =
+      creation === "private"
+        ? { href: sessionTypesPath, label: "Session types" }
+        : { href: "/coach/events", label: "Activities" };
+    return (
+      <div className="coach-creation-shell workspace-shell-theme">
+        <a className="skip-link" href="#main-content">
+          Skip to content
+        </a>
+        <header className="coach-creation-toolbar">
+          {/* A document navigation exits creation and reloads the destination workspace. */}
+          <a
+            className="coach-creation-back"
+            href={destination.href}
+            aria-label={`Back to ${destination.label}`}
+          >
+            <ArrowLeft size={17} aria-hidden="true" /> {destination.label}
+          </a>
+          <AssistantEntry />
+        </header>
+        <main
+          className="coach-creation-content"
+          id="main-content"
+          tabIndex={-1}
+        >
+          {children}
+        </main>
+      </div>
+    );
+  }
   const messageBadge =
     unreadCount === 0 ? null : (
       <span
@@ -367,12 +456,24 @@ export function Shell({ children }: { children: ReactNode }) {
   const publicAccountNavigation = publicAccountNavigationForActor(actor, view);
   const roleLabel = workspaceRoleLabel(actor, view);
   const coachView = resolveWorkspaceView(actor, path, view) === "coach";
-  const showCoachSetup =
+  const canUseCoachTools =
     coachView &&
     actor.status === "authorized" &&
     (actor.coachAccessStatus === "approved" ||
       actor.coachAccessStatus === "demo");
-  const coachTheme = coachView ? " coach-shell-theme" : "";
+  const customerWorkspace =
+    isNavigationHrefActive(path, athleteBookingsNavigation.href) ||
+    isNavigationHrefActive(path, myCommunitiesNavigation.href);
+  const workspaceTheme =
+    coachView || customerWorkspace ? " workspace-shell-theme" : "";
+  const mobileTheme =
+    actor.status === "authorized" ? " workspace-shell-theme" : workspaceTheme;
+
+  if (
+    process.env.NODE_ENV === "development" &&
+    path === "/preview/booking-page"
+  )
+    return <>{children}</>;
 
   if (path === "/messages")
     return (
@@ -399,19 +500,29 @@ export function Shell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       {!publicShell && (
-        <aside className={`sidebar authenticated-sidebar${coachTheme}`}>
+        <aside className={`sidebar authenticated-sidebar${workspaceTheme}`}>
           <div className="authenticated-sidebar-heading">
             <Link href="/" className="brand-home" aria-label="MovX Club home">
               <Brand />
             </Link>
-            <span>PRIVATE WORKSPACE</span>
+            <span>
+              {currentProfile &&
+              (customerWorkspace || isCoachWorkspacePath(path))
+                ? workspaceViewLabel(view)
+                : "Private workspace"}
+            </span>
           </div>
-          {showCoachSetup && <CoachSetupLink path={path} />}
+          {canUseCoachTools && <CoachSetupLink path={path} />}
           <nav aria-label="Main navigation">
             <span className="authenticated-nav-label">Navigate</span>
             <WorkspaceNavigation
               navigation={visibleNavigation}
               pathname={path}
+              activityCreate={
+                canUseCoachTools ? (
+                  <CoachActivityCreateMenu iconOnly />
+                ) : undefined
+              }
             />
             <WorkspaceViewSwitch actor={actor} pathname={path} view={view} />
           </nav>
@@ -432,7 +543,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div
         className={`app-main ${
           publicShell ? "public-app-main" : "authenticated-app-main"
-        }${!publicShell ? coachTheme : ""}${accountEntry ? " authentication-shell" : ""}${showMobileNavigation ? " has-mobile-navigation" : ""}${showMobileNavigation && hasWorkspaceSwitch ? " has-workspace-switch" : ""}`}
+        }${!publicShell ? workspaceTheme : ""}${accountEntry ? " authentication-shell" : ""}${showMobileNavigation ? " has-mobile-navigation" : ""}${showMobileNavigation && hasWorkspaceSwitch ? " has-workspace-switch" : ""}`}
       >
         {publicShell ? (
           <PublicHeader
@@ -486,7 +597,7 @@ export function Shell({ children }: { children: ReactNode }) {
           id="main-content"
           className={`page-content ${
             publicShell ? "" : "authenticated-page-content"
-          } ${path === "/" ? "home-page-content" : ""} ${path === "/explore" ? "explore-page-content" : ""} ${path === "/events" ? "events-page-content" : ""}`}
+          } ${path === "/" ? "home-page-content" : ""} ${path === "/explore" || path === "/explore/communities" ? "explore-page-content" : ""} ${path === "/events" ? "events-page-content" : ""}`}
           tabIndex={-1}
         >
           {children}
@@ -529,8 +640,11 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
       {showMobileNavigation && (
         <nav
-          className={`mobile-nav authenticated-mobile-nav${coachTheme}`}
+          className={`mobile-nav authenticated-mobile-nav${mobileTheme}`}
           aria-label="Mobile navigation"
+          data-workspace={
+            actor.status === "authorized" && !coachView ? "customer" : undefined
+          }
         >
           <div className="workspace-mobile-destinations">
             <WorkspaceNavigation
@@ -539,7 +653,7 @@ export function Shell({ children }: { children: ReactNode }) {
               mobile
             />
           </div>
-          {showCoachSetup ? (
+          {canUseCoachTools ? (
             <div className="coach-workspace-quick-links">
               <CoachSetupLink path={path} />
               <WorkspaceViewSwitch actor={actor} pathname={path} view={view} />

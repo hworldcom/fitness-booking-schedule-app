@@ -13,10 +13,7 @@ export function publicWebsiteIdentity(
   const title = website?.content.brandLabel
     ? `${coach.displayName} · ${website.content.brandLabel}`
     : `${coach.displayName} · Coach`;
-  const description = (website?.content.introduction || coach.bio).slice(
-    0,
-    220,
-  );
+  const description = coach.bio.trim().slice(0, 220);
   const url = origin ? new URL(path, origin).href : null;
   const image = website?.banner?.hero.url || coach.portraitUrl;
   return {
@@ -28,6 +25,18 @@ export function publicWebsiteIdentity(
   };
 }
 
+export type CoachPublicGroupDate = Pick<
+  GroupSession,
+  | "slug"
+  | "title"
+  | "discipline"
+  | "intendedLevel"
+  | "startsAt"
+  | "endsAt"
+  | "priceCents"
+  | "currency"
+> & { venue: Pick<GroupSession["venue"], "name" | "label"> };
+
 export type CoachPublicGroups =
-  | { status: "ready"; sessions: readonly GroupSession[] }
+  | { status: "ready"; sessions: readonly CoachPublicGroupDate[] }
   | { status: "unavailable" };

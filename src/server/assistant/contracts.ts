@@ -67,6 +67,7 @@ export type AssistantProvider = Readonly<{
 export type AssistantPrincipal = Readonly<{
   actor: AuthorizedActor;
   scope: string;
+  workspace?: "athlete";
 }>;
 export type AssistantTool = Readonly<{
   definition: AssistantDefinition;

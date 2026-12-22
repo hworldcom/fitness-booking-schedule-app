@@ -139,11 +139,56 @@ try {
   page.setDefaultNavigationTimeout(60000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  const descriptionRequests = [];
+  await page.route("**/api/coach/session-description", async (route) => {
+    const input = route.request().postDataJSON();
+    descriptionRequests.push(input);
+    if (input.name === "Fixture event")
+      return route.fulfill({ status: 503, json: { status: "disabled" } });
+    return route.fulfill({
+      json: {
+        status: "ready",
+        description: "Sharpen your footwork and bring wraps.",
+      },
+    });
+  });
   const cookie = async (name, value) =>
     context.addCookies([{ name: `dev0239-${name}`, value, url: base }]);
   const open = async (href = "/coach/events") => {
     await page.goto(base + href, { waitUntil: "domcontentloaded" });
     await page.getByRole("main").waitFor();
+  };
+  const editorSection = (title) =>
+    page.locator(".session-creation-disclosure > summary").filter({
+      has: page.getByText(title, { exact: true }),
+    });
+  const expand = async (title) => {
+    await page.locator("form[data-mobile-view]").waitFor();
+    const summary = editorSection(title);
+    if ((await summary.locator("..").getAttribute("open")) === null)
+      await summary.press("Enter");
+  };
+  const expectFullScreenEditor = async () => {
+    const main = page.locator(".coach-creation-shell > main");
+    await main.waitFor();
+    assert.ok(
+      await main.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return bounds.x === 0 && Math.abs(bounds.width - innerWidth) <= 2;
+      }),
+    );
+    assert.equal(
+      await page
+        .locator(
+          ".authenticated-sidebar, .authenticated-topbar, .authenticated-mobile-nav, .authenticated-app-footer",
+        )
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page.locator(".assistant-entry-floating").isVisible(),
+      false,
+    );
   };
   const decision = async (label) => {
     const button = page.getByRole("button", { name: label, exact: true });
@@ -155,7 +200,9 @@ try {
     await button.click();
   };
   await open();
-  await page.getByRole("heading", { name: "Events", exact: true }).waitFor();
+  await page
+    .getByRole("heading", { name: "Activities", exact: true })
+    .waitFor();
   assert.equal(await page.locator(".group-history-card").count(), 20);
   await page.getByRole("link", { name: "More sessions", exact: true }).click();
   await page.waitForURL(/afterAt=/);
@@ -164,14 +211,235 @@ try {
     .getByRole("link", { name: "Back to first page", exact: true })
     .click();
   report("bounded owner inventory, canonical cursor and first-page recovery");
-  await page
-    .getByRole("link", { name: "Create group session", exact: true })
-    .click();
-  await page.waitForURL(/draftId=/);
+  const create = page.locator(".coach-activities-heading summary");
+  const classOption = page.getByRole("link", { name: /^Class\b/ });
+  const eventOption = page.getByRole("link", { name: /^Event\b/ });
+  const sidebar = page.getByRole("navigation", {
+    name: "Main navigation",
+    exact: true,
+  });
+  const sidebarCreate = sidebar.getByLabel("Create a class or event");
+  assert.equal(
+    await sidebar.getByRole("link").first().innerText(),
+    "Activities",
+  );
+  assert.equal(
+    await sidebar
+      .getByRole("link", { name: "Activities", exact: true })
+      .getAttribute("aria-current"),
+    "page",
+  );
+  await sidebarCreate.press("Enter");
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await sidebar
+      .getByRole("link", { name: "Class", exact: true })
+      .evaluate((link) => link === document.activeElement),
+    true,
+  );
+  assert.equal(
+    await sidebar
+      .getByRole("link", { name: "Event", exact: true })
+      .getAttribute("href"),
+    "/coach/events/new?kind=event",
+  );
+  const sidebarMenu = sidebar.locator(".booking-site-session-choices");
+  await sidebar.locator('ul[style*="position: fixed"]').waitFor();
+  assert.equal(
+    await sidebarMenu.getByText("Create", { exact: true }).isVisible(),
+    true,
+  );
+  const [sidebarBox, sidebarCreateBox, sidebarMenuBox] = await Promise.all([
+    page.locator(".authenticated-sidebar").boundingBox(),
+    sidebarCreate.boundingBox(),
+    sidebarMenu.boundingBox(),
+  ]);
+  assert.ok(sidebarBox && sidebarCreateBox && sidebarMenuBox);
+  assert.ok(
+    Math.abs(sidebarMenuBox.x - (sidebarBox.x + sidebarBox.width + 8)) <= 1,
+  );
+  assert.ok(Math.abs(sidebarMenuBox.y - sidebarCreateBox.y) <= 1);
+  await page.screenshot({ path: path.join(output, "activities-sidebar.png") });
+  const desktopViewport = page.viewportSize();
+  await page.setViewportSize({ width: 900, height: 255 });
+  await page.waitForFunction(() => {
+    const menu = document.querySelector(
+      ".coach-activities-nav-row details[open] ul",
+    );
+    const panel = menu?.closest("aside");
+    if (!menu || !panel) return false;
+    const { left, top, bottom } = menu.getBoundingClientRect();
+    return (
+      Math.abs(left - panel.getBoundingClientRect().right - 8) <= 1 &&
+      top >= 0 &&
+      bottom <= innerHeight
+    );
+  });
+  await page.setViewportSize(desktopViewport);
+  await page.keyboard.press("Escape");
+  assert.equal(await sidebarMenu.isVisible(), false);
+  assert.equal(
+    await sidebarCreate.evaluate(
+      (summary) => summary === document.activeElement,
+    ),
+    true,
+  );
+  await create.waitFor();
+  assert.equal(await create.locator(".lucide-plus").count(), 1);
+  assert.equal(await classOption.isVisible(), false);
+  await create.press("Enter");
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await classOption.evaluate((link) => link === document.activeElement),
+    true,
+  );
+  assert.equal(
+    await eventOption.getAttribute("href"),
+    "/coach/events/new?kind=event",
+  );
+  await page.keyboard.press("Escape");
+  assert.equal(await classOption.isVisible(), false);
+  assert.equal(
+    await create.evaluate((summary) => summary === document.activeElement),
+    true,
+  );
+  await create.press("Enter");
+  await page.screenshot({ path: path.join(output, "activities-desktop.png") });
+  await sidebarCreate.press("Enter");
+  await sidebar.getByRole("link", { name: "Class", exact: true }).click();
+  await page.waitForURL(/draftId=.*&kind=class$/);
   const newPath = new URL(page.url()).pathname + new URL(page.url()).search;
+  await page.getByRole("heading", { name: "Create a group class" }).waitFor();
+  await expectFullScreenEditor();
+  const className = page.getByLabel("Session title", { exact: true });
+  assert.equal(await className.getAttribute("placeholder"), "Enter class name");
+  const cover = page.locator(".session-creation-preview-cover");
+  const [nameBox, coverBox] = await Promise.all([
+    className.boundingBox(),
+    cover.boundingBox(),
+  ]);
+  assert.ok(nameBox && coverBox && coverBox.x > nameBox.x + nameBox.width);
+  assert.ok(Math.abs(coverBox.width / coverBox.height - 4 / 5) <= 0.02);
+  await page
+    .getByText("Save a draft to add your photo.", { exact: true })
+    .waitFor();
+  await page.screenshot({
+    path: path.join(output, "create-class-desktop.png"),
+    fullPage: true,
+  });
+  await page
+    .getByRole("link", { name: "Back to Activities", exact: true })
+    .press("Enter");
+  await page.waitForURL(base + "/coach/events");
+  await page
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .waitFor();
+  await open(newPath);
+  await expectFullScreenEditor();
   await page
     .getByLabel("Session title", { exact: true })
     .fill("Fixture new footwork");
+  await page
+    .getByRole("complementary", { name: "Booking page preview" })
+    .getByRole("heading", { name: "Fixture new footwork" })
+    .waitFor();
+  assert.equal(await page.getByLabel("Intended level").count(), 0);
+  assert.equal(
+    await editorSection("Date & time").locator("..").getAttribute("open"),
+    null,
+  );
+  assert.equal(
+    await editorSection("Participants & price")
+      .locator("..")
+      .getAttribute("open"),
+    null,
+  );
+  await page
+    .getByRole("button", { name: "Publish", exact: true })
+    .press("Enter");
+  await page.getByLabel("Starts at", { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute("name")),
+    "startsAt",
+  );
+  await page.getByLabel("Visibility, Everyone").click();
+  await page.getByText("Community", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await expand("Description");
+  const classDescription = page.getByLabel("Description", { exact: true });
+  await classDescription.fill("Practice the basics at your own pace.");
+  await page
+    .getByRole("button", { name: "Write with AI", exact: true })
+    .press("Enter");
+  const classComposer = page.getByRole("dialog", { name: "Write with AI" });
+  const casual = classComposer.getByRole("radio", {
+    name: "Casual",
+    exact: true,
+  });
+  await casual.waitFor();
+  assert.ok(await casual.isChecked());
+  assert.ok(
+    await classComposer
+      .getByRole("radio", { name: "Standard", exact: true })
+      .isChecked(),
+  );
+  assert.ok(
+    await classComposer
+      .getByRole("radio")
+      .evaluateAll((choices) =>
+        choices.every((choice) => choice.form === null),
+      ),
+  );
+  const generate = classComposer.getByRole("button", {
+    name: "Generate draft",
+    exact: true,
+  });
+  const experience = classComposer.getByLabel("Tell us about your experience");
+  assert.ok(await generate.isDisabled());
+  await experience.fill(" \n ");
+  assert.ok(await generate.isDisabled());
+  await casual.press("ArrowRight");
+  assert.ok(
+    await classComposer
+      .getByRole("radio", { name: "Funny", exact: true })
+      .isChecked(),
+  );
+  await classComposer
+    .getByRole("radio", { name: "Detailed", exact: true })
+    .press("Space");
+  await experience.fill("Footwork drills for beginners. Bring wraps.");
+  await generate.press("Enter");
+  await classComposer
+    .getByText("Sharpen your footwork and bring wraps.")
+    .waitFor();
+  assert.equal(
+    await classDescription.inputValue(),
+    "Practice the basics at your own pace.",
+  );
+  const [classRequest] = descriptionRequests;
+  assert.match(classRequest.requestId, /^[0-9a-f-]{36}$/u);
+  assert.deepEqual(classRequest, {
+    requestId: classRequest.requestId,
+    format: "group",
+    name: "Fixture new footwork",
+    description: "Practice the basics at your own pace.",
+    tone: "funny",
+    length: "detailed",
+    notes: "Footwork drills for beginners. Bring wraps.",
+  });
+  await classComposer.getByRole("button", { name: "Use draft" }).press("Enter");
+  assert.equal(
+    await classDescription.inputValue(),
+    "Sharpen your footwork and bring wraps.",
+  );
+  await page.getByRole("button", { name: "Undo AI draft" }).press("Enter");
+  assert.equal(
+    await classDescription.inputValue(),
+    "Practice the basics at your own pace.",
+  );
+  report(
+    "Class AI choices work by keyboard, leave the parent form intact, require experience, and preview/apply/undo the exact fixture response",
+  );
   await page
     .getByLabel("Description", { exact: true })
     .fill("Literal <script>text</script> — bring gloves.");
@@ -180,6 +448,7 @@ try {
   await page
     .getByLabel("Coach decision deadline", { exact: true })
     .fill("2027-07-20T18:00");
+  await expand("Participants & price");
   await page.getByLabel("Minimum participants", { exact: true }).fill("9");
   await page.getByLabel("Maximum participants", { exact: true }).fill("8");
   await page
@@ -262,6 +531,7 @@ try {
     await page
       .getByLabel("Session title", { exact: true })
       .fill("Direct Submit " + fault);
+    await expand("Date & time");
     await page
       .getByLabel("Starts at", { exact: true })
       .fill("2027-09-21T18:00");
@@ -270,7 +540,7 @@ try {
       .getByLabel("Coach decision deadline", { exact: true })
       .fill("2027-09-20T18:00");
     const formPath = page.url();
-    await page.getByRole("button", { name: "Submit", exact: true }).focus();
+    await page.getByRole("button", { name: "Publish", exact: true }).focus();
     await page.keyboard.press("Enter");
     if (fault === "schedule-conflict") {
       await page
@@ -283,7 +553,7 @@ try {
         true,
       );
       await cookie("fault", "none");
-      await page.getByRole("button", { name: "Submit", exact: true }).click();
+      await page.getByRole("button", { name: "Publish", exact: true }).click();
     } else {
       const retry = page.getByRole("button", {
         name: "Retry same submission",
@@ -415,18 +685,26 @@ try {
     await open(`/coach/events/${original}`);
     await page
       .getByRole("heading", {
-        name: "This coach event is not available to this account",
+        name: "This session is not available to this account",
         exact: true,
       })
       .waitFor();
     assert.equal(await page.locator(".coach-event-roster").count(), 0);
   }
+  await cookie("actor", "suspended");
+  await cookie("fault", "none");
+  await open();
+  await page
+    .getByRole("heading", { name: "Activities", exact: true })
+    .waitFor();
+  assert.equal(await create.count(), 0);
+  assert.equal(await sidebarCreate.count(), 0);
   await cookie("actor", "owner");
   await cookie("fault", "unavailable");
   await open();
   await page
     .getByRole("heading", {
-      name: "Coach Events could not be verified",
+      name: "Activities could not be verified",
       exact: true,
     })
     .waitFor();
@@ -439,6 +717,7 @@ try {
   await page
     .getByLabel("Session title", { exact: true })
     .fill("Account switch attempt");
+  await expand("Date & time");
   await page.getByLabel("Starts at", { exact: true }).fill("2027-08-01T18:00");
   await page.getByLabel("Ends at", { exact: true }).fill("2027-08-01T19:00");
   await page
@@ -466,14 +745,184 @@ try {
   await open(deletedPath);
   await page
     .getByRole("heading", {
-      name: "This coach event is not available to this account",
+      name: "This session is not available to this account",
       exact: true,
     })
     .waitFor();
   report(
     "acknowledged draft deletion returns to inventory and cannot expose a deleted draft",
   );
-  for (const width of [375, 430, 768, 1440]) {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await open("/coach/events/new?kind=class");
+  await page.getByRole("heading", { name: "Create a group class" }).waitFor();
+  await page
+    .getByRole("button", { name: "Edit session", exact: true })
+    .waitFor();
+  await expectFullScreenEditor();
+  const actions = page.locator(
+    ".coach-event-creation .coach-event-editor-footer",
+  );
+  assert.equal(
+    await actions.evaluate((element) => getComputedStyle(element).position),
+    "sticky",
+  );
+  const actionBounds = await actions.boundingBox();
+  assert.ok(actionBounds && actionBounds.y >= 0);
+  assert.ok(
+    actionBounds.y + actionBounds.height <=
+      (page.viewportSize()?.height ?? 0) + 2,
+  );
+  await page
+    .getByLabel("Session title", { exact: true })
+    .fill("Mobile fixture class");
+  await expand("Date & time");
+  await page.locator('select[name="recurrenceMode"]').selectOption("weekly");
+  await page.getByLabel("Last date in the series").fill("2027-08-20");
+  const tuesday = page.getByRole("checkbox", { name: "Tue" });
+  await tuesday.check();
+  const weekdayBox = await tuesday.boundingBox();
+  assert.ok(weekdayBox && weekdayBox.height <= 20);
+  const previewButton = page.getByRole("button", {
+    name: "Booking preview",
+    exact: true,
+  });
+  await previewButton.press("Enter");
+  assert.equal(await previewButton.getAttribute("aria-pressed"), "true");
+  const mobilePreview = page.getByRole("complementary", {
+    name: "Booking page preview",
+  });
+  await mobilePreview
+    .getByRole("heading", { name: "Mobile fixture class" })
+    .waitFor();
+  assert.equal(
+    await page.getByLabel("Session title", { exact: true }).isVisible(),
+    false,
+  );
+  await page.screenshot({
+    path: path.join(output, "create-class-mobile-preview.png"),
+    fullPage: true,
+  });
+  await page
+    .getByRole("button", { name: "Edit session", exact: true })
+    .press("Enter");
+  assert.equal(
+    await page.getByLabel("Session title", { exact: true }).inputValue(),
+    "Mobile fixture class",
+  );
+  assert.equal(
+    await page.getByLabel("Last date in the series").inputValue(),
+    "2027-08-20",
+  );
+  assert.equal(
+    await page.getByRole("checkbox", { name: "Tue" }).isChecked(),
+    true,
+  );
+  assert.equal(await mobilePreview.isVisible(), false);
+  await page.screenshot({
+    path: path.join(output, "create-class-mobile-edit.png"),
+    fullPage: true,
+  });
+  await open();
+  const mobileNavigation = page.getByRole("navigation", {
+    name: "Mobile navigation",
+    exact: true,
+  });
+  assert.equal(
+    await mobileNavigation.getByRole("link").first().getAttribute("aria-label"),
+    "Activities",
+  );
+  assert.equal(await sidebarCreate.isVisible(), false);
+  await create.press("Enter");
+  const activityMenu = page.locator(
+    ".coach-activities-heading .booking-site-session-choices",
+  );
+  const activityMenuBox = await activityMenu.boundingBox();
+  const phoneWidth = page.viewportSize().width;
+  assert.ok(activityMenuBox && activityMenuBox.x >= 0);
+  assert.ok(activityMenuBox.x + activityMenuBox.width <= phoneWidth);
+  await page.screenshot({ path: path.join(output, "activities-mobile.png") });
+  await eventOption.press("Enter");
+  await page.waitForURL(/draftId=.*&kind=event$/);
+  await page.getByRole("heading", { name: "Create an event" }).waitFor();
+  await expectFullScreenEditor();
+  assert.equal(
+    await page
+      .getByLabel("Session title", { exact: true })
+      .getAttribute("placeholder"),
+    "Enter event name",
+  );
+  await page
+    .getByRole("button", { name: "Booking preview", exact: true })
+    .press("Enter");
+  await page.getByRole("heading", { name: "Untitled event" }).waitFor();
+  await page
+    .getByRole("button", { name: "Edit session", exact: true })
+    .press("Enter");
+  await expand("Date & time");
+  assert.equal(await page.locator('select[name="recurrenceMode"]').count(), 0);
+  await page.getByLabel("Coach decision deadline", { exact: true }).waitFor();
+  await page.getByLabel("Session title", { exact: true }).fill("Fixture event");
+  await expand("Description");
+  const eventDescription = page.getByLabel("Description", { exact: true });
+  await eventDescription.fill("A relaxed afternoon workshop.");
+  await page
+    .getByRole("button", { name: "Write with AI", exact: true })
+    .press("Enter");
+  const eventComposer = page.getByRole("dialog", { name: "Write with AI" });
+  const eventExperience = eventComposer.getByLabel(
+    "Tell us about your experience",
+  );
+  await eventExperience.waitFor();
+  assert.ok(
+    await eventComposer
+      .getByRole("radio", { name: "Casual", exact: true })
+      .isChecked(),
+  );
+  assert.ok(
+    await eventComposer
+      .getByRole("radio", { name: "Standard", exact: true })
+      .isChecked(),
+  );
+  assert.ok(
+    await eventComposer.evaluate(
+      (dialog) => dialog.scrollWidth <= dialog.clientWidth + 1,
+    ),
+  );
+  await eventExperience.fill(
+    "A small workshop with a warm-up and a padwork demonstration.",
+  );
+  await eventComposer
+    .getByRole("button", { name: "Generate draft" })
+    .press("Enter");
+  await eventComposer
+    .getByRole("status")
+    .filter({ hasText: "AI drafting is unavailable" })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await eventComposer.waitFor({ state: "hidden" });
+  assert.equal(
+    await eventDescription.inputValue(),
+    "A relaxed afternoon workshop.",
+  );
+  report(
+    "Event offers the same three AI inputs on a phone and preserves manual text when drafting is disabled",
+  );
+  await open("/coach/events/new?kind=invalid");
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "not available to this account" })
+    .waitFor();
+  await page
+    .getByRole("link", { name: "Back to Activities", exact: true })
+    .press("Enter");
+  await page.waitForURL(base + "/coach/events");
+  await page
+    .getByRole("navigation", { name: "Mobile navigation", exact: true })
+    .waitFor();
+  report(
+    "Activities opens its sidebar chooser alongside the plus on desktop and keeps it within a short viewport; keyboard and phone creation still return to Activities",
+  );
+  for (const width of [320, 375, 430, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const route of [
       "/coach/events",
@@ -526,7 +975,7 @@ try {
     "Fixture native free session",
   );
   await np.getByLabel("Minimum participants", { exact: true }).fill("2");
-  await np.getByRole("button", { name: "Submit", exact: true }).focus();
+  await np.getByRole("button", { name: "Publish", exact: true }).focus();
   await np.keyboard.press("Enter");
   await np.waitForURL(/\/coach\/events\/[a-f0-9-]{36}$/);
   await np
@@ -547,7 +996,7 @@ try {
   await np.getByText("Cancelled", { exact: true }).waitFor();
   await native.close();
   report(
-    "four responsive widths, keyboard skip focus and no-JavaScript validation retention/direct Free publication/cancellation through native Enter submits",
+    "five responsive widths, keyboard skip focus and no-JavaScript validation retention/direct Free publication/cancellation through native Enter submits",
   );
   assert.deepEqual(errors, []);
   console.log(

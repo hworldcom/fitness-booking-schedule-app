@@ -10,6 +10,7 @@ export async function voiceReadiness(
     const response = await transport("/api/assistant/voice", {
       cache: "no-store",
       credentials: "same-origin",
+      headers: { "x-assistant-scope": scope },
       signal,
     });
     if (response.status === 403) throw new VoiceError("denied");

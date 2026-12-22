@@ -480,3 +480,94 @@
   height: 20px;
   flex: 0 0 20px;
 }
+
+.session-types-page.session-types-create {
+  width: min(1060px, 100%);
+  max-width: none;
+  padding: clamp(8px, 2vw, 24px) clamp(0px, 2.7vw, 32px) 42px;
+}
+.private-session-heading {
+  margin-bottom: 24px;
+}
+.private-session-heading h1 {
+  margin: 0;
+  font: 800 clamp(18px, 2.2vw, 26px) / 1.14 var(--font-display);
+  letter-spacing: -0.035em;
+}
+.session-types-create p[role="status"]:empty {
+  margin: 0;
+}
+.private-session-editor.session-type-editor {
+  margin: 0;
+}
+.private-session-editor :is(input, select, textarea, summary) {
+  scroll-margin-block-end: 72px;
+}
+.private-session-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.private-session-fields .private-session-venue {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 3px 12px;
+  background: #f5edf9;
+  border: 1px solid #ede1f2;
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.private-session-venue svg {
+  color: #693484;
+}
+.private-session-fields .private-session-venue select {
+  min-height: 40px;
+  padding: 7px 4px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+.private-session-editor .session-creation-disclosure-fields label {
+  margin: 0;
+}
+.private-session-fields input[type="color"] {
+  width: 52px;
+  padding: 4px;
+}
+.private-session-editor .session-creation-submit :is(button[type="button"], a) {
+  flex: 0 0 auto;
+}
+.private-session-editor .session-creation-submit button[type="submit"] {
+  flex: 1;
+}
+.private-session-saved {
+  max-width: 560px;
+  padding: 20px;
+  background: #fffdfa;
+  border: 1px solid var(--coach-shell-border, var(--line));
+  border-radius: 14px;
+}
+.private-session-saved h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .private-session-heading {
+    margin-bottom: 14px;
+  }
+  .private-session-editor .session-creation-formats :is(a, span),
+  .private-session-editor .session-creation-audience summary {
+    padding-inline: 8px;
+  }
+  .private-session-editor .session-creation-controls {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

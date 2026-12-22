@@ -32,7 +32,10 @@ export async function POST(request: Request) {
     supabasePublicConfig()?.siteUrl,
   );
   if (!bytes) return mutationResponse({ status: "invalid", imageUrl: null });
-  return mutationResponse(await uploadCurrentCoachPortrait(bytes));
+  return mutationResponse(await uploadCurrentCoachPortrait(
+    bytes,
+    request.headers.get("x-booking-site-scope") ?? undefined,
+  ));
 }
 
 export async function DELETE(request: Request) {

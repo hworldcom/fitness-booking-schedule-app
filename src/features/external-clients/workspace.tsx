@@ -39,10 +39,10 @@ export function ExternalClientsWorkspace({
     >
       {!embedded && (
         <Link href={clientId ? "/coach/athletes/external" : "/coach/athletes"}>
-          {clientId ? "← External athletes" : "← My athletes"}
+          {clientId ? "← External customers" : "← Customers"}
         </Link>
       )}
-      <Heading>{clientId ? "External athlete" : "External athletes"}</Heading>
+      <Heading>{clientId ? "External customer" : "External customers"}</Heading>
       <SessionActorBoundary>
         {(identity) => (
           <Workspace
@@ -96,7 +96,7 @@ function Workspace({
       .catch(() => {
         if (active)
           setMessage(
-            "Athlete records could not be verified. Reload to try again.",
+            "Customer records could not be verified. Reload to try again.",
           );
       });
     return () => {
@@ -135,7 +135,7 @@ function Workspace({
     }
   }
   function saved(c: ExternalClient) {
-    setMessage("Athlete saved.");
+    setMessage("Customer saved.");
     if (detail) {
       setDetail({ ...detail, client: c });
       setVersion((v) => v + 1);
@@ -204,7 +204,7 @@ function Workspace({
       } else {
         setUnknown(true);
         setMessage(
-          "Invitation outcome is unverified. Retry this exact action before editing the athlete or sending another invitation.",
+          "Invitation outcome is unverified. Retry this exact action before editing the customer or sending another invitation.",
         );
       }
     } catch {
@@ -221,7 +221,7 @@ function Workspace({
     <>
       {message && <p role="status">{message}</p>}
       {!page && !detail && !message && (
-        <p role="status">Loading athlete records…</p>
+        <p role="status">Loading customer records…</p>
       )}
       {page && (
         <>
@@ -231,7 +231,7 @@ function Workspace({
           </p>
           <ClientForm onSaved={saved} onPendingChange={pendingChanged} />
           <div className="session-type-list">
-            {page.items.length === 0 && <p>No external athletes yet.</p>}
+            {page.items.length === 0 && <p>No external customers yet.</p>}
             {page.items.map((client) => (
               <article className="session-type-card" key={client.id}>
                 <div>
@@ -244,7 +244,7 @@ function Workspace({
                     {client.email ?? "No email added"} ·{" "}
                     {client.linkedProfileId
                       ? "Joined MovX"
-                      : "External athlete"}
+                      : "External customer"}
                   </p>
                 </div>
                 <Link href={`/coach/athletes/external/${client.id}`}>
@@ -255,7 +255,7 @@ function Workspace({
           </div>
           {page.next && (
             <button disabled={busy} onClick={() => void more()}>
-              Load more athletes
+              Load more customers
             </button>
           )}
         </>
@@ -265,8 +265,8 @@ function Workspace({
           <h2 className="external-client-name">{c.name}</h2>
           <p>
             {c.linkedProfileId
-              ? "This athlete joined MovX. Their shared session records are available in My training."
-              : "Only you can see this athlete’s records until they accept an invitation."}
+              ? "This customer joined MovX. Their shared session records are available in My bookings."
+              : "Only you can see this customer’s records until they accept an invitation."}
           </p>
           {!c.linkedProfileId && !clientPending && (
             <Link
@@ -287,12 +287,12 @@ function Workspace({
           <section
             id="external-athlete-invitation"
             className="session-type-editor external-client-invitation"
-            aria-label="Athlete invitation"
+            aria-label="Customer invitation"
           >
             <h2>
               {c.linkedProfileId
                 ? "Connected to MovX"
-                : "Invite athlete to MovX"}
+                : "Invite customer to MovX"}
             </h2>
             {c.linkedProfileId ? (
               <p>
@@ -313,8 +313,8 @@ function Workspace({
                   </p>
                 ) : (
                   <p>
-                    Add an email in Athlete details above, then choose Save
-                    athlete details to enable invitations.
+                    Add an email in Customer details above, then choose Save
+                    customer details to enable invitations.
                   </p>
                 )}
                 <div className="session-type-toolbar">
@@ -330,7 +330,7 @@ function Workspace({
                     }
                     onClick={() => sendInvitation(inv ? "resend" : "send")}
                   >
-                    {inv ? "Resend invitation" : "Invite athlete"}
+                    {inv ? "Resend invitation" : "Invite customer"}
                   </button>
                   {inv?.status === "pending" && (
                     <button
@@ -344,8 +344,8 @@ function Workspace({
                   )}
                 </div>
                 <p>
-                  Invitations use the saved email above. Save any edited athlete
-                  details before sending or resending.
+                  Invitations use the saved email above. Save any edited
+                  customer details before sending or resending.
                 </p>
                 {inv && (
                   <p>
@@ -379,7 +379,7 @@ function Workspace({
           </section>
           <section
             className="session-type-editor"
-            aria-label="Athlete session history"
+            aria-label="Customer session history"
           >
             <h2>Sessions & notes</h2>
             <p>

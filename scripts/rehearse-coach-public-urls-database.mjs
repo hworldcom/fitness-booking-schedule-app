@@ -11,6 +11,10 @@ const container = LOCAL_SUPABASE_DATABASE_CONTAINER;
 const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
 const created = [];
 const target = "20261018000600_public_coach_usernames.sql";
+const releaseTarget = "20261220000100_release_previous_coach_usernames.sql";
+const modes = process.argv.includes("--release-only")
+  ? ["upgrade"]
+  : ["fresh", "upgrade"];
 const migrations = readdirSync("supabase/migrations")
   .filter((file) => file.endsWith(".sql") && file <= target)
   .sort();
@@ -88,7 +92,7 @@ function run(database, files) {
   process.stdout.write(output);
 }
 try {
-  for (const mode of ["fresh", "upgrade"]) {
+  for (const mode of modes) {
     const database = `dev0331_${suffix}_${mode}`;
     docker(["createdb", "-U", "supabase_admin", "-O", "postgres", database]);
     created.push(database);
@@ -159,6 +163,44 @@ try {
       ]);
       console.log(
         `Passed current shared regressions with prerequisites through ${peerTarget}.`,
+      );
+    } else {
+      for (const file of readdirSync("supabase/migrations")
+        .filter(
+          (name) =>
+            name.endsWith(".sql") && name > target && name < releaseTarget,
+        )
+        .sort())
+        psql(database, readFileSync("supabase/migrations/" + file, "utf8"));
+      const registry = "select to_jsonb(h) from app.coach_public_handles h";
+      const currentHandles = `${registry} where h.profile_id is null or exists (select 1 from app.account_personal_details d where d.profile_id=h.profile_id and d.username=h.username) order by h.username;`;
+      const allHandles = `${registry} order by h.username;`;
+      const expected = psql(database, currentHandles);
+      const original = psql(database, allHandles);
+      assert.notEqual(
+        expected,
+        original,
+        "The historical fixture has rename aliases to release.",
+      );
+      const before = psql(database, preservation);
+      const releaseSql = readFileSync(
+        "supabase/migrations/" + releaseTarget,
+        "utf8",
+      );
+      assert.equal(
+        psql(
+          database,
+          `savepoint before_release;\n${releaseSql}\nrollback to before_release;\n${allHandles}`,
+        ),
+        original,
+        "Rolling back the migration must preserve its previous aliases.",
+      );
+      psql(database, releaseSql);
+      assert.equal(psql(database, allHandles), expected);
+      assert.equal(psql(database, preservation), before);
+      run(database, ["tests/database/coach-public-url-rename.test.ts"]);
+      console.log(
+        `Passed upgrade preservation and username release checks through ${releaseTarget}.`,
       );
     }
   }

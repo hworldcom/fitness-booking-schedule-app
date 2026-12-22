@@ -7,6 +7,10 @@ import { profileInitials } from "@/auth/profile-presentation";
 import type { CoachProjection } from "@/domain/coaches";
 import { isProfileImageMutationSnapshot } from "@/profile-images/contracts";
 import { ProfileImageUploader } from "@/features/profile/profile-image-uploader";
+import {
+  bookingSiteDraftImageFile,
+  useBookingSiteDraft,
+} from "./booking-site-draft";
 
 export function CoachPictureSettings({
   coach,
@@ -18,6 +22,8 @@ export function CoachPictureSettings({
   onImageChange: (imageUrl: string | null) => void;
 }) {
   const { actor, refreshActor } = useActor();
+  const bookingSiteDraft = useBookingSiteDraft();
+  const logo = publicationAllowed ? bookingSiteDraft?.logo : null;
   const scope =
     actor.status === "authorized"
       ? `${actor.demoRun.slug}:${actor.profile.slug}`
@@ -113,6 +119,12 @@ export function CoachPictureSettings({
               Add an account picture in your personal profile to use it here.
             </p>
           )}
+          {shared && logo && (
+            <p>
+              Stop using your account picture to save the logo from your
+              booking site draft.
+            </p>
+          )}
           <div className="profile-image-uploader-actions">
             {shared ? (
               <>
@@ -165,6 +177,15 @@ export function CoachPictureSettings({
           displayName={coach.displayName}
           initials={profileInitials(coach.displayName)}
           kind="coach"
+          draftImage={
+            logo && bookingSiteDraft
+              ? {
+                  url: logo,
+                  toFile: () => bookingSiteDraftImageFile(logo),
+                  discard: () => bookingSiteDraft.setLogo(null),
+                }
+              : undefined
+          }
           onImageChange={onImageChange}
         />
       )}

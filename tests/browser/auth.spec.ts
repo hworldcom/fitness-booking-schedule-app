@@ -45,7 +45,7 @@ test("password-first entry offers registration and recovery while public browsin
     await expect(
       page
         .locator(".public-mobile-panel")
-        .getByRole("button", { name: "Assistant" }),
+        .getByRole("button", { name: "MovX AI" }),
     ).toBeVisible();
     await menu.click();
   }

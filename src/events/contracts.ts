@@ -11,6 +11,7 @@ import type { SessionType } from "@/domain/session-types";
 export type EventSearch = Record<string, string | string[] | undefined>;
 
 export type EventFilters = Readonly<{
+  week?: string;
   discipline: CoachDiscipline | null;
   sessionTypeId?: string | null;
   location: string;
@@ -38,6 +39,8 @@ export type CoachEventContext = Readonly<{
   canDraft: boolean;
   sessionTypes?: readonly SessionType[];
   canPublish: boolean;
+  supportsRecurring?: boolean;
+  supportsCommunityAudience?: boolean;
   disciplines: readonly CoachDiscipline[];
   locations: readonly { id: string; name: string; label: string }[];
 }>;

@@ -43,6 +43,7 @@ import { CoachMediaGallery } from "./coach-media-gallery";
 import { ProfileEditDrawer } from "./profile-edit-drawer";
 import type { ProfileEditField } from "./profile-edit-region";
 import { profilePreviewWebsite } from "./profile-edit-preview";
+import { useBookingSiteDraft } from "../booking-site-draft";
 import "./profile-edit-canvas.css";
 
 type Presentation = Omit<
@@ -183,6 +184,7 @@ function ScopedCanvas({
   const revokeMediaAccess = useCallback(() => setMediaAccessLost(true), []);
   const [portrait, setPortrait] = useState<CoachPortraitOverride | null>(null);
   const [savedOnly, setSavedOnly] = useState(false);
+  const bookingSiteDraft = useBookingSiteDraft();
   const [panel, setPanel] = useState<Panel | null>(null);
   const [field, setField] = useState<string | null>(null);
   const requestedEdit = useRef<"content" | "rate" | null>(null);
@@ -230,7 +232,8 @@ function ScopedCanvas({
     details.editing ||
     !!website?.content.editing ||
     !!website?.rate.editing ||
-    mediaPending;
+    mediaPending ||
+    !!(bookingSiteDraft?.cover || bookingSiteDraft?.logo || bookingSiteDraft?.address);
   useEffect(() => {
     const refresh = () => router.refresh();
     window.addEventListener("focus", refresh);
@@ -290,6 +293,7 @@ function ScopedCanvas({
   const previewCoach = {
     ...savedCoach,
     ...(!savedOnly && details.editing ? details.draft : details.saved),
+    ...(!savedOnly && bookingSiteDraft?.logo ? { portraitUrl: bookingSiteDraft.logo } : {}),
   };
   const previewWebsite = profilePreviewWebsite(
     website,
@@ -446,6 +450,21 @@ function ScopedCanvas({
           </p>
         </div>
         <div className="profile-canvas-actions">
+          {!savedOnly && bookingSiteDraft?.cover && (
+            <button type="button" className="button secondary" onClick={() => open("banner")}>
+              Edit cover draft
+            </button>
+          )}
+          {!savedOnly && bookingSiteDraft?.logo && (
+            <button type="button" className="button secondary" onClick={() => open("portrait")}>
+              Edit logo draft
+            </button>
+          )}
+          {!savedOnly && bookingSiteDraft?.address && (
+            <button type="button" className="button secondary" onClick={() => open("locations")}>
+              Review suggested address
+            </button>
+          )}
           <button
             type="button"
             className="button secondary"
@@ -501,6 +520,7 @@ function ScopedCanvas({
         }}
         ownProfile
         ownerPreview
+        draftBannerUrl={savedOnly ? null : bookingSiteDraft?.cover}
         onEdit={savedOnly ? undefined : edit}
         sectionControls={
           savedOnly
@@ -549,7 +569,7 @@ function ScopedCanvas({
               </div>
             </header>
             {presentation?.marketplace ?? (
-              <section id="private-schedule" role="status">
+              <section id="private-schedule" role="status" tabIndex={-1}>
                 <h3>Public schedule is not available</h3>
                 <p>
                   {savedCoach.visibility === "hidden"
@@ -669,6 +689,8 @@ function ScopedCanvas({
               gyms={gyms}
               searchConfiguration={locationSearchConfiguration}
               publicationAllowed
+              suggestedAddress={bookingSiteDraft?.address ?? undefined}
+              onClearSuggestion={() => bookingSiteDraft?.setAddress(null)}
             />
           </div>
         </div>

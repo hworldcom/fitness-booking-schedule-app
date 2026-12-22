@@ -232,3 +232,153 @@
   padding: 0;
   min-width: 0;
 }
+
+.events-heading.coach-activities-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.coach-activities-heading h1 {
+  min-width: 0;
+  margin: 0;
+}
+.coach-event-create-page {
+  width: min(1060px, 100%);
+  padding: clamp(8px, 2vw, 24px) clamp(0px, 2.7vw, 32px) 42px;
+}
+.coach-event-create-heading {
+  margin-bottom: 24px;
+}
+.coach-event-create-heading h1 {
+  margin: 0;
+  font: 800 clamp(18px, 2.2vw, 26px) / 1.14 var(--font-display);
+  letter-spacing: -0.035em;
+}
+.coach-event-creation .coach-event-editor-panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.coach-event-creation .coach-event-draft-fields > .coach-event-input-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 9px;
+  align-items: center;
+  margin-bottom: 10px;
+  padding: 3px 12px;
+  background: #f5edf9;
+  border: 1px solid #ede1f2;
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.coach-event-input-row svg {
+  color: #693484;
+}
+.coach-event-creation .coach-event-input-row select {
+  min-height: 40px;
+  padding: 7px 4px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+.coach-event-creation .coach-event-editor-actions {
+  margin: 0;
+}
+.coach-event-creation .session-creation-weekdays {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.coach-event-creation .session-creation-weekdays legend {
+  margin-bottom: 6px;
+  font-weight: 650;
+}
+.coach-event-creation .session-creation-weekdays label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  min-height: 36px;
+  border: 1px solid var(--coach-shell-border, var(--line));
+  border-radius: 9px;
+  font-size: 13px;
+}
+.coach-event-creation .session-creation-weekdays label:has(input:checked) {
+  background: #f0e2f8;
+}
+.coach-event-creation .session-creation-weekdays input[type="checkbox"] {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #693484;
+}
+.coach-event-cover-note {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px dashed #dacae1;
+  border-radius: 14px;
+  color: var(--ink);
+}
+.coach-event-cover-note svg {
+  flex-shrink: 0;
+  color: #693484;
+}
+.coach-event-cover-note p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.coach-event-editor-panel {
+  padding: clamp(14px, 2.4vw, 24px);
+  background: #fffdfa;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.coach-event-editor-panel .session-creation-controls {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.coach-event-editor-panel .coach-event-draft-fields > label {
+  margin-bottom: 14px;
+}
+.coach-event-editor-panel label.session-creation-title input {
+  padding: 4px 0 9px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.coach-event-editor-actions {
+  gap: 10px;
+  margin: 14px 0 6px;
+}
+.coach-event-editor-actions button:last-of-type {
+  flex: 1;
+}
+.coach-event-editor-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .coach-event-create-heading {
+    margin-bottom: 14px;
+  }
+  .coach-event-editor-panel .session-creation-formats :is(a, span),
+  .coach-event-editor-panel .session-creation-audience summary {
+    padding-inline: 8px;
+  }
+}

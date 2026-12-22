@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import {
   publicCoachPathsRecord,
   publicCoachHandleRecord,
@@ -12,6 +13,7 @@ import type {
   CoachDirectoryFilters,
   CoachEditorState,
   CoachProfileInput,
+  CoachProjection,
   CoachTrainingLocationInput,
   PublicCoachProfileState,
 } from "@/domain/coaches";
@@ -22,6 +24,7 @@ import {
   filterCoachDirectoryDisciplines,
 } from "@/domain/coaches";
 import { withAuthorizedActor } from "@/server/authorization/service";
+import { authorizedActorScope } from "@/server/authorization/contracts";
 import { currentActorProjection } from "@/server/db/authorization/repository";
 import {
   CoachAvailabilityConflictError,
@@ -61,6 +64,7 @@ import { directoryAreaLabel } from "./directory-area";
 import { directoryGroupCoachSlugs } from "./directory-groups";
 import { publicGroupSessions } from "@/server/group-sessions/service";
 import { parseGroupSessionResult } from "@/domain/group-sessions";
+import { coachProfileHref } from "@/domain/coach-public-url";
 
 function canPrepareCoachProfile(status: string) {
   return (
@@ -176,6 +180,8 @@ export async function currentCoachEditor(): Promise<CoachEditorState> {
     return Object.freeze({
       coach,
       gyms,
+      actorScope: authorizedActorScope(actor),
+      actorIdentity: [owner.profileSlug, owner.runSlug, owner.role].join(":"),
       ownerDisplayName: owner.displayName,
       coachAccess: owner.coachAccess,
       applicationContact:
@@ -201,22 +207,111 @@ export async function currentCoachAccess() {
   });
 }
 
+function existingBookingSiteLocation(coach: CoachProjection) {
+  const { location, timezone, selectedGymId } = coach;
+  const geocoded = location.source === "permanent-geocoding";
+  return {
+    timezone,
+    selectedGymId,
+    independentLocation: location.kind === "independent" ? {
+      label: location.label,
+      latitude: location.latitude,
+      longitude: location.longitude,
+      source: geocoded ? "permanent-geocoding" : "manual",
+      provider: geocoded ? location.provider : null,
+    } : null,
+  } satisfies Pick<CoachProfileInput, "timezone" | "selectedGymId" | "independentLocation">;
+}
+
+function bookingSiteVersion(coach: CoachProjection) {
+  return createHash("sha256")
+    .update(JSON.stringify([
+      coach.displayName,
+      coach.bio,
+      [...coach.disciplines].sort(),
+      coach.primaryLocationId,
+      existingBookingSiteLocation(coach),
+    ]))
+    .digest("hex");
+}
+
+export async function publishOwnedBookingSite(scope: string, version: string | null) {
+  const result = await withAuthorizedActor(async (transaction, actor) => {
+    if (authorizedActorScope(actor) !== scope)
+      return { status: "forbidden" as const };
+    const owner = await currentActorProjection(transaction, actor);
+    if (!canOperateCoachSchedule(owner.coachAccess.status))
+      return { status: "forbidden" as const };
+    const coach = await currentOwnedCoachProfileRecord(transaction, actor);
+    const confirmedVenue = coach?.locations.some((location) =>
+      location.id === coach.primaryLocationId &&
+      location.status === "active" &&
+      Boolean(location.location.confirmedAt),
+    );
+    if (!coach || !owner.coachPortrait || !confirmedVenue)
+      return { status: "details-required" as const };
+    if (coach.visibility !== "visible" && bookingSiteVersion(coach) !== version)
+      return { status: "conflict" as const };
+
+    const slug = coach.visibility === "visible" ? coach.slug : await upsertOwnedCoachProfileRecord(transaction, {
+      ...existingBookingSiteLocation(coach),
+      displayName: coach.displayName,
+      bio: coach.bio,
+      disciplines: coach.disciplines,
+      visibility: "visible",
+      marketplaceListed: false,
+    });
+    return { status: "published" as const, slug, profileId: actor.profileId };
+  }, { isolationLevel: "repeatable read" });
+  if (result.status !== "authorized") return { status: result.status };
+  if (result.value.status !== "published") return result.value;
+
+  const { slug, profileId } = result.value;
+  const url = await confirmedPublicBookingSitePath(slug, profileId);
+  return url ? { status: "live" as const, slug, url } : { status: "unavailable" as const };
+}
+
+export async function confirmedPublicBookingSitePath(slug: string, profileId: string) {
+  try {
+    const coach = await publicCoachProfileRecord(slug);
+    if (coach?.profileId !== profileId) return null;
+    const handle = await publicCoachHandleRecord(slug, true);
+    return coachProfileHref({ slug, publicPath: handle?.publicPath });
+  } catch {
+    return null;
+  }
+}
+
 export async function saveOwnedCoachProfile(
   input: CoachProfileInput,
   contact?: Readonly<{
     details: CoachApplicationContactDetails;
     expectedRevision: number;
   }>,
+  setupScope?: string,
 ) {
   try {
     const result = await withAuthorizedActor(
       async (transaction, actor) => {
         const owner = await currentActorProjection(transaction, actor);
+        let profileInput = input;
+        if (setupScope !== undefined) {
+          if (
+            setupScope !== authorizedActorScope(actor) ||
+            !canOperateCoachSchedule(owner.coachAccess.status)
+          )
+            return { outcome: "setup-access-changed" as const };
+          const current = await currentOwnedCoachProfileRecord(transaction, actor);
+          if (current?.visibility === "visible")
+            return { outcome: "setup-already-public" as const };
+          profileInput = { ...input, visibility: "hidden" };
+          if (current) profileInput = { ...profileInput, ...existingBookingSiteLocation(current) };
+        }
         if (!canPrepareCoachProfile(owner.coachAccess.status)) {
           return Object.freeze({ outcome: "application-required" as const });
         }
         if (
-          input.visibility === "visible" &&
+          profileInput.visibility === "visible" &&
           !canOperateCoachSchedule(owner.coachAccess.status)
         ) {
           return Object.freeze({ outcome: "approval-required" as const });
@@ -234,15 +329,21 @@ export async function saveOwnedCoachProfile(
                 contact.expectedRevision,
               )
             : undefined;
+        const slug = await upsertOwnedCoachProfileRecord(transaction, profileInput);
+        const savedSite = setupScope === undefined ? null : await currentOwnedCoachProfileRecord(transaction, actor);
+        if (setupScope !== undefined && !savedSite)
+          throw new Error("Could not read the saved booking site draft");
         return Object.freeze({
           outcome: "saved" as const,
-          slug: await upsertOwnedCoachProfileRecord(transaction, input),
+          slug,
+          bookingSiteVersion: savedSite ? bookingSiteVersion(savedSite) : undefined,
           contactRevision,
         });
       },
       {
         rethrow: (error) =>
           error instanceof CoachApplicationContactConflictError,
+        isolationLevel: setupScope === undefined ? undefined : "repeatable read",
       },
     );
     if (result.status !== "authorized") return result;

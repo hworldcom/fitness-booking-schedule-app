@@ -64,7 +64,7 @@ export async function POST(request: Request) {
       "/coach",
       "/coach/athletes",
       "/connections",
-      "/my-coaches",
+      "/my-communities",
     ])
       revalidatePath(path);
   return externalResponse(result);

@@ -11,6 +11,7 @@ import type { ActorDatabaseTransaction } from "@/server/db/authorization/reposit
 import { currentOwnedCoachProfileRecord } from "@/server/db/coaches/repository";
 import {
   groupSessionCommandRecord,
+  groupSessionCreationCapabilities,
   GroupSessionConflictError,
 } from "@/server/db/group-sessions/repository";
 import { ownedEventBannerRecord } from "@/server/db/group-sessions/banner-repository";
@@ -37,11 +38,14 @@ async function withOwner<T>(
           return { status: "forbidden" as const };
         const coach = await currentOwnedCoachProfileRecord(tx, actor);
         if (!coach) return { status: "forbidden" as const };
+        const features = await groupSessionCreationCapabilities(tx);
         const context: CoachEventContext = {
           scope,
           identity: [owner.profileSlug, owner.runSlug, owner.role].join(":"),
           sessionTypes: await ownedSessionTypes(tx, actor, true),
           canDraft: ["approved", "demo"].includes(owner.coachAccess.status),
+          supportsRecurring: features?.recurring === true,
+          supportsCommunityAudience: features?.community === true,
           canPublish:
             coach.visibility === "visible" &&
             ["approved", "demo"].includes(owner.coachAccess.status),
@@ -124,7 +128,12 @@ export async function changeOwnedGroupEvent(
   let bannerPaths: string[] = [];
   const result = await withOwner(async (tx, context) => {
     if (
-      (mutation.action === "save-draft" && !context.canDraft) ||
+      (mutation.action === "save-draft" &&
+        (!context.canDraft ||
+          (mutation.args.recurrence !== undefined &&
+            !context.supportsRecurring) ||
+          (mutation.args.audience !== undefined &&
+            !context.supportsCommunityAudience))) ||
       ([
         "publish",
         "confirm",

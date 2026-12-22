@@ -94,6 +94,29 @@ function fixture() {
   };
 }
 
+test("gym description drafting admits an exact selected applicant without coach authority", async () => {
+  const f = fixture();
+  f.setAccess({ coachStatus: "not-applied" });
+  const draft = createSpeechAccess(f.config, f.ports, "gym-description");
+  const principal = await draft.authorize();
+  assert.equal(principal.workspace, "athlete");
+  assert.equal(await draft.revalidate(principal), principal);
+  await assert.rejects(
+    createSpeechAccess(f.config, f.ports, "description").authorize(),
+    { code: "denied" },
+  );
+  await assert.rejects(
+    createSpeechAccess(
+      { ...f.config, profiles: [] },
+      f.ports,
+      "gym-description",
+    ).authorize(),
+    { code: "denied" },
+  );
+  f.setAccess({ premium: false });
+  await assert.rejects(draft.revalidate(principal), { code: "denied" });
+});
+
 test("speech combines initial eligibility/budget and only checks current identity/access at playback", async () => {
   const f = fixture(),
     access = f.create(),
@@ -176,10 +199,8 @@ test("access detail timings are inclusive, content-free and preserve failures", 
   assert.equal(timing.snapshot().details?.["playback-auth"], 5);
 });
 
-test("speech denies initial expired/unverified/foreign/nonpremium/unapproved identities before readiness", async () => {
+test("speech denies expired, unverified and mismatched identities before readiness", async () => {
   const changes = [
-    (f: ReturnType<typeof fixture>) => f.setAccess({ premium: false }),
-    (f: ReturnType<typeof fixture>) => f.setAccess({ coachStatus: "pending" }),
     (f: ReturnType<typeof fixture>) =>
       f.setContext({ ...f.context(), session: { status: "signed-out" } }),
     (f: ReturnType<typeof fixture>) =>
@@ -203,14 +224,53 @@ test("speech denies initial expired/unverified/foreign/nonpremium/unapproved ide
   ];
   for (const change of changes) {
     const f = fixture();
+    const principal = await f.create().authorize();
     change(f);
-    await assert.rejects(f.create().authorize(), AssistantError);
+    await assert.rejects(f.create().authorize(principal.scope), AssistantError);
   }
 });
 
-test("fresh playback denies revoked Premium, coach, provider session and changed actor mapping", async () => {
+test("non-Premium customers get recorded voice and playback with current actor scope", async () => {
+  const f = fixture();
+  f.setAccess({ premium: false, coachStatus: "not-applied" });
+  const access = f.create();
+  const principal = await access.authorize();
+  assert.equal(principal.workspace, "athlete");
+  assert.equal(await access.ready(principal), "ready");
+  f.setAccess({ coachStatus: "pending" });
+  assert.equal(await access.revalidate(principal), principal);
+  f.setContext({ ...f.context(), session: { status: "signed-out" } });
+  await assert.rejects(access.revalidate(principal), AssistantError);
+});
+
+test("booking descriptions keep their separate approval, pilot and entitlement gates", async () => {
+  const f = fixture();
+  const description = createSpeechAccess(f.config, f.ports, "description");
+  const principal = await description.authorize();
+  f.setAccess({ premium: false });
+  await assert.rejects(description.revalidate(principal), AssistantError);
+  await assert.rejects(
+    createSpeechAccess(f.config, f.ports, "description").authorize(),
+    AssistantError,
+  );
+  f.setAccess({ premium: true });
+  await assert.rejects(
+    createSpeechAccess(
+      { ...f.config, profiles: [] },
+      f.ports,
+      "description",
+    ).authorize(),
+    AssistantError,
+  );
+  f.setAccess({ coachStatus: "pending" });
+  await assert.rejects(
+    createSpeechAccess(f.config, f.ports, "description").authorize(),
+    AssistantError,
+  );
+});
+
+test("fresh coach playback denies lost approval, provider session and changed actor mapping", async () => {
   const changes = [
-    (f: ReturnType<typeof fixture>) => f.setAccess({ premium: false }),
     (f: ReturnType<typeof fixture>) =>
       f.setAccess({ coachStatus: "suspended" }),
     (f: ReturnType<typeof fixture>) =>

@@ -94,7 +94,7 @@ test("authorized athlete and coach headers render only the account dropdown", ()
         html,
         pathname === "/profile/coach" && coachAccessStatus !== "not-applied"
           ? /href="\/profile"/
-          : /href="\/sessions\/calendar"/,
+          : /href="\/sessions"/,
       );
       assert.doesNotMatch(html, /Auth fallback|href="\/sign-in"/);
     }

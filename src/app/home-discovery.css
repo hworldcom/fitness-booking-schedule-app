@@ -379,8 +379,9 @@
 }
 .movx-hero .movx-search-form {
   display: flex;
+  align-items: center;
   gap: 4px;
-  width: min(100%, 450px);
+  width: min(100%, 520px);
   margin-inline: auto;
   padding: 4px;
   border: 1px solid #351641c9;
@@ -388,8 +389,9 @@
   background: #fffaff;
   box-shadow: 0 6px 21px #5517403b;
 }
-.movx-hero .movx-search-form input {
+.movx-hero .movx-search-form input[type="search"] {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
   padding: 0 clamp(10px, 3vw, 18px);
   border: 0;
@@ -401,6 +403,21 @@
 }
 .movx-hero .movx-search-form input::placeholder {
   color: #73617b;
+}
+.movx-hero .movx-search-area {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding-inline: clamp(7px, 2vw, 14px);
+  border-inline-start: 1px solid #e6d9eb;
+  color: var(--hero-ink);
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+.movx-hero .movx-search-area svg {
+  color: var(--hero-accent);
 }
 .movx-hero .movx-search {
   display: inline-flex;
@@ -520,9 +537,32 @@
     display: none;
   }
 }
+@media (max-width: 480px) {
+  .movx-hero .movx-search-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-radius: 24px;
+  }
+  .movx-hero .movx-search-form input[type="search"] {
+    grid-column: 1 / -1;
+    min-height: 44px;
+  }
+  .movx-hero .movx-search-area {
+    justify-self: start;
+    border-inline-start: 0;
+  }
+}
 @media (max-width: 355px) {
   .movx-hero h1 {
     font-size: 35px;
+  }
+  .movx-hero .movx-search-form input::placeholder {
+    font-size: 0.875rem;
+  }
+  .movx-hero .movx-search {
+    gap: 5px;
+    padding-inline: 9px;
+    font-size: 0.875rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -536,4 +576,36 @@
   .movx-hero .movx-motion-button {
     display: none;
   }
+}
+
+.movx-app-section {
+  width: min(960px, calc(100% - 32px));
+  margin: clamp(24px, 5vw, 56px) auto;
+  color: #27112f;
+}
+
+.movx-app-link {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: clamp(12px, 2vw, 20px);
+  border: 1px solid #e8d9ef;
+  border-radius: var(--radius);
+  padding: clamp(14px, 3vw, 24px);
+  background: #f8effc;
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 800;
+}
+
+.movx-app-link:hover {
+  background: #f1e4f8;
+}
+
+.movx-app-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--lime);
 }

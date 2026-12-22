@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { COACH_CALENDAR_HREF } from "@/domain/coach-workspace";
 import { coachEventHref } from "@/features/coach-events/contract";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -485,7 +486,7 @@ export function AvailabilityEditor({
           Your availability draft has been cleared. Reload and sign in with an
           authorized coach account.
         </p>
-        <Link className="button dark" href="/coach">
+        <Link className="button dark" href={COACH_CALENDAR_HREF}>
           Reload workspace
         </Link>
       </section>

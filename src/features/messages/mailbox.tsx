@@ -817,7 +817,7 @@ function Conversation({
             {details.bookingId
               ? detailsRole === "coach"
                 ? "View session"
-                : "View session in My training"
+                : "View session in My bookings"
               : "Review original request"}
             {detailsRole === "coach" ? " in Coach workspace" : ""}
           </Link>

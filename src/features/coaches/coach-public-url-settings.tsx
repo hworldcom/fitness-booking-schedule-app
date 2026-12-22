@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import {
   isCoachPublicHandleResult,
   type CoachPublicHandleResult,
@@ -11,15 +11,18 @@ import {
 export function CoachPublicUrlSettings({
   initial,
   visible,
+  embedded = false,
 }: {
   initial: CoachPublicHandleResult;
   visible: boolean;
+  embedded?: boolean;
 }) {
   const [result, setResult] = useState(initial);
   const [consent, setConsent] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
+  const heading = useId();
   async function request(confirm: boolean) {
     if (pending) return;
     setPending(true);
@@ -65,12 +68,42 @@ export function CoachPublicUrlSettings({
     event.preventDefault();
     void request(true);
   }
+  const confirmation = result.status === "ready" && result.username && (
+    <>
+      <p>
+        Your saved username is private until you confirm. Confirmation makes it
+        public when your approved coach profile is visible. Your existing coach
+        link keeps working until then.
+      </p>
+      <label className="coach-public-url-consent">
+        <input
+          type="checkbox"
+          checked={consent}
+          onChange={(event) => setConsent(event.target.checked)}
+          required={!embedded}
+          disabled={pending}
+        />{" "}
+        I agree to make @{result.username} my public coach username.
+      </label>
+      <p>
+        Changing your username replaces this link. Your old link stops opening
+        your page, and someone else can claim the old username.
+      </p>
+      <button
+        className="button dark"
+        type={embedded ? "button" : "submit"}
+        onClick={embedded ? () => void request(true) : undefined}
+        disabled={pending || !consent}
+      >
+        {pending ? "Confirming…" : "Confirm public URL"}
+      </button>
+    </>
+  );
   return (
-    <section
-      className="coach-public-url-settings"
-      aria-labelledby="coach-public-url-title"
-    >
-      <h3 id="coach-public-url-title">Your public coach URL</h3>
+    <section className="coach-public-url-settings" aria-labelledby={heading}>
+      <h3 id={heading} className={embedded ? "sr-only" : undefined}>
+        Your public coach URL
+      </h3>
       {result.status !== "ready" ? (
         <p role="status">
           Your public URL settings are unavailable. Save your coach profile
@@ -87,60 +120,46 @@ export function CoachPublicUrlSettings({
         </p>
       ) : (
         <>
-          <p className="coach-public-url-preview">
-            movx.club/@{result.username}
-          </p>
-          <p>
-            <Link href="/account?section=login-security">Change username</Link>
-            {" in Account → Login & security to change this URL."}
-          </p>
+          {!embedded && (
+            <>
+              <p className="coach-public-url-preview">
+                movx.club/@{result.username}
+              </p>
+              <p>
+                <Link href="/account?section=login-security">
+                  Change username
+                </Link>
+                {" in Account → Login & security to change this URL."}
+              </p>
+            </>
+          )}
           {result.confirmed ? (
             <>
               <p role="status">
                 Public username confirmed.{" "}
                 {visible
-                  ? "Your previous coach links open this URL."
+                  ? "Your booking page is available at this URL."
                   : "This URL becomes available when your approved profile is visible."}
               </p>
               {visible && (
                 <Link
                   className="button secondary"
                   href={`/@${result.username}`}
+                  target={embedded ? "_blank" : undefined}
+                  rel={embedded ? "noopener noreferrer" : undefined}
                 >
                   Open your public coach URL
                 </Link>
               )}
-              <p>Previous public usernames remain reserved to you.</p>
+              <p>
+                Changing your username replaces this link and makes the old
+                username available again.
+              </p>
             </>
+          ) : embedded ? (
+            confirmation
           ) : (
-            <form onSubmit={submit}>
-              <p>
-                Your saved username is private until you confirm. Confirmation
-                makes it public when your approved coach profile is visible.
-                Your existing coach link keeps working until then.
-              </p>
-              <label className="coach-public-url-consent">
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  onChange={(event) => setConsent(event.target.checked)}
-                  required
-                  disabled={pending}
-                />{" "}
-                I agree to make @{result.username} my public coach username.
-              </label>
-              <p>
-                Later changes update your URL; previous public usernames stay
-                reserved to you.
-              </p>
-              <button
-                className="button dark"
-                type="submit"
-                disabled={pending || !consent}
-              >
-                {pending ? "Confirming…" : "Confirm public URL"}
-              </button>
-            </form>
+            <form onSubmit={submit}>{confirmation}</form>
           )}
         </>
       )}

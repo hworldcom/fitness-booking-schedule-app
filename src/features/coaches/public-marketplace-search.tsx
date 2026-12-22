@@ -2,8 +2,9 @@
 
 import Form from "next/form";
 import Link from "next/link";
-import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { DirectorySearchRow } from "@/components/directory-search-row";
 import {
   COACH_DIRECTORY_QUERY_LIMIT,
   coachDirectoryDisciplines,
@@ -78,7 +79,7 @@ export function PublicMarketplaceSearch({
     view,
   );
   return (
-    <div className="explore-search-toolbar">
+    <div className="directory-search-toolbar">
       <Form
         ref={form}
         action="/explore"
@@ -93,33 +94,21 @@ export function PublicMarketplaceSearch({
           onSearch?.();
         }}
       >
-        <div className="explore-search-row">
-          <label htmlFor="explore-query" className="explore-search-input">
-            <Search size={19} aria-hidden="true" />
-            <span className="sr-only">Search coach or focus</span>
-            <input
-              id="explore-query"
-              type="search"
-              name="q"
-              defaultValue={searchFilters.query}
-              placeholder="Coach or training focus"
-              maxLength={COACH_DIRECTORY_QUERY_LIMIT}
-            />
-          </label>
-          <button
-            className="button dark explore-submit-search"
-            type="submit"
-            aria-label="Search coaches"
-          >
-            <Search size={17} aria-hidden="true" /> <span>Search</span>
-          </button>
-        </div>
-        <div className="explore-filter-row">
+        <DirectorySearchRow
+          id="explore-query"
+          name="q"
+          label="Search coach or focus"
+          placeholder="Coach or training focus"
+          defaultValue={searchFilters.query}
+          maxLength={COACH_DIRECTORY_QUERY_LIMIT}
+          submitLabel="Search coaches"
+        />
+        <div className="directory-filter-row">
           {children}
           <ExploreCategoryFilter
             initialSelection={coachDirectoryDisciplines(searchFilters)}
           />
-          <label className="explore-select-filter">
+          <label className="directory-select-filter">
             <span className="sr-only">Session type</span>
             <select
               name="session"
@@ -165,7 +154,7 @@ export function PublicMarketplaceSearch({
           )}
           {hasActiveFilters && (
             <Link
-              className="explore-clear-search"
+              className="directory-clear-search"
               aria-label="Clear search"
               href={clearHref}
               scroll={false}

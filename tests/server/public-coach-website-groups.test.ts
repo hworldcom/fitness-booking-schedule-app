@@ -3,8 +3,26 @@ import test from "node:test";
 import { loadCoachPublicGroups } from "@/server/coaches/public-website-groups";
 import type { GroupSession } from "@/domain/group-sessions";
 
-const group = (slug: string, id: string) =>
-  ({ id, coach: { slug } }) as GroupSession;
+const group = (slug: string, id: string, startsAt = "2026-10-19T17:00:00Z") =>
+  ({
+    id,
+    slug: id,
+    coach: { slug },
+    startsAt,
+    endsAt: new Date(Date.parse(startsAt) + 3600000).toISOString(),
+    title: "Footwork",
+    discipline: "Boxing",
+    intendedLevel: "All levels",
+    priceCents: 0,
+    currency: "EUR",
+    venue: { name: "Gym", label: "Berlin" },
+  }) as GroupSession;
+const dateSlugs = (
+  result: Awaited<ReturnType<typeof loadCoachPublicGroups>>,
+) =>
+  result.status === "ready"
+    ? result.sessions.map((session) => session.slug)
+    : null;
 test("coach groups match exact coach across public pages, never global or prefix matches", async () => {
   let calls = 0;
   const result = await loadCoachPublicGroups("mine", async (after) => {
@@ -17,10 +35,7 @@ test("coach groups match exact coach across public pages, never global or prefix
         };
   });
   assert.equal(calls, 2);
-  assert.deepEqual(result, {
-    status: "ready",
-    sessions: [group("mine", "first"), group("mine", "second")],
-  });
+  assert.deepEqual(dateSlugs(result), ["first", "second"]);
 });
 test("coach groups deduplicate in public order and stop after six exact matches", async () => {
   let calls = 0;
@@ -40,13 +55,10 @@ test("coach groups deduplicate in public order and stop after six exact matches"
     };
   });
   assert.equal(calls, 2);
-  assert.deepEqual(result, {
-    status: "ready",
-    sessions: [
-      group("mine", "first"),
-      ...Array.from({ length: 5 }, (_, i) => group("mine", `next-${i}`)),
-    ],
-  });
+  assert.deepEqual(dateSlugs(result), [
+    "first",
+    ...Array.from({ length: 5 }, (_, i) => `next-${i}`),
+  ]);
 });
 test("only an exhausted successful scan is verified empty; partial reads never become success", async () => {
   assert.deepEqual(
@@ -98,4 +110,31 @@ test("group failed, repeated-cursor and bounded-incomplete reads cannot claim no
     { status: "unavailable" },
   );
   assert.equal(calls, 20);
+});
+
+test("coach schedules use each dated link and allow an intervening one-date session", async () => {
+  const root = group("mine", "anchor");
+  const dates = [
+    { slug: "anchor", startsAt: root.startsAt, endsAt: root.endsAt },
+    {
+      slug: "wednesday",
+      startsAt: "2026-10-21T17:00:00Z",
+      endsAt: "2026-10-21T18:00:00Z",
+    },
+  ];
+  const result = await loadCoachPublicGroups("mine", async (cursor) =>
+    cursor
+      ? {
+          items: [group("mine", "tuesday", "2026-10-20T17:00:00Z")],
+          nextCursor: null,
+        }
+      : {
+          items: [{ ...root, seriesDates: dates }],
+          nextCursor: { id: root.id, at: root.startsAt },
+        },
+  );
+  assert.deepEqual(dateSlugs(result), ["anchor", "tuesday", "wednesday"]);
+  assert.ok(result.status === "ready");
+  assert.equal(result.sessions.at(-1)?.endsAt, dates[1].endsAt);
+  assert.equal("participantCount" in result.sessions[0], false);
 });

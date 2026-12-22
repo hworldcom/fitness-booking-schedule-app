@@ -102,7 +102,7 @@ test("Calendar routes select Calendar and client scheduling selects Bookings", (
       }),
     );
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
-    assert.match(html, /aria-current="page" href="\/coach"/);
+    assert.match(html, /aria-current="page" href="\/coach\?view=schedule"/);
   }
   assert.equal(
     selectedCoachWorkspaceDestination("/coach/bookings/new", []),
@@ -124,7 +124,7 @@ test("Calendar routes select Calendar and client scheduling selects Bookings", (
     assert.equal(selectedCoachWorkspaceDestination(path, []), null);
 });
 
-test("coach destinations separate Schedule, Bookings, My athletes and Events from Profile", () => {
+test("coach navigation starts with Activities, then Calendar, Bookings and Customers", () => {
   for (const active of [
     "schedule",
     "bookings",
@@ -143,23 +143,23 @@ test("coach destinations separate Schedule, Bookings, My athletes and Events fro
         viewValues: active === "bookings" ? ["bookings"] : [],
       }),
     );
-    const scheduleIndex = html.indexOf('href="/coach"');
+    const scheduleIndex = html.indexOf('href="/coach?view=schedule"');
     const bookingsIndex = html.indexOf('href="/coach?view=bookings"');
     const athletesIndex = html.indexOf('href="/coach/athletes"');
     const eventsIndex = html.indexOf('href="/coach/events"');
 
-    assert.ok(scheduleIndex >= 0);
+    assert.ok(eventsIndex >= 0);
     assert.doesNotMatch(html, /href="\/profile\/coach"/);
+    assert.ok(eventsIndex < scheduleIndex);
     assert.ok(scheduleIndex < bookingsIndex);
     assert.ok(bookingsIndex < athletesIndex);
-    assert.ok(athletesIndex < eventsIndex);
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
     assert.match(
       html,
       new RegExp(
         `aria-current="page" href="${
           active === "schedule"
-            ? "/coach"
+            ? "/coach\\?view=schedule"
             : active === "bookings"
               ? "/coach\\?view=bookings"
               : active === "athletes"

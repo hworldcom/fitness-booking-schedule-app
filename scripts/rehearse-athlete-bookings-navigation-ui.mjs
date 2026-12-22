@@ -64,7 +64,7 @@ try {
     path.join(scratch, "src/navigation-fixture.tsx"),
   );
   for (const route of [
-    "my-coaches",
+    "my-communities",
     "sessions",
     "sessions/calendar",
     "sessions/routine",
@@ -152,12 +152,16 @@ try {
       name: "Session type",
       exact: true,
     });
-    await page.goto(base + "/my-coaches");
+    await page.goto(base + "/my-communities");
     const bookings = mainNav.getByRole("link", {
-      name: "Bookings",
+      name: "My bookings",
       exact: true,
     });
     await expect(bookings).toBeVisible();
+    await expect(mainNav.getByRole("link")).toHaveCount(2);
+    await expect(mainNav.locator('[aria-current="page"]')).toHaveText(
+      "Communities",
+    );
     await bookings.focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
@@ -173,7 +177,7 @@ try {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(base + "/sessions");
     await expect(
-      page.getByRole("heading", { name: "Bookings", exact: true }),
+      page.getByRole("heading", { name: "My bookings", exact: true }),
     ).toBeVisible();
     await expect(sectionNav.getByRole("link")).toHaveCount(2);
     await sectionNav
@@ -181,16 +185,13 @@ try {
       .click();
     await expect(page).toHaveURL(base + "/sessions/groups");
     await expect(mainNav.locator('[aria-current="page"]')).toHaveText(
-      "Bookings",
+      "My bookings",
     );
     await page.goBack();
     await expect(sectionNav.locator('[aria-current="page"]')).toHaveText(
       "Private sessions",
     );
-    await mainNav
-      .getByRole("link", { name: "My training", exact: true })
-      .click();
-    await expect(page).toHaveURL(base + "/sessions/calendar");
+    await page.goto(base + "/sessions/calendar");
     await expect(sectionNav.getByRole("link")).toHaveCount(2);
     await expect(
       sectionNav.getByRole("link", { name: "Private sessions", exact: true }),
@@ -198,21 +199,18 @@ try {
     await sectionNav
       .getByRole("link", { name: "Plan routine", exact: true })
       .click();
-    await expect(mainNav.locator('[aria-current="page"]')).toHaveText(
-      "My training",
-    );
+    await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
     for (const [route, current] of [
-      ["/sessions", "Bookings"],
-      ["/sessions/groups", "Bookings"],
-      ["/sessions/calendar", "My training"],
-      ["/sessions/routine", "My training"],
-      ["/sessions/preview", "Bookings"],
+      ["/sessions", "My bookings"],
+      ["/sessions/groups", "My bookings"],
+      ["/sessions/calendar", null],
+      ["/sessions/routine", null],
+      ["/sessions/preview", "My bookings"],
     ]) {
       await page.goto(base + route);
-      await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(1);
-      await expect(mainNav.locator('[aria-current="page"]')).toHaveText(
-        current,
-      );
+      const selected = mainNav.locator('[aria-current="page"]');
+      await expect(selected).toHaveCount(current ? 1 : 0);
+      if (current) await expect(selected).toHaveText(current);
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth > innerWidth + 1,
@@ -229,7 +227,7 @@ try {
       }),
     ).toBeVisible();
     await expect(mainNav.locator('[aria-current="page"]')).toHaveText(
-      "Bookings",
+      "My bookings",
     );
     await sectionNav
       .getByRole("link", { name: "Group sessions", exact: true })
@@ -244,7 +242,7 @@ try {
     });
     await page.goto(base + "/sessions/20200000-0000-4000-8000-000000000001");
     await expect(mainNav.locator('[aria-current="page"]')).toHaveText(
-      "Bookings",
+      "My bookings",
     );
     const back = page.getByRole("link", { name: "← Bookings", exact: true });
     await expect(back).toBeVisible();

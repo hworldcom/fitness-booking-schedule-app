@@ -99,7 +99,8 @@ export async function assistantCommandHttp(
       signal,
       authorize(scope),
     );
-    if (principal.scope !== scope) throw new AssistantError("denied");
+    if (principal.scope !== scope || principal.workspace === "athlete")
+      throw new AssistantError("denied");
     const result = await assistantUntil(
       signal,
       command(principal, action, operation ?? null),

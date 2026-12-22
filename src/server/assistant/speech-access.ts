@@ -29,6 +29,7 @@ export type SpeechAccessPorts = {
 export function createSpeechAccess(
   config: AssistantConfig,
   ports: SpeechAccessPorts,
+  purpose: "assistant" | "description" | "gym-description" = "assistant",
 ) {
   const measure: SpeechAccessMeasure =
     ports.measure ?? ((_name, work) => work());
@@ -50,6 +51,30 @@ export function createSpeechAccess(
   const owned = (value: AssistantPrincipal) => {
     if (!principal || value !== principal) throw new AssistantError("denied");
     return principal;
+  };
+  const authorizeWorkspace = (
+    actor: AuthorizedActor,
+    access: Awaited<ReturnType<SpeechAccessPorts["inspect"]>>,
+    expected?: string,
+  ) => {
+    if (
+      purpose !== "assistant" &&
+      (!access.premium || !config.profiles.includes(actor.profileId))
+    )
+      throw new AssistantError("denied");
+    const value = assistantPrincipal(
+      config,
+      actor,
+      access.coachStatus,
+      expected,
+      purpose === "description"
+        ? "coach"
+        : purpose === "gym-description"
+          ? "athlete"
+          : undefined,
+    );
+    if (!value) throw new AssistantError("denied");
+    return value;
   };
   return {
     async authorize(expected?: string) {
@@ -73,15 +98,7 @@ export function createSpeechAccess(
       const access = await measure("initial-access", () =>
         ports.inspect(actor, true),
       );
-      const value = assistantPrincipal(
-        config,
-        actor,
-        access.coachStatus,
-        access.premium,
-      );
-      if (!value || (expected && expected !== value.scope))
-        throw new AssistantError("denied");
-      principal = Object.freeze(value);
+      principal = Object.freeze(authorizeWorkspace(actor, access, expected));
       state =
         access.budgetState === "ready"
           ? "ready"
@@ -122,14 +139,7 @@ export function createSpeechAccess(
       const access = await measure("playback-access", () =>
         ports.inspect(current.actor, false),
       );
-      const verified = assistantPrincipal(
-        config,
-        current.actor,
-        access.coachStatus,
-        access.premium,
-      );
-      if (!verified || verified.scope !== current.scope)
-        throw new AssistantError("denied");
+      authorizeWorkspace(current.actor, access, current.scope);
       return current;
     },
   };

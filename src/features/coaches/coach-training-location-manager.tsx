@@ -70,14 +70,17 @@ function LocationFields({
   location: currentLocation,
   gyms,
   searchConfiguration,
+  suggestedAddress,
 }: {
   location: CoachTrainingLocation | null;
   gyms: readonly CoachGymOption[];
   searchConfiguration: LocationSearchConfiguration;
+  suggestedAddress?: string;
 }) {
   const [location] = useState(currentLocation);
   const [kind, setKind] = useState<"gym" | "independent">(
-    location?.location.kind ?? (gyms.length > 0 ? "gym" : "independent"),
+    location?.location.kind ??
+      (gyms.length > 0 && !suggestedAddress ? "gym" : "independent"),
   );
   const [selectedGymId, setSelectedGymId] = useState(
     location?.selectedGymId ?? "",
@@ -173,6 +176,7 @@ function LocationFields({
                 : null
             }
             searchConfiguration={searchConfiguration}
+            suggestedAddress={suggestedAddress}
           />
         </>
       )}
@@ -183,12 +187,20 @@ function LocationFields({
 function AddLocationForm({
   gyms,
   searchConfiguration,
+  suggestedAddress,
+  onClearSuggestion,
 }: {
   gyms: readonly CoachGymOption[];
   searchConfiguration: LocationSearchConfiguration;
+  suggestedAddress?: string;
+  onClearSuggestion?: () => void;
 }) {
   const [state, formAction, pending] = useActionState(
-    createCoachTrainingLocationAction,
+    async (previous: CoachTrainingLocationActionState, data: FormData) => {
+      const next = await createCoachTrainingLocationAction(previous, data);
+      if (next.status === "saved" && suggestedAddress) onClearSuggestion?.();
+      return next;
+    },
     INITIAL_LOCATION_ACTION_STATE,
   );
   const [open, setOpen] = useState(false);
@@ -203,9 +215,11 @@ function AddLocationForm({
       {open && (
         <form action={formAction} className="coach-location-edit-form">
           <LocationFields
+            key={suggestedAddress ?? "manual"}
             location={null}
             gyms={gyms}
             searchConfiguration={searchConfiguration}
+            suggestedAddress={suggestedAddress}
           />
           <LocationActionResult state={state} />
           <button className="button dark" type="submit" disabled={pending}>
@@ -407,11 +421,15 @@ export function CoachTrainingLocationManager({
   gyms,
   searchConfiguration,
   publicationAllowed,
+  suggestedAddress,
+  onClearSuggestion,
 }: {
   coach: CoachProjection;
   gyms: readonly CoachGymOption[];
   searchConfiguration: LocationSearchConfiguration;
   publicationAllowed: boolean;
+  suggestedAddress?: string;
+  onClearSuggestion?: () => void;
 }) {
   const [deactivateState, deactivateAction, deactivating] = useActionState(
     deactivateCoachTrainingLocationAction,
@@ -476,7 +494,28 @@ export function CoachTrainingLocationManager({
         ))}
       </div>
 
-      <AddLocationForm gyms={gyms} searchConfiguration={searchConfiguration} />
+      {suggestedAddress && (
+        <div className="coach-location-provider-note">
+          <div>
+            <strong>Suggested address</strong>
+            <p>{suggestedAddress}</p>
+            <p>Open Add training location to confirm this address.</p>
+          </div>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={onClearSuggestion}
+          >
+            Discard suggestion
+          </button>
+        </div>
+      )}
+      <AddLocationForm
+        gyms={gyms}
+        searchConfiguration={searchConfiguration}
+        suggestedAddress={suggestedAddress}
+        onClearSuggestion={onClearSuggestion}
+      />
 
       {inactiveLocations.length > 0 && (
         <details className="coach-inactive-locations">

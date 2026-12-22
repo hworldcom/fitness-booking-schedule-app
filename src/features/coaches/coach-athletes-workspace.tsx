@@ -2,105 +2,92 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ClipboardList, UsersRound } from "lucide-react";
 import {
+  CUSTOMER_SECTIONS,
   coachAthletesHref,
   type CoachAthletesSection,
 } from "@/domain/coach-athletes-navigation";
-import {
-  ConnectionRequestCountProvider,
-  ConnectionRequestCountBadge,
-  ConnectionRequestCountRetry,
-  connectionRequestCountLabel,
-  useConnectionRequestCount,
-} from "@/features/connections/connection-request-count";
 
 export function CoachAthletesWorkspace({
   active,
   children,
   navigationDisabled = false,
   headingActions,
+  search,
+  showCommunity = true,
 }: {
   active: CoachAthletesSection;
   children?: ReactNode;
   navigationDisabled?: boolean;
   headingActions?: ReactNode;
+  search?: string;
+  showCommunity?: boolean;
 }) {
+  const showCommunityLink = showCommunity && active !== "members";
   return (
-    <ConnectionRequestCountProvider role="coach" viewKey={active}>
-      <div className="coach-workspace coach-athletes-workspace">
-        <header className="coach-workspace-header">
-          <div>
-            <span className="eyebrow">YOUR ATHLETES</span>
-            <h1>My athletes</h1>
+    <div className="coach-workspace coach-athletes-workspace">
+      <header className="coach-workspace-header">
+        <h1>Customers</h1>
+        {(headingActions || showCommunityLink) && (
+          <div className="coach-workspace-header-actions">
+            {showCommunityLink && (
+              <Link
+                href={coachAthletesHref("members")}
+                className="button secondary coach-customer-community-link"
+                aria-disabled={navigationDisabled || undefined}
+                tabIndex={navigationDisabled ? -1 : undefined}
+                onClick={(event) => {
+                  if (navigationDisabled) event.preventDefault();
+                }}
+              >
+                Community members
+              </Link>
+            )}
+            {headingActions}
           </div>
-          {headingActions && (
-            <div className="coach-workspace-header-actions">
-              {headingActions}
-            </div>
-          )}
-        </header>
-        <CoachAthletesNavigation
-          active={active}
-          navigationDisabled={navigationDisabled}
-        />
-        {children}
-      </div>
-    </ConnectionRequestCountProvider>
+        )}
+      </header>
+      <CoachAthletesNavigation
+        active={active}
+        navigationDisabled={navigationDisabled}
+        search={search}
+      />
+      {children}
+    </div>
   );
 }
 
 export function CoachAthletesNavigation({
   active,
   navigationDisabled = false,
+  search,
 }: {
   active: CoachAthletesSection;
   navigationDisabled?: boolean;
+  search?: string;
 }) {
-  const { count } = useConnectionRequestCount();
   return (
     <nav
       className="workspace-section-navigation"
-      aria-label="My athletes sections"
+      aria-label="Customer sections"
     >
-      {(
-        [
-          ["connected", "All athletes", UsersRound],
-          ["requests", "Connection requests", ClipboardList],
-        ] as const
-      ).map(([section, label, Icon]) => (
+      {CUSTOMER_SECTIONS.map(({ section, label }) => (
         <Link
           key={section}
-          href={coachAthletesHref(section)}
-          aria-current={
-            (
-              section === "connected"
-                ? active !== "requests"
-                : active === section
-            )
-              ? "page"
-              : undefined
-          }
-          aria-label={
-            section === "requests"
-              ? connectionRequestCountLabel(count)
-              : undefined
-          }
+          href={coachAthletesHref(section, search)}
+          aria-current={active === section ? "page" : undefined}
           aria-disabled={navigationDisabled || undefined}
           tabIndex={navigationDisabled ? -1 : undefined}
           onClick={(event) => {
-            if (navigationDisabled) {
-              event.preventDefault();
-              event.stopPropagation();
-            }
+            if (navigationDisabled) event.preventDefault();
           }}
         >
-          <Icon size={16} aria-hidden="true" />
           {label}
-          {section === "requests" && <ConnectionRequestCountBadge />}
+          {section === "membership" && (
+            <span className="workspace-section-count">Coming soon</span>
+          )}
         </Link>
       ))}
-      <ConnectionRequestCountRetry />
     </nav>
   );
 }

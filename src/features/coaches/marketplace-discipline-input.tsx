@@ -4,7 +4,7 @@ import { COACH_DISCIPLINES, type CoachDiscipline } from "@/domain/coaches";
 import {
   DISCIPLINE_SEARCH_PATTERN,
   marketplaceDiscipline,
-} from "./discipline-search-contract";
+} from "@/domain/coach-discipline-search";
 
 export function MarketplaceDisciplineInput({
   discipline,

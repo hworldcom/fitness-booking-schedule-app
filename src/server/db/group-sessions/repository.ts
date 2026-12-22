@@ -1,13 +1,14 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import {
+  parseGroupSeriesDates,
   parseGroupSessionResult,
   type GroupSessionCommand,
   type GroupResultMap,
   type PublicGroupQuery,
 } from "@/domain/group-sessions";
 import type { ActorDatabaseTransaction } from "../authorization/repository";
-import { withDatabaseConnection } from "../client";
+import { withDatabaseConnection, type DatabaseConnection } from "../client";
 
 export class GroupSessionConflictError extends Error {
   constructor(options?: ErrorOptions) {
@@ -58,14 +59,59 @@ export async function groupSessionCommandRecord<C extends GroupSessionCommand>(
     return translateConflict(error);
   }
 }
-export async function publicGroupSessionRecord(query: PublicGroupQuery) {
-  return withDatabaseConnection(async ({ db }) => {
+export async function groupSessionCreationCapabilities(
+  tx: ActorDatabaseTransaction,
+) {
+  const [capability] = await tx.execute<{
+    recurring: boolean;
+    community: boolean;
+  }>(
+    sql`select to_regclass('app.coach_group_series') is not null as recurring,
+      to_regprocedure('app.grouped_public_group_sessions(jsonb)') is not null
+      and to_regprocedure('app.viewer_can_access_coach_community(uuid,uuid)') is not null as community`,
+  );
+  return capability;
+}
+
+export async function publicGroupSessionRecord(
+  query: PublicGroupQuery,
+  transaction?: ActorDatabaseTransaction,
+) {
+  async function read(db: Pick<DatabaseConnection["db"], "execute">) {
+    const [capability] =
+      query.action === "list"
+        ? await db.execute<{ grouped: boolean }>(
+            sql`select to_regprocedure('app.grouped_public_group_sessions(jsonb)') is not null as grouped`,
+          )
+        : [];
+    if (query.action === "list" && query.args.week && !capability?.grouped)
+      throw new GroupSessionConflictError();
     const rows = await db.execute<{ result: unknown }>(
-      sql`select app.public_group_sessions(${query.action}::text,${JSON.stringify(query.args)}::jsonb) result`,
+      capability?.grouped
+        ? sql`select app.grouped_public_group_sessions(${JSON.stringify(query.args)}::jsonb) result`
+        : sql`select app.public_group_sessions(${query.action}::text,${JSON.stringify(query.args)}::jsonb) result`,
     );
     if (rows.length !== 1) throw new GroupSessionConflictError();
     return query.action === "list"
       ? parseGroupSessionResult("public-list", rows[0].result)
       : parseGroupSessionResult("public-detail", rows[0].result);
-  });
+  }
+  return transaction
+    ? read(transaction)
+    : withDatabaseConnection(({ db }) => read(db));
+}
+
+export async function publicGroupSeriesDatesRecord(
+  slug: string,
+  transaction?: ActorDatabaseTransaction,
+) {
+  async function read(db: Pick<DatabaseConnection["db"], "execute">) {
+    const [row] = await db.execute<{ dates: unknown }>(
+      sql`select app.public_group_series_dates(${slug}) as dates`,
+    );
+    return parseGroupSeriesDates(row?.dates);
+  }
+  return transaction
+    ? read(transaction)
+    : withDatabaseConnection(({ db }) => read(db));
 }

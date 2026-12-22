@@ -533,7 +533,7 @@ try {
     );
   }
   phase = "calendar views and request links";
-  await goto(base + "/coach");
+  await goto(base + "/coach?view=schedule");
   await expect(
     page
       .getByRole("navigation", { name: "Calendar views" })

@@ -126,3 +126,22 @@ export function currentApplicationProfile(
     connection,
   );
 }
+
+export function currentOrdinaryApplicationProfile(
+  authUserId: string,
+  authSessionId: string,
+  connection: DatabaseConnection,
+) {
+  return oneIdentity(
+    () => connection.queryClient<ApplicationIdentityRow[]>`
+    with ordinary_session as materialized (
+      select ${authUserId}::uuid as subject
+      where app.current_application_auth_purpose(
+        ${authUserId}::uuid, ${authSessionId}::uuid
+      ) = 'ordinary'
+    )
+    select identity.* from ordinary_session
+    cross join lateral app.current_application_identity(ordinary_session.subject) identity
+  `,
+  );
+}

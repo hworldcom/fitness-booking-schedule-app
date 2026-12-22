@@ -20,6 +20,7 @@ import {
   safeReturnTo,
 } from "@/auth/return-to";
 import { AssistantEntry } from "@/assistant/client/assistant-provider";
+import { isPublicCoachProfilePath } from "@/domain/coach-public-url";
 import { isNavigationHrefActive } from "@/domain/workspace-navigation";
 import { HeaderAccountControl } from "./header-account-control";
 import { NotificationBell } from "./notification-bell";
@@ -27,7 +28,7 @@ import { Brand } from "./ui";
 
 const browseLinks = [
   { href: "/explore", label: "Explore" },
-  { href: "/events", label: "Events" },
+  { href: "/create-community", label: "Create a community" },
 ];
 
 type PublicHeaderProps = {
@@ -75,10 +76,7 @@ function PublicNavigation({ pathname }: { pathname: string }) {
             <Building2 size={22} aria-hidden="true" />
             <span>
               <strong>Gyms &amp; studios</strong>
-              <small>
-                Talk to MovX about listing your venue and introducing your
-                coaches.
-              </small>
+              <small>Learn how to list your gym in Communities.</small>
             </span>
             <ArrowRight size={17} aria-hidden="true" />
           </a>
@@ -171,7 +169,8 @@ export function PublicHeader({
   messageBadge,
 }: PublicHeaderProps) {
   const { session } = useAuthSession();
-  const assistantInMenu = pathname === "/" || accountEntry;
+  const assistantInMenu =
+    pathname === "/" || accountEntry || isPublicCoachProfilePath(pathname);
   const showGetStarted =
     actor.status !== "authorized" &&
     session.status !== "signed-in" &&

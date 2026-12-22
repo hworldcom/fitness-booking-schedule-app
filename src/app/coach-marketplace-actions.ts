@@ -87,7 +87,7 @@ function resultFailure(
 
 function refreshScheduling() {
   revalidatePath("/sessions");
-  revalidatePath("/my-coaches");
+  revalidatePath("/my-communities");
   revalidatePath("/coach");
   revalidatePath("/coach/bookings/new");
   revalidatePath("/coach/athletes");

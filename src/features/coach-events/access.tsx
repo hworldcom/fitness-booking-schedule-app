@@ -24,14 +24,14 @@ export function CoachEventsAccess({
     return (
       <section className="coach-event-notice" role="alert">
         <p>
-          Your coach access is being checked or has changed. Private event
+          Your coach access is being checked or has changed. Private session
           details are hidden until verified.
         </p>
         <button
           className="button secondary"
           onClick={() => window.location.reload()}
         >
-          Reload Events
+          Reload Activities
         </button>
       </section>
     );
