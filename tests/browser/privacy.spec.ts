@@ -13,11 +13,11 @@ test("privacy notice is readable without JavaScript or an account", async ({
       page.getByRole("heading", { level: 1, name: "Privacy notice" }),
     ).toBeVisible();
     await expect(page.locator(".privacy-date")).toContainText(
-      "5 December 2026",
+      "22 December 2026",
     );
     await expect(page.locator(".privacy-date time")).toHaveAttribute(
       "datetime",
-      "2026-12-05",
+      "2026-12-22",
     );
     await expect(page.locator("#privacy-storage")).toContainText(
       "optional Home and Work locations",
@@ -33,6 +33,9 @@ test("privacy notice is readable without JavaScript or an account", async ({
     );
     await expect(page.locator("#privacy-providers")).toContainText(
       "local device voice",
+    );
+    await expect(page.locator("#privacy-providers")).toContainText(
+      "Vercel Web Analytics",
     );
     await expect(
       page.getByText("DRAFT FOR REVIEW", { exact: true }),
