@@ -147,13 +147,16 @@ export default nextConfig;`,
   );
   const communityControls = path.join(scratch, "src/app/coach/qa-community");
   await mkdir(communityControls, { recursive: true });
-  await writeFile(path.join(communityControls, "page.tsx"), `
+  await writeFile(
+    path.join(communityControls, "page.tsx"),
+    `
     import { CoachCommunity } from "@/features/coaches/website/coach-community";
     import { coachCommunityMembership } from "@/tests-fixtures/community-directories";
     import "@/features/coaches/website/public-coach-website.css";
     export default async function Page() {
       return <CoachCommunity slug="fixture-coach" pathname="/coach/qa-community" initial={await coachCommunityMembership("fixture-coach")} />;
-    }`);
+    }`,
+  );
   const rosterFile = path.join(
     scratch,
     "src/features/coaches/athlete-roster.tsx",
@@ -241,7 +244,9 @@ export default nextConfig;`,
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
   browser = await chromium.launch({ channel: "chrome", headless: true });
-  const widths = process.argv.includes("--mobile-only") ? [375, 320] : [1440, 375, 320];
+  const widths = process.argv.includes("--mobile-only")
+    ? [375, 320]
+    : [1440, 375, 320];
   const communityOnly = process.argv.includes("--community-only");
   for (const width of widths) {
     await rm(env.MOV288_UI_STORE, { force: true });
@@ -263,62 +268,124 @@ export default nextConfig;`,
       await page.waitForFunction(() => window.__mov288RosterReady === true);
     };
     async function checkCommunity() {
-      if (communityOnly) await page.goto(base + "/coach/athletes?section=members");
-      else await page.getByRole("link", { name: "Community members", exact: true }).press("Enter");
-      await expect(page.getByRole("region", { name: "Community members" })).toContainText("Fixture Community Member");
+      if (communityOnly)
+        await page.goto(base + "/coach/athletes?section=members");
+      else
+        await page
+          .getByRole("link", { name: "Community members", exact: true })
+          .press("Enter");
+      await expect(
+        page.getByRole("region", { name: "Community members" }),
+      ).toContainText("Fixture Community Member");
       const requests = page.getByRole("region", { name: "Join requests" });
       await expect(requests).toContainText("Fixture Join Request");
       await requests.getByRole("button", { name: "Approve" }).press("Enter");
       await expect(requests).toContainText("No pending join requests");
-      await expect(page.getByRole("region", { name: "Community members" })).toContainText("Fixture Join Request");
-      await expect(page.getByRole("link", { name: "Connection requests" })).toHaveCount(0);
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await expect(
+        page.getByRole("region", { name: "Community members" }),
+      ).toContainText("Fixture Join Request");
+      await expect(
+        page.getByRole("link", { name: "Connection requests" }),
+      ).toHaveCount(0);
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      );
       await cookie("fault", "community-unavailable");
       await page.reload();
-      await expect(page.getByRole("region", { name: "Community members" })).toContainText("We couldn’t verify your community members.");
+      await expect(
+        page.getByRole("region", { name: "Community members" }),
+      ).toContainText("We couldn’t verify your community members.");
       await cookie("fault", "none");
       await page.getByRole("link", { name: "Try again" }).press("Enter");
-      await expect(page.getByRole("region", { name: "Community members" })).toContainText("Fixture Community Member");
+      await expect(
+        page.getByRole("region", { name: "Community members" }),
+      ).toContainText("Fixture Community Member");
       await page.goto(base + "/coach/athletes?section=requests");
       await expect(page).toHaveURL(base + "/coach/athletes?section=members");
       await page.goto(base + "/my-coaches");
       await expect(page).toHaveURL(base + "/my-communities");
-      await expect(page.getByRole("heading", { name: "My communities" })).toBeVisible();
-      await expect(page.getByRole("link", { name: "Fixture Coach" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Leave community" })).toBeVisible();
-      await page.getByRole("link", { name: "Following", exact: true }).press("Enter");
-      await expect(page.getByRole("link", { name: "Followed Coach" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Unfollow" })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Communities", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Fixture Coach" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Leave community" }),
+      ).toBeVisible();
+      await page
+        .getByRole("link", { name: "Following", exact: true })
+        .press("Enter");
+      await expect(
+        page.getByRole("link", { name: "Followed Coach" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Unfollow" }),
+      ).toBeVisible();
       await page.goto(base + "/coach/qa-community");
-      await page.getByRole("button", { name: "Follow", exact: true }).press("Enter");
-      await expect(page.getByRole("button", { name: "Unfollow" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Join community" })).toBeVisible();
+      await page
+        .getByRole("button", { name: "Follow", exact: true })
+        .press("Enter");
+      await expect(
+        page.getByRole("button", { name: "Unfollow" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Join community" }),
+      ).toBeVisible();
       await page.getByRole("button", { name: "Join community" }).press("Enter");
-      await expect(page.getByRole("region", { name: "Coach community" }).getByRole("status")).toContainText("Request pending");
-      await page.getByRole("button", { name: "Withdraw request" }).press("Enter");
-      await expect(page.getByRole("button", { name: "Join community" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Unfollow" })).toBeVisible();
+      await expect(
+        page
+          .getByRole("region", { name: "Coach community" })
+          .getByRole("status"),
+      ).toContainText("Request pending");
+      await page
+        .getByRole("button", { name: "Withdraw request" })
+        .press("Enter");
+      await expect(
+        page.getByRole("button", { name: "Join community" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Unfollow" }),
+      ).toBeVisible();
       await page.goto(base + "/my-communities");
-      await expect(page.getByRole("link", { name: "Fixture Coach" })).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Fixture Coach" }),
+      ).toBeVisible();
 
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      );
       await cookie("actor", "other");
-      await page.waitForFunction(() => typeof window.__mov288AccountCheck === "function");
+      await page.waitForFunction(
+        () => typeof window.__mov288AccountCheck === "function",
+      );
       await page.evaluate(() => window.__mov288AccountCheck());
-      await expect(page.getByRole("link", { name: "Fixture Coach" })).toHaveCount(0);
-      await expect(page.getByRole("link", { name: "Reload My communities" })).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Fixture Coach" }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole("link", { name: "Reload My communities" }),
+      ).toBeVisible();
       await cookie("actor", "owner");
     }
     if (communityOnly) {
       await checkCommunity();
-      checks.push(`${width}: community approval, follow/request controls, account switch and legacy redirects`);
+      checks.push(
+        `${width}: community approval, follow/request controls, account switch and legacy redirects`,
+      );
       console.log("PASS " + checks.at(-1));
       await context.close();
       continue;
     }
     await open();
     await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(20);
-    const sections = page.getByRole("navigation", { name: "Customer sections" });
+    const sections = page.getByRole("navigation", {
+      name: "Customer sections",
+    });
     await expect(sections.getByRole("link")).toHaveText([
       "All",
       "Attendees",
@@ -341,26 +408,44 @@ export default nextConfig;`,
       .getByRole("button", { name: "Load more customers", exact: true })
       .click();
     await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(27);
-    await sections.getByRole("link", { name: "Attendees", exact: true }).press("Enter");
-    const groupCustomer = page.getByRole("article", { name: "Riley Group Customer" });
+    await sections
+      .getByRole("link", { name: "Attendees", exact: true })
+      .press("Enter");
+    const groupCustomer = page.getByRole("article", {
+      name: "Riley Group Customer",
+    });
     await expect(groupCustomer).toContainText("Attendee");
     await expect(groupCustomer.getByRole("link")).toHaveCount(0);
     await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(2);
-    await sections.getByRole("link", { name: "Community followers", exact: true }).press("Enter");
-    await expect(page.getByRole("article", { name: "Casey Community Follower" })).toBeVisible();
+    await sections
+      .getByRole("link", { name: "Community followers", exact: true })
+      .press("Enter");
+    await expect(
+      page.getByRole("article", { name: "Casey Community Follower" }),
+    ).toBeVisible();
     await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(1);
-    await sections.getByRole("link", { name: /Membership holders/ }).press("Enter");
-    await expect(page.getByRole("heading", { name: "Membership holders", exact: true })).toBeVisible();
+    await sections
+      .getByRole("link", { name: /Membership holders/ })
+      .press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Membership holders", exact: true }),
+    ).toBeVisible();
     await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(0);
-    await sections.getByRole("link", { name: "External customers", exact: true }).press("Enter");
+    await sections
+      .getByRole("link", { name: "External customers", exact: true })
+      .press("Enter");
     await page.waitForURL(/section=external/);
     await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(20);
     assert.equal(
       await page.getByRole("button", { name: "Connect", exact: true }).count(),
       0,
     );
-    await page.getByRole("searchbox", { name: "Search by name" }).fill("Another test");
-    await page.getByRole("button", { name: "Search", exact: true }).press("Enter");
+    await page
+      .getByRole("searchbox", { name: "Search by name" })
+      .fill("Another test");
+    await page
+      .getByRole("button", { name: "Search", exact: true })
+      .press("Enter");
     await page.waitForURL(/q=Another\+test/);
     await expect(page.locator(".coach-athlete-roster-row")).toHaveCount(1);
     await expect(external).toBeVisible();

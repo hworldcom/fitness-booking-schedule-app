@@ -94,9 +94,15 @@ async function GroupSessionsContent({ search }: { search: EventSearch }) {
     );
   return (
     <div className="group-history-page">
-      <Link href="/events" className="button dark">
+      <Link
+        href="/explore?format=group&format=event"
+        className="button secondary"
+      >
         Discover group sessions
       </Link>
+      <p className="customer-group-terms">
+        A reservation for a coach-led session may still need confirmation.
+      </p>
       {state.status !== "ready" ? (
         <EventsUnavailable href={href} />
       ) : (

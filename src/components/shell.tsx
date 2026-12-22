@@ -14,7 +14,6 @@ import {
   ArrowLeft,
   BriefcaseBusiness,
   BookOpenCheck,
-  CalendarCheck2,
   CalendarDays,
   House,
   Info,
@@ -32,6 +31,8 @@ import {
   hasCoachWorkspace as hasCoachWorkspaceNavigation,
   resolveWorkspaceView,
   workspaceHref,
+  workspaceLabel,
+  workspaceViewLabel,
   type WorkspaceView,
 } from "@/auth/workspace-view";
 import { useUnreadMessages } from "@/messages/use-unread-messages";
@@ -76,21 +77,15 @@ const coachProfileNavigation = {
   Icon: UserRound,
 };
 
-const clientNavigation = {
-  label: "My training",
-  href: "/sessions/calendar",
-  Icon: CalendarCheck2,
-};
-
 const myCommunitiesNavigation = {
-  label: "My communities",
+  label: "Communities",
   href: "/my-communities",
   Icon: UsersRound,
 };
 
 const athleteBookingsNavigation = {
-  label: "Bookings",
-  href: "/sessions",
+  label: workspaceLabel("athlete"),
+  href: workspaceHref("athlete"),
   Icon: BookOpenCheck,
 };
 
@@ -155,8 +150,6 @@ function allNavigationForActor(
           messagesNavigation,
         ]
       : [
-          publicNavigationBeforeAccount[0],
-          clientNavigation,
           athleteBookingsNavigation,
           myCommunitiesNavigation,
           messagesNavigation,
@@ -169,8 +162,8 @@ function allNavigationForActor(
   ].filter(
     ({ href }) =>
       (!isCoachWorkspacePath(path) &&
-        !isNavigationHrefActive(path, clientNavigation.href) &&
-        !isNavigationHrefActive(path, athleteBookingsNavigation.href) &&
+        !path.startsWith("/sessions/") &&
+        path !== "/sessions" &&
         !isNavigationHrefActive(path, myCommunitiesNavigation.href) &&
         !isNavigationHrefActive(path, accountProfileNavigation.href)) ||
       !["/explore", "/events", howItWorksNavigation.href].includes(href),
@@ -230,7 +223,7 @@ export function workspaceRoleLabel(
   switch (actor.coachAccessStatus) {
     case "approved":
     case "demo":
-      return view === "coach" ? "Coach view" : "Athlete view";
+      return workspaceViewLabel(view);
     case "suspended":
       return "Coach access limited";
     case "pending":
@@ -238,7 +231,7 @@ export function workspaceRoleLabel(
     case "rejected":
       return "Coach application needs changes";
     case "not-applied":
-      return "Athlete view";
+      return workspaceViewLabel("athlete");
   }
 }
 
@@ -304,7 +297,8 @@ export function MessageShell({
   const root = useRef<HTMLDivElement>(null);
   const profile = actor.status === "authorized" ? actor.profile : null;
   const view = useWorkspaceView(actor, "/messages");
-  const coachWorkspace = view === "coach";
+  const returnLabel =
+    view === "coach" ? "Coach workspace" : workspaceLabel(view);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -335,12 +329,10 @@ export function MessageShell({
               <Link
                 href={workspaceHref(view)}
                 className="messages-workspace-return"
-                aria-label={`Back to ${coachWorkspace ? "Coach workspace" : "My training"}`}
+                aria-label={`Back to ${returnLabel}`}
               >
                 <ArrowLeft size={16} aria-hidden="true" />
-                <span>
-                  {coachWorkspace ? "Coach workspace" : "My training"}
-                </span>
+                <span>{returnLabel}</span>
               </Link>
               <NotificationBell actor={actor} />
               <AccountMenu actor={actor} pathname="/messages" />
@@ -410,7 +402,7 @@ function WorkspaceShell({
         ? { href: sessionTypesPath, label: "Session types" }
         : { href: "/coach/events", label: "Activities" };
     return (
-      <div className="coach-creation-shell coach-shell-theme">
+      <div className="coach-creation-shell workspace-shell-theme">
         <a className="skip-link" href="#main-content">
           Skip to content
         </a>
@@ -469,7 +461,13 @@ function WorkspaceShell({
     actor.status === "authorized" &&
     (actor.coachAccessStatus === "approved" ||
       actor.coachAccessStatus === "demo");
-  const coachTheme = coachView ? " coach-shell-theme" : "";
+  const customerWorkspace =
+    isNavigationHrefActive(path, athleteBookingsNavigation.href) ||
+    isNavigationHrefActive(path, myCommunitiesNavigation.href);
+  const workspaceTheme =
+    coachView || customerWorkspace ? " workspace-shell-theme" : "";
+  const mobileTheme =
+    actor.status === "authorized" ? " workspace-shell-theme" : workspaceTheme;
 
   if (
     process.env.NODE_ENV === "development" &&
@@ -502,12 +500,17 @@ function WorkspaceShell({
         Skip to content
       </a>
       {!publicShell && (
-        <aside className={`sidebar authenticated-sidebar${coachTheme}`}>
+        <aside className={`sidebar authenticated-sidebar${workspaceTheme}`}>
           <div className="authenticated-sidebar-heading">
             <Link href="/" className="brand-home" aria-label="MovX Club home">
               <Brand />
             </Link>
-            <span>PRIVATE WORKSPACE</span>
+            <span>
+              {currentProfile &&
+              (customerWorkspace || isCoachWorkspacePath(path))
+                ? workspaceViewLabel(view)
+                : "Private workspace"}
+            </span>
           </div>
           {canUseCoachTools && <CoachSetupLink path={path} />}
           <nav aria-label="Main navigation">
@@ -540,7 +543,7 @@ function WorkspaceShell({
       <div
         className={`app-main ${
           publicShell ? "public-app-main" : "authenticated-app-main"
-        }${!publicShell ? coachTheme : ""}${accountEntry ? " authentication-shell" : ""}${showMobileNavigation ? " has-mobile-navigation" : ""}${showMobileNavigation && hasWorkspaceSwitch ? " has-workspace-switch" : ""}`}
+        }${!publicShell ? workspaceTheme : ""}${accountEntry ? " authentication-shell" : ""}${showMobileNavigation ? " has-mobile-navigation" : ""}${showMobileNavigation && hasWorkspaceSwitch ? " has-workspace-switch" : ""}`}
       >
         {publicShell ? (
           <PublicHeader
@@ -637,8 +640,11 @@ function WorkspaceShell({
       </div>
       {showMobileNavigation && (
         <nav
-          className={`mobile-nav authenticated-mobile-nav${coachTheme}`}
+          className={`mobile-nav authenticated-mobile-nav${mobileTheme}`}
           aria-label="Mobile navigation"
+          data-workspace={
+            actor.status === "authorized" && !coachView ? "customer" : undefined
+          }
         >
           <div className="workspace-mobile-destinations">
             <WorkspaceNavigation

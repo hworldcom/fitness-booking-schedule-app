@@ -425,7 +425,7 @@ export default async function Page({
       <section className="gym-workspace-frame">
         <aside>
           <strong>{gym.name}</strong>
-          <p>Gym workspace</p>
+          <p>Community view</p>
           <nav aria-label="Gym workspace">
             {GYM_VIEWS.map((item) => (
               <Link

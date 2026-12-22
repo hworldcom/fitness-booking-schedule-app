@@ -21,11 +21,11 @@ const athlete: ActorSnapshot = {
   coachAccessStatus: "not-applied",
 };
 
-test("athlete bookings and personal planning select exactly one desktop/mobile destination, including during query loading", () => {
+test("customer navigation selects bookings and communities only, including during query loading", () => {
   for (const [pathname, selectedHref] of [
-    ["/", "/"],
-    ["/sessions/calendar", "/sessions/calendar"],
-    ["/sessions/routine", "/sessions/calendar"],
+    ["/", null],
+    ["/sessions/calendar", null],
+    ["/sessions/routine", null],
     ["/sessions", "/sessions"],
     ["/sessions/groups", "/sessions"],
     ["/sessions/booking-id", "/sessions"],

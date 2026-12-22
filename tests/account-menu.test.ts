@@ -41,7 +41,7 @@ test("account dropdown exposes no private identity or links to unauthorized acto
     assert.equal(render({ status }), "");
 });
 
-test("dropdown names Trainings and follows the selected capability-bounded view", () => {
+test("dropdown uses the workspace name for the selected capability-bounded view", () => {
   for (const status of [
     "not-applied",
     "pending",
@@ -94,24 +94,35 @@ test("dropdown names Trainings and follows the selected capability-bounded view"
         ],
       );
       assert.match(html, />Profile<\/span>/);
-      assert.match(html, />Trainings<\/span>/);
+      assert.match(
+        html,
+        view === "coach" ? />Trainings<\/span>/ : />My bookings<\/span>/,
+      );
       assert.match(html, />Account settings<\/span>/);
       assert.doesNotMatch(html, /My training|role="menu"|role="menuitem"/);
-      if (hasCoachWorkspace(value))
+      if (hasCoachWorkspace(value)) {
         assert.match(
           html,
-          new RegExp(
-            `Switch to ${view === "coach" ? "athlete" : "coach"} view`,
-          ),
+          view === "coach"
+            ? />Community view<\/span>/
+            : />Personal view<\/span>/,
         );
-      else assert.doesNotMatch(html, /Switch to|href="\/coach"/);
+        assert.match(
+          html,
+          view === "coach"
+            ? /Switch to personal view/
+            : /Switch to community view/,
+        );
+      } else {
+        assert.doesNotMatch(html, /Switch to|href="\/coach"/);
+      }
       if (path === "/coach" && view === "coach")
         assert.match(html, /aria-current="page"[^>]*href="\/coach"/);
     }
   }
 });
 
-test("coach Profile entry and Profile view switches use their own pages, while Trainings keeps its workspace", () => {
+test("coach Profile entry and Profile view switches use their own pages, while workspace links use their default pages", () => {
   const hrefs = (html: string) =>
     [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   for (const status of ["approved", "demo"] as const) {
@@ -119,7 +130,7 @@ test("coach Profile entry and Profile view switches use their own pages, while T
       "/profile/coach",
       "/coach",
       "/account",
-      "/sessions/calendar",
+      "/sessions",
     ]);
     assert.deepEqual(hrefs(render(actor(status), "/profile/coach")), [
       "/profile/coach",
@@ -129,14 +140,14 @@ test("coach Profile entry and Profile view switches use their own pages, while T
     ]);
     assert.deepEqual(hrefs(render(actor(status), "/profile")), [
       "/profile",
-      "/sessions/calendar",
+      "/sessions",
       "/account",
       "/profile/coach",
     ]);
   }
   assert.deepEqual(hrefs(render(actor("suspended"), "/profile")), [
     "/profile",
-    "/sessions/calendar",
+    "/sessions",
     "/account",
     "/coach",
   ]);

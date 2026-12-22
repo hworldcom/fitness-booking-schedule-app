@@ -36,7 +36,7 @@ export function BookingPageFrame({
   };
   return (
     <div
-      className={`booking-page-frame${selected === "group" ? " events-page" : ""}`}
+      className={`customer-workspace booking-page-frame${selected === "group" ? " events-page" : ""}`}
     >
       <MySessionsHeading
         active={selected}

@@ -91,10 +91,7 @@ test("outside Profile the switch retains workspace defaults and strict segment b
     "/",
   ]) {
     assert.equal(workspaceSwitchHref(actor, path, "coach"), "/coach");
-    assert.equal(
-      workspaceSwitchHref(actor, path, "athlete"),
-      "/sessions/calendar",
-    );
+    assert.equal(workspaceSwitchHref(actor, path, "athlete"), "/sessions");
   }
 });
 test("Profile destinations do not expose editing to suspended, applicant or unauthorized actors", () => {
@@ -114,7 +111,7 @@ test("Profile destinations do not expose editing to suspended, applicant or unau
     );
     assert.equal(
       workspaceSwitchHref(ordinary, "/account", "coach"),
-      "/sessions/calendar",
+      "/sessions",
     );
   }
   for (const status of [

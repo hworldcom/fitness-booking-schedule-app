@@ -1,4 +1,4 @@
-.community-directory {
+.community-directory:not(.customer-workspace) {
   max-width: 760px;
 }
 

@@ -91,20 +91,26 @@ export function MySessionsHeading({
   onNavigate,
   pending,
 }: NavigationProps) {
+  if (isBookingView(active)) {
+    return (
+      <header className="customer-workspace-heading">
+        <h1>My bookings</h1>
+        <MySessionsNavigation
+          active={active}
+          onNavigate={onNavigate}
+          pending={pending}
+        />
+      </header>
+    );
+  }
   return (
     <header className="client-session-page-heading">
-      <span className="eyebrow">
-        {isBookingView(active) ? "YOUR BOOKINGS" : "YOUR TRAINING"}
-      </span>
-      <h1>{isBookingView(active) ? "Bookings" : "My training"}</h1>
+      <span className="eyebrow">YOUR TRAINING</span>
+      <h1>My training</h1>
       <p>
         {active === "calendar"
           ? "Your personal workouts and coaching sessions, together in one calendar."
-          : active === "routine"
-            ? "Build your weekly routine and make time for your personal workouts."
-            : active === "private"
-              ? "Your one-to-one coaching: booking requests, confirmed sessions and past training."
-              : "Your group seat reservations and registration history. A seat reservation alone does not confirm a session."}
+          : "Build your weekly routine and make time for your personal workouts."}
       </p>
       <MySessionsNavigation
         active={active}

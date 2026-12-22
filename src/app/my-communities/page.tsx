@@ -14,7 +14,7 @@ import "@/features/coaches/website/public-coach-website.css";
 import "@/features/connections/connections.css";
 import "@/features/communities/directory.css";
 
-export const metadata: Metadata = { title: "My communities" };
+export const metadata: Metadata = { title: "Communities" };
 
 export default async function Page({
   searchParams,
@@ -39,6 +39,9 @@ export default async function Page({
     after ? null : myGymCommunities(),
   ]);
   if (result.status === "signed-out") redirect(signInHref(href));
+  const gymUnavailable =
+    gymResult !== null &&
+    (gymResult.status !== "authorized" || gymResult.value.data === null);
   const gyms =
     gymResult?.status === "authorized"
       ? (gymResult.value.data ?? []).filter((gym) =>
@@ -47,20 +50,22 @@ export default async function Page({
       : [];
 
   const content = (
-    <section className="community-directory">
-      <h1>My communities</h1>
-      <Link className="button secondary" href="/create-community">
-        Create a community
-      </Link>
+    <section className="customer-workspace community-directory">
+      <header className="customer-workspace-heading">
+        <h1>Communities</h1>
+        <Link className="button secondary" href="/create-community">
+          Create a community
+        </Link>
+      </header>
       <nav
         className="workspace-section-navigation"
-        aria-label="My communities sections"
+        aria-label="Communities sections"
       >
         <Link
           href="/my-communities"
           aria-current={view === "joined" ? "page" : undefined}
         >
-          Community access
+          Joined
         </Link>
         <Link
           href="/my-communities?view=following"
@@ -75,7 +80,7 @@ export default async function Page({
           Sign in to see your memberships
         </Link>
       ) : result.status !== "ready" ? (
-        <p role="status">
+        <p role="status" className="customer-communities-empty">
           We couldn’t verify your memberships. <a href={href}>Try again</a>
         </p>
       ) : (
@@ -99,14 +104,16 @@ export default async function Page({
                 </li>
               ))}
             </ul>
-          ) : gyms.length ? null : !after ? (
-            <p>
+          ) : gyms.length || gymUnavailable ? null : !after ? (
+            <p className="customer-communities-empty">
               {view === "following"
                 ? "You aren’t following any communities yet."
                 : "You haven’t joined a community yet."}
             </p>
           ) : (
-            <p>No more communities on this page.</p>
+            <p className="customer-communities-empty">
+              No more communities on this page.
+            </p>
           )}
           {gyms.length > 0 && (
             <section aria-labelledby="my-gym-communities">
@@ -121,8 +128,14 @@ export default async function Page({
               </ul>
             </section>
           )}
+          {gymUnavailable && (
+            <p role="status" className="customer-communities-empty">
+              We couldn’t verify your gym communities.{" "}
+              <Link href={href}>Try again</Link>
+            </p>
+          )}
           <div className="community-directory-links">
-            <Link className="button secondary" href="/explore">
+            <Link className="button secondary" href="/explore/communities">
               Explore communities
             </Link>
             {after && <Link href={firstPage}>Back to first page</Link>}

@@ -1,6 +1,10 @@
 .coach-workspace {
   --coach-forest: #193126;
   --coach-lime: #c8ef8e;
+}
+
+.coach-workspace,
+.customer-workspace {
   max-width: 1180px;
   margin: 0 auto;
 }

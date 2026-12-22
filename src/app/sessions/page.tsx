@@ -12,7 +12,7 @@ import { currentClientSessionWorkspace } from "@/server/coaches/booking-request-
 import { currentCoachAccess } from "@/server/coaches/service";
 import { BookingPageLoading } from "@/features/profile/booking-page-loading";
 
-export const metadata: Metadata = { title: "Bookings" };
+export const metadata: Metadata = { title: "My bookings" };
 
 export default function Page() {
   return (

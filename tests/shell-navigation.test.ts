@@ -89,7 +89,7 @@ test("personal sessions are omitted from every unauthorized shell state", () => 
   }
 });
 
-test("athlete view keeps Home first and direct booking access for every account", () => {
+test("athlete view shows only My bookings and Communities for every account", () => {
   for (const status of [
     "not-applied",
     "pending",
@@ -110,10 +110,8 @@ test("athlete view keeps Home first and direct booking access for every account"
       "/my-communities/history",
     ]) {
       const expected = [
-        { label: "Home", href: "/" },
-        { label: "My training", href: "/sessions/calendar" },
-        { label: "Bookings", href: "/sessions" },
-        { label: "My communities", href: "/my-communities" },
+        { label: "My bookings", href: "/sessions" },
+        { label: "Communities", href: "/my-communities" },
       ];
       assert.deepEqual(
         navigationForActor(actor, path, "athlete").map(({ label, href }) => ({
@@ -173,7 +171,7 @@ test("coach view exclusively exposes its existing authorized workspace", () => {
       navigationForActor(authorizedActor(status), "/coach", "coach").map(
         ({ href }) => href,
       ),
-      ["/", "/sessions/calendar", "/sessions", "/my-communities"],
+      ["/sessions", "/my-communities"],
     );
   }
 });
@@ -288,12 +286,15 @@ test("workspace role label describes the view and preserves pending/suspended no
   assert.equal(workspaceRoleLabel({ status: "signed-out" }), "MovX preview");
   assert.equal(
     workspaceRoleLabel(authorizedActor("not-applied")),
-    "Athlete view",
+    "Personal view",
   );
-  assert.equal(workspaceRoleLabel(authorizedActor("approved")), "Athlete view");
+  assert.equal(
+    workspaceRoleLabel(authorizedActor("approved")),
+    "Personal view",
+  );
   assert.equal(
     workspaceRoleLabel(authorizedActor("approved"), "coach"),
-    "Coach view",
+    "Community view",
   );
   assert.equal(
     workspaceRoleLabel(authorizedActor("suspended"), "coach"),

@@ -13,6 +13,7 @@ import "./coming-soon.css";
 import "./coach-story.css";
 import "./coach-discovery.css";
 import "./coach-workspace.css";
+import "./customer-workspace.css";
 import "@/features/messages/messages.css";
 import "@/features/reviews/reviews.css";
 import "./account-menu.css";

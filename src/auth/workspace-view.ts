@@ -45,7 +45,15 @@ export function workspaceViewStorageKey(actor: ActorSnapshot) {
 }
 
 export function workspaceHref(view: WorkspaceView) {
-  return view === "coach" ? "/coach" : "/sessions/calendar";
+  return view === "coach" ? "/coach" : "/sessions";
+}
+
+export function workspaceLabel(view: WorkspaceView) {
+  return view === "coach" ? "Trainings" : "My bookings";
+}
+
+export function workspaceViewLabel(view: WorkspaceView) {
+  return view === "coach" ? "Community view" : "Personal view";
 }
 
 export function workspaceProfileHref(

@@ -311,7 +311,7 @@ async function assertCoachPrimaryNavigation(page) {
     page.getByRole("link", { name: "Trainings", exact: true }),
   ).toHaveAttribute("href", "/coach");
   await expect(
-    page.getByRole("link", { name: "Switch to athlete view", exact: true }),
+    page.getByRole("link", { name: "Switch to personal view", exact: true }),
   ).toHaveAttribute("href", "/sessions");
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();

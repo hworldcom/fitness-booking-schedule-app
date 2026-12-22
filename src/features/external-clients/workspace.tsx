@@ -265,7 +265,7 @@ function Workspace({
           <h2 className="external-client-name">{c.name}</h2>
           <p>
             {c.linkedProfileId
-              ? "This customer joined MovX. Their shared session records are available in My training."
+              ? "This customer joined MovX. Their shared session records are available in My bookings."
               : "Only you can see this customer’s records until they accept an invitation."}
           </p>
           {!c.linkedProfileId && !clientPending && (

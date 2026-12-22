@@ -37,7 +37,7 @@ test("navigation switch reuses existing eligibility, including suspended resolut
       }),
     );
     assert.equal(
-      html.includes("Switch to coach view"),
+      html.includes("Switch to community view"),
       ["approved", "demo", "suspended"].includes(status),
     );
   }
@@ -61,13 +61,13 @@ test("navigation switch reuses existing eligibility, including suspended resolut
 
 test("the opposite view follows explicit routes instead of a stale preference and keeps existing Profile semantics", () => {
   for (const [pathname, view, label, href] of [
-    ["/sessions", "coach", "coach", "/coach"],
-    ["/sessions/calendar", "coach", "coach", "/coach"],
-    ["/my-communities", "athlete", "coach", "/coach"],
-    ["/coach", "athlete", "athlete", "/sessions/calendar"],
-    ["/coach/athletes", "athlete", "athlete", "/sessions/calendar"],
-    ["/profile", "coach", "coach", "/profile/coach"],
-    ["/profile/coach", "athlete", "athlete", "/profile"],
+    ["/sessions", "coach", "community", "/coach"],
+    ["/sessions/calendar", "coach", "community", "/coach"],
+    ["/my-communities", "athlete", "community", "/coach"],
+    ["/coach", "athlete", "personal", "/sessions"],
+    ["/coach/athletes", "athlete", "personal", "/sessions"],
+    ["/profile", "coach", "community", "/profile/coach"],
+    ["/profile/coach", "athlete", "personal", "/profile"],
   ] as const) {
     const html = renderToStaticMarkup(
       createElement(WorkspaceViewSwitch, { actor, pathname, view }),
@@ -101,7 +101,7 @@ test("desktop and mobile navigation keep one current destination and the switch 
       const links = [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>/g)];
       assert.equal(
         links.at(-1)?.[1],
-        pathname.startsWith("/coach") ? "/sessions/calendar" : "/coach",
+        pathname.startsWith("/coach") ? "/sessions" : "/coach",
       );
       assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
       assert.equal((html.match(/<hr/g) ?? []).length, 1);

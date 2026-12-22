@@ -143,11 +143,11 @@ test("public bottom destinations retain the selected view without elevating ordi
           path,
           "coach",
         ).map((x) => x.href),
-        ["/", "/sessions/calendar", "/sessions", "/my-communities"],
+        ["/sessions", "/my-communities"],
       );
     assert.deepEqual(
       mobileNavigationForActor(actor, path, "athlete").map((x) => x.href),
-      ["/", "/sessions/calendar", "/sessions", "/my-communities"],
+      ["/sessions", "/my-communities"],
     );
   }
 });
