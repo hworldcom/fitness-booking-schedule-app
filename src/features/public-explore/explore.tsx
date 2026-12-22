@@ -682,6 +682,7 @@ export function PublicExplore({
           <button
             className="explore-chip explore-filters-button"
             type="button"
+            disabled={!interactive}
             aria-haspopup="dialog"
             onClick={(event) => openDialog("filters", event.currentTarget)}
           >
