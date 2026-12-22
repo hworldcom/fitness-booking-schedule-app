@@ -229,6 +229,71 @@ test("Explore opens location below its controls and uses geolocation only on req
   );
 });
 
+test("Explore Filters centres a blurred modal on cards and map", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile") {
+    await page.setViewportSize({ width: 393, height: 480 });
+  }
+  await page.route("https://tiles.openfreemap.org/**", (route) =>
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+  );
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  const dialog = page.getByRole("dialog", { name: "Filters", exact: true });
+
+  async function checkPlacement() {
+    await expect(filters).toBeEnabled();
+    await filters.press("Enter");
+    await expect(dialog).toBeVisible();
+    const placement = await dialog.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return {
+        x,
+        y,
+        width,
+        height,
+        viewportWidth: document.documentElement.clientWidth,
+        viewportHeight: document.documentElement.clientHeight,
+        modal: element.matches(":modal"),
+        blur: getComputedStyle(element, "::backdrop").backdropFilter,
+      };
+    });
+    expect(placement.modal).toBe(true);
+    expect(placement.blur).toMatch(/blur\([1-9]/);
+    expect(placement.x).toBeGreaterThanOrEqual(0);
+    expect(placement.y).toBeGreaterThan(0);
+    expect(placement.x + placement.width / 2).toBeCloseTo(
+      placement.viewportWidth / 2,
+      0,
+    );
+    expect(placement.y + placement.height / 2).toBeCloseTo(
+      placement.viewportHeight / 2,
+      0,
+    );
+  }
+
+  await page.goto("/explore");
+  await checkPlacement();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(filters).toBeFocused();
+
+  await checkPlacement();
+  await dialog.getByRole("checkbox", { name: "Boxing", exact: true }).check();
+  await dialog.getByRole("button", { name: "Apply filters" }).press("Enter");
+  await expect(page).toHaveURL(/\/explore\?category=Boxing$/);
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto("/explore/communities?layout=map&category=Boxing");
+  await checkPlacement();
+  await expect(
+    dialog.getByRole("checkbox", { name: "Boxing", exact: true }),
+  ).toBeChecked();
+  await page.mouse.click(4, 4);
+  await expect(dialog).toHaveCount(0);
+  await expect(filters).toBeFocused();
+});
+
 test("public pages reuse one header with Get Started and partner navigation", async ({
   page,
 }) => {
