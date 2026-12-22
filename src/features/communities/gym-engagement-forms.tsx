@@ -21,24 +21,13 @@ function Submit({ label }: { label: string }) {
 export function GymEngagementForm({
   save,
   label,
-  message = false,
 }: {
   save: Action;
   label: string;
-  message?: boolean;
 }) {
   const [state, action] = useActionState(save, { error: null });
   return (
-    <form
-      action={action}
-      className={message ? "gym-message-composer" : "gym-community-command"}
-    >
-      {message && (
-        <label className="coach-field">
-          Message
-          <textarea name="message" required maxLength={4000} rows={4} />
-        </label>
-      )}
+    <form action={action} className="gym-community-command">
       <Submit label={label} />
       {state.error && (
         <p role="alert" className="gym-form-error">

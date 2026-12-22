@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { gymChatHref } from "@/domain/gym-chat";
 import { signInHref } from "@/auth/return-to";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 import { GYM_APPLICATION_PATH, gymCommunityPath } from "@/domain/gym-community";
@@ -43,7 +45,6 @@ type WorkspaceProps = {
   edit: string | null;
   roster: readonly { id: string; name: string }[] | null;
   create: boolean;
-  member: string | null;
 };
 
 function gymWorkspaceSection({
@@ -53,13 +54,12 @@ function gymWorkspaceSection({
   edit,
   roster,
   create,
-  member,
 }: WorkspaceProps) {
   const save = () =>
     saveGymWorkspaceAction.bind(null, scope, gym.id, randomUUID(), view);
   switch (view) {
     case "community":
-      return <GymEngagementWorkspace id={gym.id} member={member} />;
+      return <GymEngagementWorkspace id={gym.id} />;
     case "team": {
       const newMemberId = randomUUID();
       return (
@@ -379,6 +379,15 @@ export default async function Page({
   const query = await searchParams;
   const view = GYM_VIEWS.find((item) => item === query.view) ?? "activities";
   const edit = typeof query.edit === "string" ? query.edit : null;
+  const member =
+    view === "community" &&
+    typeof query.member === "string" &&
+    isCanonicalUuid(query.member)
+      ? query.member.toLowerCase()
+      : null;
+  const workspaceHref = member
+    ? `${gymWorkspacePath(view)}&member=${member}`
+    : gymWorkspacePath(view);
   const result = await currentGymWorkspace(
     view === "activities" ? (edit ?? undefined) : undefined,
   );
@@ -399,9 +408,9 @@ export default async function Page({
           className="button secondary"
           href={
             signedOut
-              ? signInHref(gymWorkspacePath(view))
+              ? signInHref(workspaceHref)
               : unavailable
-                ? gymWorkspacePath(view)
+                ? workspaceHref
                 : GYM_APPLICATION_PATH
           }
         >
@@ -415,6 +424,7 @@ export default async function Page({
     );
   }
   const { workspace: gym, actorIdentity, scope, roster } = result.value;
+  if (member) redirect(gymChatHref(gym.id, member));
   return (
     <MembershipDirectoryAccess
       subject={result.actor.authUserId}
@@ -454,10 +464,6 @@ export default async function Page({
             edit,
             roster,
             create: query.create === "1",
-            member:
-              typeof query.member === "string" && isCanonicalUuid(query.member)
-                ? query.member
-                : null,
           })}
         </div>
       </section>

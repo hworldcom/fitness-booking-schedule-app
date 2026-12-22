@@ -1,11 +1,25 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, MessageSquare, Send, ShieldBan, X } from "lucide-react";
 import { Avatar } from "@/components/ui";
 import { profileInitials } from "@/auth/profile-presentation";
 import { useActor } from "@/auth/client/actor-provider";
+import { useAuthSession } from "@/auth/client/session-provider";
+import { ownerWorkspaceAccess } from "@/auth/owner-workspace-access";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
+import {
+  gymChatHref,
+  type GymChatContact,
+  type GymChatTarget,
+} from "@/domain/gym-chat";
 import { sessionTitle } from "@/domain/session-titles";
 import { SessionTitleEditor } from "./session-title-editor";
 import { HistoricalContact } from "./historical-contact";
@@ -64,18 +78,34 @@ function mergeThread(
     ],
   };
 }
-export function Mailbox(props: {
+type GymChats = {
+  context?: { subject: string; actorIdentity: string };
+  contacts: readonly GymChatContact[] | null;
+  selection?: { target: GymChatTarget; content: ReactNode };
+};
+
+type MailboxProps = {
   coachId?: string;
   conversationId?: string;
   pairId?: string;
-}) {
+  gymChats?: GymChats;
+};
+
+export function Mailbox({ gymChats, ...props }: MailboxProps) {
   const { actor } = useActor();
+  const { session } = useAuthSession();
   if (actor.status !== "authorized")
     return <p role="status">Sign in to open your messages.</p>;
+  const safeGymChats =
+    gymChats?.context &&
+    ownerWorkspaceAccess(session, actor, gymChats.context) !== "allowed"
+      ? undefined
+      : gymChats;
   return (
     <MailboxWorkspace
       key={`${actor.demoRun.slug}:${actor.profile.slug}`}
       {...props}
+      gymChats={safeGymChats}
     />
   );
 }
@@ -83,11 +113,19 @@ function MailboxWorkspace({
   coachId,
   conversationId,
   pairId,
-}: {
-  coachId?: string;
-  conversationId?: string;
-  pairId?: string;
-}) {
+  gymChats,
+}: MailboxProps) {
+  const router = useRouter();
+  const search = useSearchParams();
+  const gymSelection = gymChats?.selection;
+  const activeGym =
+    gymSelection &&
+    search?.get("gym")?.toLowerCase() === gymSelection.target.gymId &&
+    (search.get("member")?.toLowerCase() ?? null) ===
+      gymSelection.target.memberId
+      ? gymSelection
+      : null;
+  const gymContacts = gymChats?.contacts;
   const [selected, setSelected] = useState<string | null>(
     conversationId && isCanonicalUuid(conversationId) ? conversationId : null,
   );
@@ -168,6 +206,14 @@ function MailboxWorkspace({
       window.removeEventListener("movx:messages", refresh);
     };
   }, [refresh]);
+  const refreshGymChats = Boolean(gymChats?.context);
+  useEffect(() => {
+    if (!refreshGymChats) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [refreshGymChats, router]);
   const select = useCallback((id: string) => {
     setContact(null);
     setSelected(id);
@@ -223,7 +269,7 @@ function MailboxWorkspace({
   return (
     <div className="mailbox-page">
       <div
-        className={`mailbox-layout ${selected || contact ? "has-conversation" : ""}`}
+        className={`mailbox-layout ${activeGym || selected || contact ? "has-conversation" : ""}`}
       >
         <aside className="mailbox-list" aria-label="Conversations">
           <header className="mailbox-heading">
@@ -257,28 +303,31 @@ function MailboxWorkspace({
               </p>
             )}
             {!inbox && !error && <p role="status">Loading conversations…</p>}
-            {inbox && inbox.items.length === 0 && (
-              <div className="mailbox-empty">
-                <MessageSquare aria-hidden="true" />
-                <h2>
-                  {filter === "unread"
-                    ? "You’re all caught up"
-                    : "Your conversations start here"}
-                </h2>
-                <p>
-                  Ask a coach a question from their profile, or send a session
-                  request.
-                </p>
-                <Link href="/explore">Discover coaches</Link>
-              </div>
-            )}
+            {inbox &&
+              inbox.items.length === 0 &&
+              (filter === "unread" ||
+                !gymChats ||
+                gymContacts?.length === 0) && (
+                <div className="mailbox-empty">
+                  <MessageSquare aria-hidden="true" />
+                  <h2>
+                    {filter === "unread"
+                      ? "You’re all caught up"
+                      : "Your conversations start here"}
+                  </h2>
+                  <p>Ask a coach or gym a question from their profile.</p>
+                  <Link href="/explore">Discover coaches</Link>
+                </div>
+              )}
             {inbox?.items.map((c) => (
               <button
-                className={`mailbox-list-item ${selected === c.id ? "selected" : ""}`}
+                className={`mailbox-list-item ${!activeGym && selected === c.id ? "selected" : ""}`}
                 ref={selected === c.id ? selectedButton : undefined}
                 key={c.id}
                 onClick={() => select(c.id)}
-                aria-current={selected === c.id ? "true" : undefined}
+                aria-current={
+                  !activeGym && selected === c.id ? "true" : undefined
+                }
               >
                 <Avatar
                   initials={
@@ -301,6 +350,40 @@ function MailboxWorkspace({
                 )}
               </button>
             ))}
+            {filter === "all" &&
+              gymContacts?.map((item) => {
+                const href = gymChatHref(item.gymId, item.memberId);
+                const current =
+                  activeGym?.target.gymId === item.gymId &&
+                  activeGym.target.memberId === item.memberId;
+                return (
+                  <Link
+                    className={`mailbox-list-item${current ? " selected" : ""}`}
+                    aria-current={current ? "true" : undefined}
+                    key={href}
+                    href={href}
+                    prefetch={false}
+                  >
+                    <Avatar
+                      initials={profileInitials(item.name)}
+                      color="lavender"
+                    />
+                    <span>
+                      <strong>{item.name}</strong>
+                      <small>Gym conversation</small>
+                      <small>{date(item.lastAt)}</small>
+                    </span>
+                  </Link>
+                );
+              })}
+            {filter === "all" && gymChats && gymContacts === null && (
+              <p className="mailbox-error" role="status">
+                Gym conversations are temporarily unavailable.{" "}
+                <button type="button" onClick={() => router.refresh()}>
+                  Try again
+                </button>
+              </p>
+            )}
             {more && (
               <button className="mailbox-load" onClick={loadMore}>
                 Load more conversations
@@ -308,7 +391,22 @@ function MailboxWorkspace({
             )}
           </div>
         </aside>
-        {contact ? (
+        {activeGym ? (
+          <section
+            className="mailbox-thread mailbox-gym-thread"
+            aria-label="Gym chat"
+          >
+            <button
+              type="button"
+              className="mailbox-back"
+              onClick={backToConversations}
+              aria-label="Back to conversations"
+            >
+              <ArrowLeft size={20} aria-hidden="true" />
+            </button>
+            {activeGym.content}
+          </section>
+        ) : contact ? (
           <Inquiry
             key={contact}
             coachId={contact}

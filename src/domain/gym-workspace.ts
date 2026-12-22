@@ -36,10 +36,6 @@ export function gymClassPath(gymId: string, classId: string) {
   return `${gymCommunityPath(gymId)}/classes/${classId}`;
 }
 
-export function gymMessagePath(gymId: string) {
-  return `${gymCommunityPath(gymId)}/messages`;
-}
-
 export type GymSelection = Readonly<{ memberId: string; typeId: string }>;
 export type GymOffer = GymSelection &
   Readonly<{

@@ -54,6 +54,8 @@ test("gym following, approval and messages stay within their owner and visitor s
         (
           await tx`select app.gym_message_thread(${gym}::uuid,${member}::uuid) value`
         )[0].value;
+      const chats = async () =>
+        (await tx`select app.current_gym_chat_contacts() value`)[0].value;
       const send = async (
         text: string,
         member: string | null = null,
@@ -65,6 +67,7 @@ test("gym following, approval and messages stay within their owner and visitor s
 
       await tx.unsafe("set local role app_runtime");
       assert.equal(await state(), null);
+      assert.equal(await chats(), null);
       assert.equal(await send("Guest message"), "unavailable");
       await as(visitor);
       assert.deepEqual(await state(), {
@@ -86,6 +89,10 @@ test("gym following, approval and messages stay within their owner and visitor s
       });
       assert.equal(await roster(), null);
       assert.equal(await change("approve", 2, visitor.profile), "unavailable");
+      assert.equal(
+        (await chats()).some((chat: { gymId: string }) => chat.gymId === gym),
+        false,
+      );
       const question = randomUUID();
       assert.equal(
         await send("Is boxing suitable for a first class?", null, question),
@@ -97,10 +104,25 @@ test("gym following, approval and messages stay within their owner and visitor s
       );
       assert.equal(await send("Different text", null, question), "conflict");
       assert.equal((await thread()).messages.length, 1);
+      const visitorChat = (await chats()).find(
+        (chat: { gymId: string }) => chat.gymId === gym,
+      );
+      assert.equal(visitorChat.memberId, null);
+      assert.equal(visitorChat.name, "Gym engagement fixture");
+      assert.deepEqual(Object.keys(visitorChat).sort(), [
+        "gymId",
+        "lastAt",
+        "memberId",
+        "name",
+      ]);
       await as(other);
       assert.equal(await roster(), null);
       assert.deepEqual((await thread()).messages, []);
       assert.equal(await thread(visitor.profile), null);
+      assert.equal(
+        (await chats()).some((chat: { gymId: string }) => chat.gymId === gym),
+        false,
+      );
       await as(owner);
       assert.equal((await roster())[0].id, visitor.profile);
       assert.equal(await change("approve", 2, visitor.profile), "saved");
@@ -115,6 +137,11 @@ test("gym following, approval and messages stay within their owner and visitor s
       const [inbox] =
         await tx`select app.gym_message_inbox(${gym}::uuid) value`;
       assert.equal(inbox.value[0].id, visitor.profile);
+      const ownerChat = (await chats()).find(
+        (chat: { gymId: string }) => chat.gymId === gym,
+      );
+      assert.equal(ownerChat.memberId, visitor.profile);
+      assert.equal(ownerChat.name, "Gym visitor fixture");
       await as(visitor);
       assert.equal((await thread()).messages[1].fromOwner, true);
       assert.deepEqual(await state(), {
@@ -132,12 +159,25 @@ test("gym following, approval and messages stay within their owner and visitor s
       await as(visitor);
       assert.equal(await thread(), null);
       assert.equal(await state(), null);
+      assert.equal(
+        (await chats()).some((chat: { gymId: string }) => chat.gymId === gym),
+        false,
+      );
       await as(owner);
       assert.equal((await thread(visitor.profile)).messages.length, 2);
+      assert.equal(
+        (await chats()).some((chat: { gymId: string }) => chat.gymId === gym),
+        true,
+      );
       const [grants] =
         await tx`select has_table_privilege('app_runtime','app.gym_private_messages','select') direct_read,
-        has_function_privilege('anon','app.gym_message_thread(uuid,uuid)','execute') guest_thread`;
-      assert.deepEqual(grants, { direct_read: false, guest_thread: false });
+        has_function_privilege('anon','app.gym_message_thread(uuid,uuid)','execute') guest_thread,
+        has_function_privilege('anon','app.current_gym_chat_contacts()','execute') guest_inbox`;
+      assert.deepEqual(grants, {
+        direct_read: false,
+        guest_thread: false,
+        guest_inbox: false,
+      });
       throw rollback;
     });
   } catch (error) {
