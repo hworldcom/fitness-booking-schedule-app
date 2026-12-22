@@ -6,6 +6,7 @@ import {
   GymIdentity,
   GymListingCard,
 } from "@/features/communities/gym-listing";
+import { uatGymDemoMedia } from "@/server/communities/uat-gym-demo-media";
 import { publicGymCommunity } from "@/server/communities/gym-service";
 import { publicGymActivities } from "@/server/communities/gym-workspace-service";
 import "@/features/communities/gym-workspace.css";
@@ -42,7 +43,7 @@ export default async function Page({
       <Link className="gym-back-link" href="/explore/communities?host=gym">
         ← Browse gym communities
       </Link>
-      <GymIdentity gym={gym} />
+      <GymIdentity gym={gym} media={uatGymDemoMedia(gym.id)} />
       {schedule.status === "unavailable" ? (
         <p role="status">
           We couldn’t verify the class schedule and private appointments.{" "}

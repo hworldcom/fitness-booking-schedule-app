@@ -13,6 +13,7 @@ import {
   gymCommunityPath,
   type PublicGymCommunity,
 } from "@/domain/gym-community";
+import { uatGymDemoMedia } from "@/server/communities/uat-gym-demo-media";
 import { publicGymDirectory } from "@/server/communities/gym-service";
 import { gymClassPath } from "@/domain/gym-workspace";
 import { publicGymClassRecords } from "@/server/db/communities/gym-repository";
@@ -84,7 +85,12 @@ async function gymClassActivities(filters: ExploreFilters) {
           description: instructor,
           href,
           priceCents: amountCents,
-          organizer: { name: gym.name, avatar: null, href: community.href },
+          cover: uatGymDemoMedia(gym.id)?.classes.get(classId) ?? null,
+          organizer: {
+            name: gym.name,
+            avatar: community.point.imageUrl,
+            href: community.href,
+          },
           point: {
             ...community.point,
             id,
@@ -144,6 +150,7 @@ function communityCard({
 }
 
 function gymCard(gym: PublicGymCommunity): ExploreCommunity {
+  const media = uatGymDemoMedia(gym.id);
   const id = `gym-${gym.id}`;
   return {
     id,
@@ -151,7 +158,7 @@ function gymCard(gym: PublicGymCommunity): ExploreCommunity {
     title: gym.name,
     description: gym.description,
     href: gymCommunityPath(gym.id),
-    cover: null,
+    cover: media?.cover ?? null,
     categories: gym.disciplines,
     place: gym.locationLabel,
     point: {
@@ -162,7 +169,7 @@ function gymCard(gym: PublicGymCommunity): ExploreCommunity {
       latitude: gym.latitude,
       longitude: gym.longitude,
       initials: profileInitials(gym.name),
-      imageUrl: null,
+      imageUrl: media?.avatar ?? null,
     },
   };
 }

@@ -12,6 +12,7 @@ import {
 } from "@/domain/gym-workspace";
 import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
 import { GymSaveForm } from "@/features/communities/gym-workspace-forms";
+import { uatGymDemoMedia } from "@/server/communities/uat-gym-demo-media";
 import { gymClassBooking } from "@/server/communities/gym-workspace-service";
 import { changeGymClassReservationAction } from "./actions";
 import "@/features/communities/gym-workspace.css";
@@ -47,6 +48,7 @@ export default async function Page({
   }
   const item =
     result.status === "authorized" ? result.value.detail : result.detail;
+  const classCover = uatGymDemoMedia(id)?.classes.get(classId);
   const reservation = item.reservation;
   const hasSpots = item.isPublic && item.spotsLeft > 0;
   const canReserve =
@@ -68,6 +70,13 @@ export default async function Page({
           aria-labelledby="gym-reservation-summary"
         >
           <h2 id="gym-reservation-summary">Class summary</h2>
+          {classCover && (
+            <div
+              className="gym-reservation-cover"
+              style={{ backgroundImage: `url(${classCover})` }}
+              aria-hidden="true"
+            />
+          )}
           <dl>
             <div className="gym-reservation-fact">
               <CalendarDays size={20} aria-hidden="true" />
