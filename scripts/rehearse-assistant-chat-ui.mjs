@@ -541,13 +541,20 @@ try {
     });
   });
   const entry = () => pageObject.locator(".assistant-entry:visible"),
+    brandedDialog = () =>
+      pageObject.getByRole("dialog", { name: "MovX AI", exact: true }),
     accessDialog = () =>
-      pageObject.getByRole("dialog", { name: "AI assistant", exact: true }),
-    dialog = () => pageObject.getByRole("dialog", { name: "Coach assistant" }),
+      brandedDialog().filter({ has: pageObject.locator(".assistant-access") }),
+    dialog = () =>
+      brandedDialog().filter({
+        has: pageObject.getByText("Community view", { exact: true }),
+      }),
     athleteDialog = () =>
-      pageObject.getByRole("dialog", { name: "MovX assistant" }),
+      brandedDialog().filter({
+        has: pageObject.getByText("Personal view", { exact: true }),
+      }),
     composer = () =>
-      pageObject.getByRole("textbox", { name: "Message your assistant" });
+      pageObject.getByRole("textbox", { name: "Message MovX AI" });
   actor.coachAccessStatus = "not-applied";
   for (const width of [1440, 375, 320]) {
     await pageObject.setViewportSize({ width, height: 852 });
@@ -561,6 +568,7 @@ try {
       { timeout: 30000 },
     );
     await expect(entry()).toBeVisible();
+    await expect(entry()).toHaveAccessibleName("MovX AI");
     await entry().focus();
     await pageObject.keyboard.press("Enter");
     await expect(
@@ -642,7 +650,7 @@ try {
     await pageObject.keyboard.press("Enter");
     await expect.poll(() => readinessReads).toBeGreaterThan(readsBefore);
     await expect(
-      accessDialog().getByText("Checking assistant access…", { exact: true }),
+      accessDialog().getByText("Checking MovX AI access…", { exact: true }),
     ).toBeVisible();
     await expect(accessDialog()).not.toContainText(
       "The assistant requires Premium access",
@@ -652,7 +660,7 @@ try {
       dialog().getByRole("heading", { name: "What would you like to set up?" }),
     ).toBeInViewport({ ratio: 1 });
     const guide = dialog().getByRole("list", {
-      name: "Available coach assistant actions",
+      name: "Available coach setup actions",
     });
     await expect(guide.getByRole("listitem")).toHaveCount(5);
     for (const action of [
@@ -785,7 +793,7 @@ try {
       await expect(accessDialog()).toBeVisible();
       await expect(
         accessDialog().getByRole("heading", {
-          name: "Assistant temporarily unavailable",
+          name: "MovX AI temporarily unavailable",
           exact: true,
         }),
       ).toBeVisible();
@@ -818,7 +826,7 @@ try {
         await entry().click();
         await expect(accessDialog()).toBeVisible();
         await expect(accessDialog()).not.toContainText(
-          "Checking assistant access",
+          "Checking MovX AI access",
         );
         assert.equal(
           readinessReads,
@@ -1238,7 +1246,7 @@ try {
             ? [node]
             : [...node.querySelectorAll("h3")];
           for (const heading of headings)
-            if (heading.textContent === "Checking assistant access…")
+            if (heading.textContent === "Checking MovX AI access…")
               window.__assistantCheckingShown++;
         }
     }).observe(document, { childList: true, subtree: true });
@@ -1355,11 +1363,11 @@ try {
   await sibling.goto(base + "/coach", { waitUntil: "networkidle" });
   await sibling.locator(".assistant-entry:visible").click();
   const siblingDialog = sibling.getByRole("dialog", {
-    name: "Coach assistant",
+    name: "MovX AI",
   });
   await expect(siblingDialog).toBeVisible();
   await expect(
-    sibling.getByRole("textbox", { name: "Message your assistant" }),
+    sibling.getByRole("textbox", { name: "Message MovX AI" }),
   ).toHaveValue("");
   await expect(siblingDialog).not.toContainText("Private original-tab draft");
   assert.equal(
@@ -1522,7 +1530,7 @@ try {
   await signoutSibling.goto(base + "/coach", { waitUntil: "networkidle" });
   await signoutSibling.locator(".assistant-entry:visible").click();
   const signoutDialog = signoutSibling.getByRole("dialog", {
-    name: "Coach assistant",
+    name: "MovX AI",
   });
   await expect(signoutDialog).toBeVisible();
   sessionStatus = "signed-out";

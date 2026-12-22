@@ -363,10 +363,10 @@ export async function rehearseAssistantStageOne({
   await coach.page.goto(base + "/coach", { waitUntil: "networkidle" });
   await coach.page.locator(".assistant-entry:visible").click();
   const helpDialog = coach.page.getByRole("dialog", {
-    name: "Coach assistant",
+    name: "MovX AI",
   });
   const helpComposer = helpDialog.getByRole("textbox", {
-    name: "Message your assistant",
+    name: "Message MovX AI",
   });
   await control({ tool: { name: "change_session_type", args: defaultArgs } });
   await helpComposer.fill("lets set a default session");
@@ -430,10 +430,10 @@ export async function rehearseAssistantStageOne({
   await coach.page.goto(base + "/coach", { waitUntil: "networkidle" });
   await coach.page.locator(".assistant-entry:visible").click();
   const naturalDialog = coach.page.getByRole("dialog", {
-    name: "Coach assistant",
+    name: "MovX AI",
   });
   const naturalComposer = naturalDialog.getByRole("textbox", {
-    name: "Message your assistant",
+    name: "Message MovX AI",
   });
   await control({ tool: { name: "change_session_type", args: naturalArgs } });
   await naturalComposer.fill(naturalStart);
@@ -725,10 +725,10 @@ export async function rehearseAssistantStageOne({
   await control({ tool: { name: "change_availability", args: eveningArgs } });
   await coach.page.locator(".assistant-entry:visible").click();
   const availabilityDialog = coach.page.getByRole("dialog", {
-    name: "Coach assistant",
+    name: "MovX AI",
   });
   await availabilityDialog
-    .getByRole("textbox", { name: "Message your assistant" })
+    .getByRole("textbox", { name: "Message MovX AI" })
     .fill(reported);
   await coach.page.keyboard.press("Enter");
   await expect(availabilityDialog).toContainText("Which training location");
@@ -960,10 +960,10 @@ export async function rehearseAssistantStageOne({
   await control({ tool: { name: "list_locations", args: { offset: 0 } } });
   await coach.page.locator(".assistant-entry:visible").click();
   const addressDialog = coach.page.getByRole("dialog", {
-    name: "Coach assistant",
+    name: "MovX AI",
   });
   await addressDialog
-    .getByRole("textbox", { name: "Message your assistant" })
+    .getByRole("textbox", { name: "Message MovX AI" })
     .fill("could you show me address of all locatioins");
   await coach.page.keyboard.press("Enter");
   await expect(addressDialog).toContainText(
@@ -1011,10 +1011,10 @@ export async function rehearseAssistantStageOne({
   await control({ tool: { name: "change_availability", args: typedArgs } });
   await coach.page.locator(".assistant-entry:visible").click();
   const typedDialog = coach.page.getByRole("dialog", {
-    name: "Coach assistant",
+    name: "MovX AI",
   });
   const typedComposer = typedDialog.getByRole("textbox", {
-    name: "Message your assistant",
+    name: "Message MovX AI",
   });
   await typedComposer.fill(typedInitial);
   await coach.page.keyboard.press("Enter");
@@ -1243,10 +1243,10 @@ export async function rehearseAssistantStageOne({
   });
   await coach.page.locator(".assistant-entry:visible").click();
   const oneOffDialog = coach.page.getByRole("dialog", {
-    name: "Coach assistant",
+    name: "MovX AI",
   });
   const oneOffComposer = oneOffDialog.getByRole("textbox", {
-    name: "Message your assistant",
+    name: "Message MovX AI",
   });
   await oneOffComposer.fill("show me my working hours on friday");
   await coach.page.keyboard.press("Enter");
@@ -1648,10 +1648,10 @@ export async function rehearseAssistantStageOne({
   });
   await coach.page.locator(".assistant-entry:visible").click();
   const addressEditDialog = coach.page.getByRole("dialog", {
-    name: "Coach assistant",
+    name: "MovX AI",
   });
   const addressEditComposer = addressEditDialog.getByRole("textbox", {
-    name: "Message your assistant",
+    name: "Message MovX AI",
   });
   await control({
     tool: { name: "get_assistant_help", args: { section: "availability" } },
@@ -2385,11 +2385,11 @@ export async function rehearseAssistantStageOne({
     },
   });
   const entry = () => coach.page.locator(".assistant-entry:visible"),
-    dialog = () => coach.page.getByRole("dialog", { name: "Coach assistant" });
+    dialog = () => coach.page.getByRole("dialog", { name: "MovX AI" });
   await expect(entry()).toHaveCount(1);
   await entry().click();
   await coach.page
-    .getByRole("textbox", { name: "Message your assistant" })
+    .getByRole("textbox", { name: "Message MovX AI" })
     .fill("Add Browser Athlete as an external athlete.");
   await coach.page.keyboard.press("Enter");
   await expect(dialog().getByText("Saved", { exact: true })).toBeVisible({
@@ -2422,7 +2422,7 @@ export async function rehearseAssistantStageOne({
   });
   await entry().click();
   await coach.page
-    .getByRole("textbox", { name: "Message your assistant" })
+    .getByRole("textbox", { name: "Message MovX AI" })
     .fill(
       'Create a private session type named "Browser Type" with duration 75 minutes.',
     );
@@ -2485,7 +2485,7 @@ export async function rehearseAssistantStageOne({
   });
   await entry().click();
   await coach.page
-    .getByRole("textbox", { name: "Message your assistant" })
+    .getByRole("textbox", { name: "Message MovX AI" })
     .fill('Rename location "Draft Venue" to "Assistant Venue".');
   await coach.page.keyboard.press("Enter");
   await expect(dialog().getByText("Saved", { exact: true })).toHaveCount(1, {

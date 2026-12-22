@@ -26,7 +26,7 @@ import {
 import { useActor } from "@/auth/client/actor-provider";
 import { useAuthSession } from "@/auth/client/session-provider";
 import { useWorkspaceView } from "@/auth/client/use-workspace-view";
-import type { WorkspaceView } from "@/auth/workspace-view";
+import { workspaceViewLabel, type WorkspaceView } from "@/auth/workspace-view";
 import { Modal } from "@/components/ui";
 import { useAssistantVoice } from "./use-assistant-voice";
 import { VoiceProgress } from "./voice-progress";
@@ -413,6 +413,8 @@ function reusableEligibility(state: ChatState) {
     validEligibilityTimestamp(state.eligibilityCheckedAt)
   );
 }
+const assistantName = "MovX AI";
+
 function knownAccessGuidance(access: ChatState["access"]) {
   return ["premium-required", "coach-required", "pilot-required"].includes(
     access,
@@ -435,7 +437,7 @@ export function AssistantEntry({ floating = false }: { floating?: boolean }) {
       }}
     >
       <Bot size={19} aria-hidden="true" />
-      <span>Assistant</span>
+      <span>{assistantName}</span>
     </button>
   );
 }
@@ -462,19 +464,19 @@ function AssistantAccess({
       "pilot-required",
     ].includes(access);
   const title = guest
-    ? "Sign in to use the Assistant"
+    ? `Sign in to use ${assistantName}`
     : unavailable
-      ? "Assistant temporarily unavailable"
-      : "Checking assistant access…";
+      ? `${assistantName} temporarily unavailable`
+      : `Checking ${assistantName} access…`;
   const message = guest
     ? "Get help finding private training, exploring events, and using MovX."
     : unavailable
-      ? "We couldn’t open your Assistant right now. Try again in a moment."
+      ? `We couldn’t open ${assistantName} right now. Try again in a moment.`
       : "We’re verifying your account access.";
   return (
     <Modal
-      title="AI assistant"
-      eyebrow="AI ASSISTANT"
+      title={assistantName}
+      eyebrow="MOVX CLUB"
       className="assistant-dialog"
       onClose={onClose}
     >
@@ -741,8 +743,8 @@ function Conversation({
   }, [state.items, state.busy]);
   return (
     <Modal
-      title={athlete ? "MovX assistant" : "Coach assistant"}
-      eyebrow={athlete ? "YOUR TRAINING" : "YOUR COACH WORKSPACE"}
+      title={assistantName}
+      eyebrow={workspaceViewLabel(workspace)}
       className="assistant-dialog"
       onClose={() => {
         audio.reset();
@@ -772,7 +774,7 @@ function Conversation({
           className="assistant-history"
           ref={conversationHistory}
           role="log"
-          aria-label="Assistant conversation"
+          aria-label={`${assistantName} conversation`}
           aria-live="off"
         >
           {state.items.length === 0 && athlete && (
@@ -805,7 +807,7 @@ function Conversation({
               </p>
               <ul
                 className="assistant-capabilities"
-                aria-label="Available coach assistant actions"
+                aria-label="Available coach setup actions"
               >
                 {COACH_ASSISTANT_CAPABILITIES.map(({ name, description }) => (
                   <li key={name}>
@@ -836,10 +838,12 @@ function Conversation({
             <article
               key={item.id}
               className={`assistant-message assistant-message-${item.role}`}
-              aria-label={item.role === "user" ? "You" : "Assistant reply"}
+              aria-label={
+                item.role === "user" ? "You" : `${assistantName} reply`
+              }
             >
               <span className="assistant-speaker">
-                {item.role === "user" ? "You" : "Assistant"}
+                {item.role === "user" ? "You" : assistantName}
               </span>
               {item.text && <p>{item.text}</p>}
               {item.results.map((result, index) => (
@@ -901,7 +905,7 @@ function Conversation({
                 ? "Checking the change outcome…"
                 : state.activity === "discard"
                   ? "Discarding the proposal…"
-                  : "Assistant is working…"
+                  : `${assistantName} is working…`
             : state.notice}
         </div>
         {state.readiness !== "ready" && (
@@ -909,7 +913,7 @@ function Conversation({
             <p>
               {state.readiness === "exhausted"
                 ? "The app’s shared monthly AI allowance has been reached."
-                : "The assistant is temporarily unavailable. You can still use the coach workspace."}
+                : `${assistantName} is temporarily unavailable. You can continue using MovX.`}
             </p>
             {state.readiness === "exhausted" && state.resetsAt && (
               <p>
@@ -1007,7 +1011,7 @@ function Conversation({
             className="assistant-sr-only"
             htmlFor="coach-assistant-message"
           >
-            Message your assistant
+            Message {assistantName}
           </label>
           <div className="assistant-composer-row">
             <div className="assistant-composer-box">
@@ -1020,7 +1024,7 @@ function Conversation({
                   rows={sessionOn ? 1 : 2}
                   maxLength={4000}
                   value={state.draft}
-                  placeholder="Ask your assistant…"
+                  placeholder={`Ask ${assistantName}…`}
                   onPointerDown={() => audio.conversation.typing()}
                   onChange={(event) => {
                     audio.conversation.typing();

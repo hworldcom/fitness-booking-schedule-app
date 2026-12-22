@@ -148,9 +148,9 @@ export async function rehearseVoiceIntegration({
   // Use the ordinary focus revalidation after independent eligibility setup.
   await coach.page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await coach.page.locator(".assistant-entry:visible").click();
-  const dialog = coach.page.getByRole("dialog", { name: "Coach assistant" });
+  const dialog = coach.page.getByRole("dialog", { name: "MovX AI" });
   const composer = dialog.getByRole("textbox", {
-    name: "Message your assistant",
+    name: "Message MovX AI",
   });
   const startConversation = dialog.getByRole("button", {
     name: "Start conversation",
