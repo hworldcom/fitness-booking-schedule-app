@@ -1,4 +1,5 @@
 import "server-only";
+import hosted from "../../../config/supabase-environments.json";
 
 import { supabasePublicConfig } from "@/auth/config";
 import {
@@ -110,4 +111,10 @@ export function createSupabaseProfileImageStorage(
       return `${origin.replace(/\/$/, "")}/storage/v1/object/public/${buckets["coach-portrait"]}/${encodedPath}?v=${encodeURIComponent(reference.updatedAt)}`;
     },
   });
+}
+
+// Public fictional gym media belongs to the dedicated UAT fixture bucket.
+export function publicUatGymDemoImageUrl(asset: string) {
+  const origin = `https://${hosted.dev.projectRef}.supabase.co`;
+  return `${origin}/storage/v1/object/public/uat-demo-gym-media/mov469-20261222/${encodeURIComponent(asset)}.webp`;
 }

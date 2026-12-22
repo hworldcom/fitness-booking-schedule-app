@@ -15,13 +15,29 @@ import {
 } from "@/domain/gym-workspace";
 import { GymCoachPreview } from "./gym-coach-preview";
 
-export function GymIdentity({ gym }: { gym: PublicGymCommunity }) {
+export function GymIdentity({
+  gym,
+  media,
+}: {
+  gym: PublicGymCommunity;
+  media?: { avatar: string; cover: string } | null;
+}) {
+  const initials = profileInitials(gym.name);
   return (
     <header className="gym-listing-identity">
-      <div className="gym-listing-cover" aria-hidden="true" />
+      <div
+        className="gym-listing-cover"
+        data-has-photo={media ? true : undefined}
+        style={media ? { backgroundImage: `url(${media.cover})` } : undefined}
+        aria-hidden="true"
+      />
       <div className="gym-listing-heading">
         <span className="gym-listing-logo" aria-hidden="true">
-          {profileInitials(gym.name)}
+          {media ? (
+            <Avatar initials={initials} imageUrl={media.avatar} />
+          ) : (
+            initials
+          )}
         </span>
         <h1>{gym.name}</h1>
         <p>

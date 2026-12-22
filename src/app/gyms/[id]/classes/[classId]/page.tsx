@@ -16,6 +16,7 @@ import {
 } from "@/features/activities/activity-detail";
 import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
 import { GymSaveForm } from "@/features/communities/gym-workspace-forms";
+import { uatGymDemoMedia } from "@/server/communities/uat-gym-demo-media";
 import { gymClassBooking } from "@/server/communities/gym-workspace-service";
 import { changeGymClassReservationAction } from "./actions";
 import "@/features/communities/gym-workspace.css";
@@ -51,6 +52,8 @@ export default async function Page({
   }
   const item =
     result.status === "authorized" ? result.value.detail : result.detail;
+  const media = item.isPublic ? uatGymDemoMedia(id) : null;
+  const classCover = media?.classes.get(classId);
   const reservation = item.reservation;
   const hasSpots = item.isPublic && item.spotsLeft > 0;
   const canReserve =
@@ -63,6 +66,12 @@ export default async function Page({
       backLabel={item.isPublic ? "Back to gym" : "Back to group bookings"}
       title={item.name}
       category="Group class"
+      media={
+        classCover ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={classCover} alt="" />
+        ) : undefined
+      }
     >
       <section
         className="gym-reservation-summary"
@@ -165,6 +174,7 @@ export default async function Page({
       <ActivityCommunity
         href={item.isPublic ? gymCommunityPath(id) : undefined}
         name={item.gymName}
+        portrait={media?.avatar}
         label={item.location}
       />
     </ActivityDetail>
