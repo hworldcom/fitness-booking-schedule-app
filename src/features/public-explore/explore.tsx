@@ -23,6 +23,7 @@ import {
   useSyncExternalStore,
   type MouseEvent,
 } from "react";
+import { Avatar } from "@/components/ui";
 import { addCalendarDays } from "@/domain/coach-calendar";
 import { COACH_DIRECTORY_QUERY_LIMIT } from "@/domain/coaches";
 import { CREATE_COMMUNITY_PATH } from "@/domain/gym-community";
@@ -164,11 +165,27 @@ function Card({
             </button>
           ) : (
             <Link
-              className="explore-card-title"
+              className={
+                activity
+                  ? "explore-card-title"
+                  : "explore-card-title explore-community-title"
+              }
               href={item.href}
               prefetch={false}
             >
-              {item.title}
+              {activity ? (
+                item.title
+              ) : (
+                <>
+                  <Avatar
+                    small
+                    initials={item.point.initials}
+                    imageUrl={item.point.imageUrl}
+                    color={item.kind === "gym" ? "lavender" : "lime"}
+                  />
+                  <span>{item.title}</span>
+                </>
+              )}
             </Link>
           )}
         </h3>

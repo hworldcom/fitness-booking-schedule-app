@@ -298,6 +298,15 @@
   font: inherit;
   text-decoration: none;
 }
+.public-explore .explore-community-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.explore-community-title > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .explore-card-title::after {
   position: absolute;
   inset: 0;
