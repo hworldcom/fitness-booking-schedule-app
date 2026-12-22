@@ -69,6 +69,146 @@ test("Home opens Explore from its search and public navigation", async ({
   await expect(main.getByRole("heading", { name: headline })).toBeVisible();
 });
 
+test("Explore opens location below its controls and uses geolocation only on request", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    let succeeds: PositionCallback | undefined;
+    let fails: PositionErrorCallback | null | undefined;
+    Object.defineProperty(navigator.geolocation, "getCurrentPosition", {
+      value: (
+        success: PositionCallback,
+        failure?: PositionErrorCallback | null,
+      ) => {
+        succeeds = success;
+        fails = failure;
+        const html = document.documentElement;
+        html.dataset.locationRequests = String(
+          Number(html.dataset.locationRequests ?? 0) + 1,
+        );
+      },
+    });
+    window.addEventListener("fixture-location", (event) => {
+      if ((event as CustomEvent<boolean>).detail) {
+        succeeds?.({
+          coords: { latitude: 52.51234, longitude: 13.44567, accuracy: 80 },
+        } as GeolocationPosition);
+      } else {
+        fails?.({ code: 1 } as GeolocationPositionError);
+      }
+    });
+  });
+  const respond = (allowed: boolean) =>
+    page.evaluate((detail) => {
+      window.dispatchEvent(new CustomEvent("fixture-location", { detail }));
+    }, allowed);
+  await page.route("https://tiles.openfreemap.org/**", (route) =>
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+  );
+  await page.goto("/explore");
+  const berlin = page.getByRole("button", { name: "Berlin", exact: true });
+  const trigger = page.locator(".explore-location-button");
+  const picker = page.getByRole("group", { name: "Location", exact: true });
+  const locate = picker.getByRole("button", { name: "Use current location" });
+  const nearMe = page.getByRole("button", { name: "Near me", exact: true });
+  const requests = page.locator("html");
+  await berlin.press("Enter");
+  await expect(picker).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(picker.getByRole("button")).toHaveCount(2);
+  await expect(picker.getByRole("searchbox")).toHaveCount(0);
+  await expect(picker.getByRole("button", { name: "Berlin" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(requests).not.toHaveAttribute("data-location-requests", /\d/);
+  const bounds = await picker.boundingBox();
+  const searchBar = await page.locator(".explore-search-pill").boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
+  expect(bounds!.x + bounds!.width / 2).toBeCloseTo(
+    searchBar!.x + searchBar!.width / 2,
+    0,
+  );
+  expect(bounds!.y).toBeGreaterThanOrEqual(searchBar!.y + searchBar!.height);
+  expect(bounds!.y).toBeLessThanOrEqual(searchBar!.y + searchBar!.height + 8);
+
+  const activitySearch = page.getByRole("searchbox", {
+    name: "Search classes and events",
+  });
+  await activitySearch.click();
+  await expect(picker).toHaveCount(0);
+  await expect(activitySearch).toBeFocused();
+  await trigger.press("Enter");
+  await picker.getByRole("button", { name: "Berlin" }).press("Tab");
+  await expect(page.getByRole("link", { name: "Show map" })).toBeFocused();
+  await expect(picker).toHaveCount(0);
+  await trigger.press("Enter");
+  await trigger.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(picker).toHaveCount(0);
+  await trigger.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(locate).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(requests).toHaveAttribute("data-location-requests", "1");
+  await respond(false);
+  await expect(picker.getByRole("alert")).toContainText(
+    "permission was denied",
+  );
+  await expect(locate).toBeEnabled();
+  await locate.press("Enter");
+  await expect(requests).toHaveAttribute("data-location-requests", "2");
+  await page.keyboard.press("Escape");
+  await expect(berlin).toBeFocused();
+  await respond(true);
+  await expect(nearMe).toHaveCount(0);
+
+  await berlin.press("Enter");
+  await locate.press("Enter");
+  await expect(requests).toHaveAttribute("data-location-requests", "3");
+  await respond(true);
+  await expect(nearMe).toBeFocused();
+  await page
+    .getByRole("navigation", { name: "Explore views" })
+    .getByRole("link", { name: "Communities", exact: true })
+    .click();
+  await expect(nearMe).toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search communities" });
+  await search.fill("Boxing");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/explore\/communities\?query=Boxing$/);
+  await expect(nearMe).toBeVisible();
+
+  await page.getByRole("link", { name: "Show map" }).click();
+  await expect(
+    page.getByRole("img", { name: /requested device location/ }),
+  ).toBeVisible();
+  await nearMe.press("Enter");
+  await expect(picker).toBeVisible();
+  const mapControls = await page.locator(".explore-map-actions").boundingBox();
+  const mapPicker = await picker.boundingBox();
+  expect(mapPicker!.y - (mapControls!.y + mapControls!.height)).toBeCloseTo(
+    6,
+    0,
+  );
+  expect(mapPicker!.x).toBeCloseTo(mapControls!.x, 0);
+  await expect(locate).toHaveAttribute("aria-pressed", "true");
+  await picker.getByRole("button", { name: "Berlin" }).press("Enter");
+  await expect(picker).toHaveCount(0);
+  await expect(berlin).toBeFocused();
+  await expect(
+    page.getByRole("img", { name: /requested device location/ }),
+  ).toHaveCount(0);
+  await expect(requests).toHaveAttribute("data-location-requests", "3");
+  await expect(page).toHaveURL(
+    /\/explore\/communities\?query=Boxing&layout=map$/,
+  );
+});
+
 test("public pages reuse one header with Get Started and partner navigation", async ({
   page,
 }) => {
