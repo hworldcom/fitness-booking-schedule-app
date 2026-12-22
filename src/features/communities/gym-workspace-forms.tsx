@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  DEFAULT_GYM_CLASS_CAPACITY,
   GYM_INVITATION_PREFIX,
   GYM_TIME_ZONE,
   gymSelectionKey,
@@ -147,6 +148,7 @@ export function GymClassForm({
     localStart: item ? localDateTimeValue(item.startsAt, GYM_TIME_ZONE) : "",
     instructorId: item?.instructorId ?? "",
     durationMinutes: item?.durationMinutes.toString() ?? "60",
+    capacity: (item?.capacity ?? DEFAULT_GYM_CLASS_CAPACITY).toString(),
     price: item ? (item.amountCents / 100).toFixed(2) : "0",
     published: item?.published ?? true,
   });
@@ -226,6 +228,20 @@ export function GymClassForm({
           />
         </label>
       </div>
+      <label className="gym-field">
+        Capacity
+        <input
+          name="capacity"
+          type="number"
+          min={1}
+          max={100}
+          required
+          value={draft.capacity}
+          onChange={(event) =>
+            setDraft({ ...draft, capacity: event.target.value })
+          }
+        />
+      </label>
       <label className="gym-inline-field">
         <input
           type="checkbox"

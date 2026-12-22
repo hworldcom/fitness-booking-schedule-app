@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { gymCommunityPath } from "@/domain/gym-community";
+import { GymClassSchedule } from "@/features/communities/gym-class-schedule";
 import {
-  GymClassRow,
   GymIdentity,
   GymListingCard,
 } from "@/features/communities/gym-listing";
@@ -15,10 +15,15 @@ export const dynamic = "force-dynamic";
 
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{
+    date?: string | string[];
+    classes?: string | string[];
+  }>;
 }) {
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const result = await publicGymCommunity(id);
   if (result.status === "not-found") notFound();
   if (result.status === "unavailable")
@@ -56,22 +61,13 @@ export default async function Page({
               Appointments
             </a>
           </nav>
-          <section aria-labelledby="gym-classes">
-            <h2 id="gym-classes" tabIndex={-1}>
-              Classes
-            </h2>
-            {schedule.activities.classes.length ? (
-              <ul className="gym-listing-rows">
-                {schedule.activities.classes.map((item) => (
-                  <li className="gym-listing-row" key={item.id}>
-                    <GymClassRow item={item} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>No upcoming classes.</p>
-            )}
-          </section>
+          <GymClassSchedule
+            gymId={gym.id}
+            gymName={gym.name}
+            classes={schedule.activities.classes}
+            date={query.date}
+            showAll={query.classes === "all"}
+          />
           <section aria-labelledby="gym-appointments">
             <h2 id="gym-appointments" tabIndex={-1}>
               Appointments

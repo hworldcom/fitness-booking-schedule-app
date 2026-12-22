@@ -6,6 +6,7 @@ import { gymCommunityPath } from "@/domain/gym-community";
 import {
   GYM_VIEWS,
   GYM_WORKSPACE_PATH,
+  gymClassPath,
   gymWorkspacePath,
   readGymCommand,
   type GymView,
@@ -34,11 +35,20 @@ export async function saveGymWorkspaceAction(
     case "authorized":
       revalidatePath(GYM_WORKSPACE_PATH);
       revalidatePath(gymCommunityPath(gymId));
+      if (
+        validated.command.action === "class" ||
+        validated.command.action === "cancel-class"
+      ) {
+        revalidatePath(gymClassPath(gymId, validated.command.id));
+        revalidatePath("/sessions/groups");
+      }
       redirect(gymWorkspacePath(GYM_VIEWS.includes(view) ? view : "settings"));
     case "conflict":
       return {
         error:
-          "This item or one of its coach offers changed. Reload the page before trying again.",
+          validated.command.action === "class"
+            ? "Reload the class to check its latest details. Times, fees, and instructors can’t change while there are confirmed reservations."
+            : "This item changed. Reload the page before trying again.",
       };
     case "invalid":
       return {

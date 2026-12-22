@@ -372,7 +372,7 @@ export async function sendCoachAthleteConnection(){throw Error("Unexpected mutat
     await page.goBack();
     await expect(page).toHaveURL(base + "/sessions/groups");
     await expect(
-      page.getByRole("heading", { name: "No group registrations yet" }),
+      page.getByRole("heading", { name: "No coach-led registrations yet" }),
     ).toBeVisible();
 
     await page.goto(base + "/sessions");

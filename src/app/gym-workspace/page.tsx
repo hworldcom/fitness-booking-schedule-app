@@ -38,6 +38,7 @@ type WorkspaceProps = {
   view: GymView;
   scope: string;
   edit: string | null;
+  roster: readonly { id: string; name: string }[] | null;
   create: boolean;
 };
 
@@ -46,6 +47,7 @@ function gymWorkspaceSection({
   view,
   scope,
   edit,
+  roster,
   create,
 }: WorkspaceProps) {
   const save = () =>
@@ -137,6 +139,11 @@ function gymWorkspaceSection({
                 Go to Team
               </Link>
             </section>
+          ) : current?.cancelledAt ? (
+            <section className="gym-workspace-card">
+              <h2>{current.name}</h2>
+              <p>This class has been cancelled.</p>
+            </section>
           ) : (
             <section className="gym-workspace-card">
               <h2>
@@ -151,6 +158,47 @@ function gymWorkspaceSection({
               />
             </section>
           )}
+          {current && !current.cancelledAt && (
+            <section className="gym-workspace-card">
+              <h2>Confirmed attendees</h2>
+              {roster === null ? (
+                <p role="status">
+                  We couldn’t verify the roster. Reload this class to try again.
+                </p>
+              ) : roster.length ? (
+                <ul>
+                  {roster.map((attendee) => (
+                    <li key={attendee.id}>{attendee.name}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No reservations yet.</p>
+              )}
+              {roster && roster.length > 0 && (
+                <p>
+                  To change the booked time, instructor or price, cancel this
+                  class and create a new one.
+                </p>
+              )}
+              <details>
+                <summary>Cancel class</summary>
+                <p>
+                  Confirmed spots will be cancelled and the class will disappear
+                  from your public schedule.
+                </p>
+                <GymSaveForm
+                  save={save()}
+                  operation="cancel-class"
+                  id={current.id}
+                  revision={current.revision}
+                >
+                  <button className="gym-action" type="submit">
+                    Confirm class cancellation
+                  </button>
+                </GymSaveForm>
+              </details>
+            </section>
+          )}
           <section className="gym-workspace-card">
             <h2>Upcoming classes</h2>
             {gym.classes.length === 0 && <p>No classes scheduled.</p>}
@@ -162,7 +210,11 @@ function gymWorkspaceSection({
                     className="gym-action"
                     href={`${gymWorkspacePath("activities")}&edit=${item.id}`}
                   >
-                    {item.published ? "Edit class" : "Edit draft"}
+                    {item.cancelledAt
+                      ? "View cancelled class"
+                      : item.published
+                        ? "Manage class"
+                        : "Edit draft"}
                   </Link>
                 </li>
               ))}
@@ -316,11 +368,12 @@ export default async function Page({
     create?: string | string[];
   }>;
 }) {
-  const [result, query] = await Promise.all([
-    currentGymWorkspace(),
-    searchParams,
-  ]);
+  const query = await searchParams;
   const view = GYM_VIEWS.find((item) => item === query.view) ?? "activities";
+  const edit = typeof query.edit === "string" ? query.edit : null;
+  const result = await currentGymWorkspace(
+    view === "activities" ? (edit ?? undefined) : undefined,
+  );
   if (result.status !== "authorized" || !result.value) {
     const signedOut = result.status === "signed-out";
     const unavailable = result.status === "unavailable";
@@ -353,7 +406,7 @@ export default async function Page({
       </section>
     );
   }
-  const { workspace: gym, actorIdentity, scope } = result.value;
+  const { workspace: gym, actorIdentity, scope, roster } = result.value;
   return (
     <MembershipDirectoryAccess
       subject={result.actor.authUserId}
@@ -390,7 +443,8 @@ export default async function Page({
             gym,
             view,
             scope,
-            edit: typeof query.edit === "string" ? query.edit : null,
+            edit,
+            roster,
             create: query.create === "1",
           })}
         </div>

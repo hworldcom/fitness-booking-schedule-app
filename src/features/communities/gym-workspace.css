@@ -344,6 +344,142 @@
   scroll-margin-top: 80px;
 }
 
+.gym-reservation-page {
+  gap: clamp(16px, 3vw, 28px);
+  width: min(100% - 32px, 980px);
+}
+
+.gym-reservation-page h1 {
+  font-size: clamp(2.1rem, 5vw, 3.25rem);
+}
+
+.gym-reservation-layout {
+  display: grid;
+  grid-template-areas: "reservation summary";
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: clamp(16px, 3vw, 28px);
+  align-items: start;
+}
+
+.gym-reservation-summary {
+  grid-area: summary;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--gym-line);
+  border-radius: 18px;
+  background:
+    var(--gym-gradient) top / 100% 5px no-repeat,
+    var(--gym-wash);
+}
+
+.gym-reservation-summary h2,
+.gym-reservation-panel h2 {
+  font-size: 1.35rem;
+}
+
+.gym-reservation-summary dl {
+  display: grid;
+  gap: 16px;
+  margin: 16px 0 0;
+}
+
+.gym-reservation-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.gym-reservation-fact {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.gym-reservation-fact svg {
+  color: var(--gym-purple);
+}
+
+.gym-reservation-fact dt,
+.gym-reservation-fact small {
+  color: var(--gym-muted);
+  font-size: 0.85rem;
+}
+
+.gym-reservation-fact dd {
+  font-weight: 650;
+}
+
+.gym-reservation-fact small {
+  display: block;
+  font-weight: 500;
+}
+
+.gym-reservation-fee {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--gym-line);
+  font-weight: 720;
+}
+
+.gym-reservation-fee dd {
+  font-size: 1.25rem;
+}
+
+.gym-reservation-panel {
+  grid-area: reservation;
+}
+
+.gym-reservation-panel .gym-action {
+  min-height: 44px;
+}
+
+.gym-reservation-panel .gym-form-error {
+  color: #962752;
+  font-weight: 700;
+}
+
+.gym-reservation-panel .gym-reservation-status {
+  justify-self: start;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--gym-wash);
+  color: var(--gym-ink);
+  font-weight: 700;
+}
+
+.gym-reservation-panel .gym-reservation-status[data-status="reserved"] {
+  background: var(--gym-lime);
+}
+
+@media (max-width: 680px) {
+  .gym-reservation-page,
+  .gym-reservation-layout {
+    gap: 12px;
+  }
+
+  .gym-reservation-layout {
+    grid-template-areas:
+      "summary"
+      "reservation";
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gym-reservation-summary {
+    padding: 14px 16px;
+  }
+
+  .gym-reservation-summary dl {
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .gym-reservation-fee {
+    padding-top: 9px;
+  }
+}
+
 .gym-listing-identity,
 .gym-listing-card {
   min-width: 0;
@@ -423,6 +559,129 @@
   border-bottom: 1px solid var(--gym-line);
 }
 
+.gym-class-schedule {
+  display: grid;
+  gap: 12px;
+}
+
+.gym-class-schedule-heading,
+.gym-class-selected-date {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.gym-listing-page .gym-class-schedule-heading h2 {
+  margin-bottom: 0;
+}
+
+.gym-schedule-mode,
+.gym-appointment-link {
+  color: var(--gym-purple);
+  font-size: 0.875rem;
+  font-weight: 720;
+  text-underline-offset: 3px;
+}
+
+.gym-week-calendar {
+  padding: 10px clamp(4px, 2vw, 14px);
+  border: 1px solid var(--gym-line);
+  border-radius: 14px;
+  background: var(--gym-card);
+}
+
+.gym-calendar-month,
+.gym-class-selected-date > span {
+  color: var(--gym-muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.gym-calendar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.gym-calendar-weeks {
+  display: flex;
+  gap: 4px;
+}
+
+.gym-calendar-header,
+.gym-calendar-days {
+  max-width: 600px;
+  margin-inline: auto;
+}
+
+.gym-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(2px, 0.6vw, 8px);
+  margin-top: 4px;
+}
+
+.gym-calendar-day,
+.gym-calendar-arrow {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  border: 0;
+  border-radius: 9px;
+  color: var(--gym-ink);
+  text-decoration: none;
+}
+
+.gym-calendar-day {
+  gap: 3px;
+  min-height: 55px;
+  padding: 5px 0;
+  font-size: 0.7rem;
+}
+
+.gym-calendar-day strong {
+  font-size: 1.12rem;
+  line-height: 1;
+}
+
+.gym-calendar-day:hover,
+.gym-calendar-arrow[href]:hover {
+  background: var(--gym-wash);
+}
+
+.gym-calendar-day[aria-current="date"] {
+  background: var(--gym-lime);
+  box-shadow: inset 0 0 0 1px var(--gym-ink);
+}
+
+.gym-calendar-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+.gym-calendar-dot[data-has-class="true"] {
+  background: var(--gym-purple);
+}
+
+.gym-calendar-arrow {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+}
+
+.gym-calendar-arrow:disabled {
+  opacity: 0.35;
+}
+
+.gym-class-selected-date h3 {
+  font-size: 1rem;
+}
+
 .gym-listing-rows {
   display: grid;
   gap: 8px;
@@ -465,8 +724,162 @@
   font-weight: 720;
 }
 
+.gym-schedule-classes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gym-schedule-row {
+  position: relative;
+  display: grid;
+  grid-template-areas: "time details price coach";
+  grid-template-columns:
+    minmax(3.75rem, 5rem) minmax(0, 1.4fr) minmax(4rem, 0.9fr)
+    44px;
+  align-items: center;
+  column-gap: clamp(8px, 2vw, 22px);
+  min-height: 82px;
+  padding: 10px 2px;
+  border-top: 1px solid var(--gym-line);
+}
+
+.gym-schedule-row:hover {
+  background: color-mix(in srgb, var(--gym-wash) 55%, transparent);
+}
+
+.gym-schedule-time {
+  grid-area: time;
+  color: var(--gym-purple);
+  font-size: clamp(1.15rem, 3vw, 1.55rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.gym-schedule-time small {
+  display: block;
+  margin-top: 4px;
+  color: var(--gym-muted);
+  font-size: 0.8rem;
+  font-weight: 580;
+}
+
+.gym-schedule-class {
+  grid-area: details;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gym-schedule-class-link {
+  color: var(--gym-ink);
+  font-size: 1rem;
+  font-weight: 780;
+  text-decoration: none;
+}
+
+.gym-schedule-class-link::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: "";
+}
+
+.gym-listing-page .gym-schedule-class-link:focus-visible {
+  outline: none;
+}
+
+.gym-schedule-class-link:focus-visible::after {
+  outline: 3px solid var(--gym-purple);
+  outline-offset: -3px;
+}
+
+.gym-schedule-meta {
+  margin-top: 3px;
+  color: var(--gym-muted);
+  font-size: 0.865rem;
+}
+
+.gym-schedule-coach-name,
+.gym-schedule-coach-avatar {
+  position: relative;
+  z-index: 2;
+}
+
+.gym-schedule-coach-name {
+  color: var(--gym-purple);
+  font-weight: 720;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.gym-schedule-coach-name::after {
+  position: absolute;
+  inset: -4px 0;
+  content: "";
+}
+
+.gym-schedule-coach-avatar {
+  grid-area: coach;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  align-self: center;
+  border-radius: 50%;
+}
+
+.gym-schedule-coach-avatar .avatar {
+  width: 42px;
+  height: 42px;
+  border: 0;
+  font-size: 0.9rem;
+}
+
+.gym-schedule-price {
+  grid-area: price;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  align-items: baseline;
+}
+
+.gym-schedule-price small {
+  color: var(--gym-muted);
+}
+
+.gym-coach-preview.dialog {
+  width: min(390px, 100% - 32px);
+  border-color: var(--gym-line);
+  background: var(--gym-card);
+}
+
+.gym-coach-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.gym-coach-preview-actions .gym-action {
+  min-height: 44px;
+}
+
+@media (max-width: 560px) {
+  .gym-schedule-row {
+    grid-template-areas:
+      "time details coach"
+      ". price coach";
+    grid-template-columns: minmax(3rem, 3.7rem) minmax(0, 1fr) 44px;
+    align-items: start;
+    row-gap: 4px;
+    padding-block: 12px;
+  }
+}
+
 .gym-listing-cards {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  grid-template-columns: repeat(auto-fill, min(100%, 13.25rem));
 }
 
 .gym-listing-card {
@@ -497,8 +910,35 @@
   gap: 7px;
   padding: 13px 16px;
 }
-.gym-listing-card-body .gym-action {
+
+.gym-appointment-card {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.gym-appointment-card .gym-listing-card-cover {
+  min-height: 0;
+  aspect-ratio: 4 / 5;
+  border-radius: 14px;
+}
+
+.gym-appointment-card .gym-listing-card-body {
+  gap: 4px;
+  padding: 9px 2px 4px;
+  font-size: 0.85rem;
+}
+
+.gym-appointment-link {
   justify-self: start;
+}
+
+.gym-appointment-link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
 }
 
 .gym-invitation-card {

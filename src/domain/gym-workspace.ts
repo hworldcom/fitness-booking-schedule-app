@@ -9,6 +9,7 @@ import { parsePublicCoachStartingRate } from "./coach-starting-rate";
 export const GYM_WORKSPACE_PATH = "/gym-workspace";
 export const GYM_INVITATION_PREFIX = "/gym-team/invitations/";
 export const GYM_TIME_ZONE = "Europe/Berlin";
+export const DEFAULT_GYM_CLASS_CAPACITY = 12;
 export const GYM_VIEWS = [
   "activities",
   "appointments",
@@ -28,6 +29,10 @@ export function gymBookingPath(
   memberId: string,
 ) {
   return `${gymCommunityPath(gymId)}/appointments/${appointmentId}/${memberId}`;
+}
+
+export function gymClassPath(gymId: string, classId: string) {
+  return `${gymCommunityPath(gymId)}/classes/${classId}`;
 }
 
 export type GymSelection = Readonly<{ memberId: string; typeId: string }>;
@@ -54,7 +59,17 @@ export type GymClass = Readonly<{
   startsAt: string;
   durationMinutes: number;
   amountCents: number;
+  capacity?: number;
+  spotsLeft?: number;
+  cancelledAt?: string | null;
 }>;
+export type PublicGymInstructor = Readonly<{
+  slug: string;
+  displayName: string;
+  portraitUrl: string | null;
+}>;
+export type PublicGymClass = GymClass &
+  Readonly<{ coach?: PublicGymInstructor }>;
 export type OwnedGymClass = GymClass &
   Readonly<{
     instructorId: string;
@@ -73,7 +88,7 @@ export type OwnedGymAppointment = GymAppointment &
     selections: readonly GymSelection[];
   }>;
 export type PublicGymActivities = Readonly<{
-  classes: readonly GymClass[];
+  classes: readonly PublicGymClass[];
   appointments: readonly (GymAppointment & { offers: readonly GymOffer[] })[];
 }>;
 export type GymWorkspace = PublicGymCommunity &
@@ -92,6 +107,43 @@ export type GymInvitation = Readonly<{
   accepted: boolean;
 }>;
 
+export type GymClassReservationStatus =
+  "reserved" | "cancelled" | "gym-cancelled";
+
+export type GymClassBooking = GymClass &
+  Readonly<{
+    gymId: string;
+    gymName: string;
+    location: string;
+    revision: number;
+    spotsLeft: number;
+    isPublic: boolean;
+    canReserve: boolean;
+    canCancel: boolean;
+    reservation: { id: string; status: GymClassReservationStatus } | null;
+  }>;
+
+export type GymClassHistory = Readonly<{
+  items: readonly (GymClass & {
+    gymId: string;
+    gymName: string;
+    reservationId: string;
+    status: GymClassReservationStatus;
+  })[];
+  next: string | null;
+}>;
+
+export function gymReservationLabel(status: GymClassReservationStatus) {
+  switch (status) {
+    case "reserved":
+      return "Spot confirmed";
+    case "cancelled":
+      return "You cancelled your spot";
+    case "gym-cancelled":
+      return "Class cancelled by the gym";
+  }
+}
+
 export const gymStartingRate = (offer: GymOffer) =>
   parsePublicCoachStartingRate(offer.startingRate);
 
@@ -99,7 +151,11 @@ export type GymCommand =
   | { action: "venue" }
   | { action: "add-team"; id: string; name: string }
   | { action: "invite"; id: string; revision: number; email: string }
-  | { action: "clear-link" | "hide-appointment"; id: string; revision: number }
+  | {
+      action: "clear-link" | "hide-appointment" | "cancel-class";
+      id: string;
+      revision: number;
+    }
   | {
       action: "class";
       id: string;
@@ -109,6 +165,7 @@ export type GymCommand =
       localStart: string;
       durationMinutes: number;
       amountCents: number;
+      capacity: number;
       published: boolean;
     }
   | {
@@ -187,7 +244,11 @@ export function readGymCommand(
       ? { command: { action, id, revision, email } }
       : { error: "Enter the email address the coach will use to sign in." };
   }
-  if (action === "clear-link" || action === "hide-appointment")
+  if (
+    action === "clear-link" ||
+    action === "hide-appointment" ||
+    action === "cancel-class"
+  )
     return { command: { action, id, revision } };
 
   if (!validName) return { error: "Enter a name between 2 and 80 characters." };
@@ -222,6 +283,8 @@ export function readGymCommand(
     const localStart = formValue(form, "localStart");
     const duration = formValue(form, "durationMinutes");
     const durationMinutes = Number(duration);
+    const rawCapacity = formValue(form, "capacity");
+    const capacity = Number(rawCapacity);
     const amountCents = gymAmountCents(formValue(form, "price"));
     if (!isCanonicalUuid(instructorId))
       return { error: "Choose an instructor from your Team." };
@@ -235,6 +298,8 @@ export function readGymCommand(
       return { error: "Enter a duration between 15 and 180 minutes." };
     if (amountCents === null)
       return { error: "Enter a valid EUR price, or 0 for a free class." };
+    if (!/^\d{1,3}$/.test(rawCapacity) || capacity < 1 || capacity > 100)
+      return { error: "Choose a capacity between 1 and 100 spots." };
     return {
       command: {
         action,
@@ -245,6 +310,7 @@ export function readGymCommand(
         localStart,
         durationMinutes,
         amountCents,
+        capacity,
         published,
       },
     };
@@ -261,7 +327,7 @@ export function gymMoney(amountCents: number) {
 }
 
 const gymBookingPathPattern =
-  /^\/gyms\/[0-9a-f-]{36}\/appointments\/[0-9a-f-]{36}(?:\/[0-9a-f-]{36})?$/u;
+  /^\/gyms\/[0-9a-f-]{36}\/(?:classes\/[0-9a-f-]{36}|appointments\/[0-9a-f-]{36}(?:\/[0-9a-f-]{36})?)$/u;
 export function isGymBookingPath(path: string) {
   return gymBookingPathPattern.test(path);
 }

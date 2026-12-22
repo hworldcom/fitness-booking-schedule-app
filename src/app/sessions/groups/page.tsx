@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signInHref } from "@/auth/return-to";
+import { gymClassPath, gymReservationLabel } from "@/domain/gym-workspace";
+import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
 import {
   eventDate,
   eventHref,
@@ -21,6 +23,7 @@ import { ParticipationForm } from "@/features/events/participation-form";
 import { BookingPageFrame } from "@/features/profile/booking-page-frame";
 import { protectedPageAccess } from "@/server/authorization/page-access";
 import { athleteGroupHistory } from "@/server/group-sessions/athlete-service";
+import { currentGymClassBookings } from "@/server/communities/gym-workspace-service";
 import { BookingPageLoading } from "@/features/profile/booking-page-loading";
 import "@/features/events/events.css";
 
@@ -45,7 +48,12 @@ export default async function Page({
 
 async function GroupSessionsContent({ search }: { search: EventSearch }) {
   const cursor = groupHistoryCursor(search);
-  const href = cursor ? groupHistoryHref(cursor) : "/sessions/groups";
+  const gymAfter = typeof search.gymAfter === "string" ? search.gymAfter : null;
+  const href = cursor
+    ? groupHistoryHref(cursor)
+    : gymAfter
+      ? `/sessions/groups?gymAfter=${encodeURIComponent(gymAfter)}`
+      : "/sessions/groups";
   // Malformed cursors still need the guard; valid history reads authorize themselves.
   const state =
     cursor === false
@@ -93,12 +101,13 @@ async function GroupSessionsContent({ search }: { search: EventSearch }) {
         <EventsUnavailable href={href} />
       ) : (
         <>
+          {!cursor && <GymClassBookings after={gymAfter} />}
           {!state.value.items.length ? (
             <section className="events-state">
               <h2>
                 {cursor
-                  ? "No more registrations on this page"
-                  : "No group registrations yet"}
+                  ? "No more coach-led registrations on this page"
+                  : "No coach-led registrations yet"}
               </h2>
               <p>
                 {cursor
@@ -165,5 +174,60 @@ async function GroupSessionsContent({ search }: { search: EventSearch }) {
         </>
       )}
     </div>
+  );
+}
+
+async function GymClassBookings({ after }: { after: string | null }) {
+  const result = await currentGymClassBookings(after);
+  if (result.status !== "authorized" || !result.value) {
+    return (
+      <section className="events-state">
+        <h2>Gym classes</h2>
+        <p>We couldn’t verify your gym bookings.</p>
+        <Link href="/sessions/groups">Return to recent bookings</Link>
+      </section>
+    );
+  }
+  const { items, next } = result.value.history;
+  if (!items.length && !after) return null;
+  return (
+    <MembershipDirectoryAccess
+      subject={result.actor.authUserId}
+      actorIdentity={result.value.actorIdentity}
+      href={after ? `/sessions/groups?gymAfter=${after}` : "/sessions/groups"}
+      label="gym bookings"
+    >
+      <section className="group-history-list">
+        <h2>Gym classes</h2>
+        {items.map((item) => (
+          <article className="group-history-card" key={item.reservationId}>
+            <h3>
+              <Link href={gymClassPath(item.gymId, item.id)}>{item.name}</Link>
+            </h3>
+            <p>
+              {item.gymName} · {eventDate(item.startsAt)}
+            </p>
+            <p>{gymReservationLabel(item.status)}</p>
+          </article>
+        ))}
+        {(after || next) && (
+          <nav
+            className="events-pagination"
+            aria-label="Gym class booking pages"
+          >
+            {after && (
+              <Link href="/sessions/groups" prefetch={false}>
+                Recent gym bookings
+              </Link>
+            )}
+            {next && (
+              <Link href={`/sessions/groups?gymAfter=${next}`} prefetch={false}>
+                Older gym bookings →
+              </Link>
+            )}
+          </nav>
+        )}
+      </section>
+    </MembershipDirectoryAccess>
   );
 }

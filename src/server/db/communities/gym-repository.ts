@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
+import { isCanonicalUuid } from "@/domain/coach-bookings";
 import {
   parseOwnedGymApplication,
   parsePublicGymCommunity,
@@ -52,5 +53,51 @@ export async function publicGymRecords(
       sql`select value from app.public_gym_communities(${id}::uuid, ${after}::uuid, ${limit}) value`,
     );
     return rows.map(({ value }) => parsePublicGymCommunity(value));
+  });
+}
+
+export async function publicGymClassRecords({
+  dates,
+  categories,
+  minimumCents,
+  maximumCents,
+  after,
+}: {
+  dates: readonly string[];
+  categories: readonly string[];
+  minimumCents: number;
+  maximumCents: number | null;
+  after: { startsAt: string; id: string } | null;
+}) {
+  return withDatabaseConnection(async ({ db }) => {
+    const dateValues = sql.join(
+      dates.map((date) => sql`${date}::date`),
+      sql`, `,
+    );
+    const categoryValues = sql.join(
+      categories.map((category) => sql`${category}::text`),
+      sql`, `,
+    );
+    const rows = await db.execute<{
+      value: {
+        id: string;
+        name: string;
+        instructor: string;
+        startsAt: string;
+        amountCents: number;
+        gym: unknown;
+      };
+    }>(sql`select value from app.public_gym_classes(
+      array[${dateValues}]::date[], array[${categoryValues}]::text[],
+      ${minimumCents}, ${maximumCents}, ${after?.startsAt ?? null}::timestamptz, ${after?.id ?? null}::uuid
+    ) value`);
+    return rows.map(({ value }) => {
+      if (
+        !isCanonicalUuid(value.id) ||
+        !Number.isFinite(Date.parse(value.startsAt))
+      )
+        throw new Error("Invalid gym class projection.");
+      return { ...value, gym: parsePublicGymCommunity(value.gym) };
+    });
   });
 }

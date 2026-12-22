@@ -1,6 +1,6 @@
 import "server-only";
 import { profileInitials } from "@/auth/profile-presentation";
-import { addCalendarDays } from "@/domain/coach-calendar";
+import { addCalendarDays, calendarDate } from "@/domain/coach-calendar";
 import { coachProfileHref, coachRedirectHref } from "@/domain/coach-public-url";
 import {
   normalizeCoachDirectoryFilters,
@@ -14,12 +14,15 @@ import {
   type PublicGymCommunity,
 } from "@/domain/gym-community";
 import { publicGymDirectory } from "@/server/communities/gym-service";
+import { gymClassPath } from "@/domain/gym-workspace";
+import { publicGymClassRecords } from "@/server/db/communities/gym-repository";
 import { publicCoachDirectory } from "@/server/coaches/service";
 import { publicSessionCatalog } from "@/server/coaches/typed-session-service";
 import { publicPrivateScheduleSummary } from "@/server/coaches/private-schedule-summary-service";
 import { publicEventDirectory } from "@/server/group-sessions/directory-service";
 import {
   eventExploreDates,
+  explorePriceCap,
   matchesExploreItem,
   matchesExplorePrice,
   sortedExploreDates,
@@ -30,7 +33,8 @@ import {
   type ExploreSection,
 } from "@/explore/contracts";
 
-const MAX_EVENT_PAGES = 20;
+const MAX_ACTIVITY_PAGES = 20;
+const GYM_CLASS_PAGE_SIZE = 100;
 const CONCURRENT_READS = 4;
 
 async function readInBatches<T, R>(
@@ -46,6 +50,68 @@ async function readInBatches<T, R>(
     );
   }
   return results;
+}
+
+async function gymClassActivities(filters: ExploreFilters) {
+  const items: ExploreActivity[] = [];
+  let after: { startsAt: string; id: string } | null = null;
+  try {
+    for (let page = 0; page < MAX_ACTIVITY_PAGES; page++) {
+      const batch = await publicGymClassRecords({
+        dates: filters.dates,
+        categories: filters.categories,
+        minimumCents: filters.min * 100,
+        maximumCents:
+          filters.max === explorePriceCap ? null : filters.max * 100,
+        after,
+      });
+      for (const {
+        id: classId,
+        name,
+        instructor,
+        startsAt,
+        amountCents,
+        gym,
+      } of batch.slice(0, GYM_CLASS_PAGE_SIZE)) {
+        const community = gymCard(gym);
+        const id = `gym-class-${classId}`;
+        const href = gymClassPath(gym.id, classId);
+        const item: ExploreActivity = {
+          ...community,
+          id,
+          kind: "group",
+          title: name,
+          description: instructor,
+          href,
+          priceCents: amountCents,
+          organizer: { name: gym.name, avatar: null, href: community.href },
+          point: {
+            ...community.point,
+            id,
+            name,
+            ariaLabel: `${name} at ${gym.name}`,
+          },
+          dates: [{ date: calendarDate(startsAt), startsAt, href }],
+        };
+        if (matchesExploreItem(item, filters)) items.push(item);
+      }
+      const next = batch[GYM_CLASS_PAGE_SIZE];
+      if (!next) return { items, unavailable: false };
+      const cutoff = items[filters.limit - 1]?.dates[0]?.startsAt;
+      // Finish the cutoff's time slot so the shared sort can order tied classes by name.
+      if (
+        items.length > filters.limit &&
+        cutoff &&
+        Date.parse(next.startsAt) > Date.parse(cutoff)
+      )
+        return { items, unavailable: false };
+      const last = batch[GYM_CLASS_PAGE_SIZE - 1];
+      after = { startsAt: last.startsAt, id: last.id };
+    }
+  } catch {
+    return { items, unavailable: true };
+  }
+  return { items, unavailable: true };
 }
 
 function communityCard({
@@ -107,7 +173,7 @@ async function groupActivities(
 ) {
   const items: ExploreActivity[] = [];
   let after: GroupCursor | null = null;
-  for (let index = 0; index < MAX_EVENT_PAGES; index++) {
+  for (let index = 0; index < MAX_ACTIVITY_PAGES; index++) {
     const result = await publicEventDirectory(
       {
         discipline:
@@ -293,10 +359,13 @@ export async function publicExplore(
         ),
       ]
     : [undefined];
-  const [groups, directory] = await Promise.all([
+  const [groups, gymClasses, directory] = await Promise.all([
     includeGroup
       ? readInBatches(weeks, (week) => groupActivities(filters, week))
       : [],
+    !filters.formats.length || filters.formats.includes("group")
+      ? gymClassActivities(filters)
+      : { items: [], unavailable: false },
     includePrivate ? directoryEntries() : null,
   ]);
   const privateItems =
@@ -324,6 +393,7 @@ export async function publicExplore(
     }
   }
   for (const { item } of privateItems) if (item) items.set(item.id, item);
+  for (const item of gymClasses.items) items.set(item.id, item);
   const sorted = [...items.values()].sort((a, b) => {
     const aDate = a.dates[0]?.date ?? "9999";
     const bDate = b.dates[0]?.date ?? "9999";
@@ -339,6 +409,7 @@ export async function publicExplore(
     hasMore: sorted.length > filters.limit,
     unavailable:
       groups.some((page) => page.unavailable) ||
+      gymClasses.unavailable ||
       directory?.status === "unavailable" ||
       privateItems.some((item) => item.unavailable),
     privateDatesLimited:
