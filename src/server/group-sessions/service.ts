@@ -6,6 +6,7 @@ import {
 import { withAuthorizedActor } from "@/server/authorization/service";
 import {
   groupSessionCommandRecord,
+  publicGroupSeriesDatesRecord,
   publicGroupSessionRecord,
   GroupSessionConflictError,
 } from "@/server/db/group-sessions/repository";
@@ -44,6 +45,25 @@ export async function publicGroupSessions(
     return {
       status: "ready" as const,
       value: await publicGroupSessionRecord(query),
+    };
+  } catch {
+    return { status: "unavailable" as const };
+  }
+}
+
+export async function publicGroupSeriesDates(slug: string, community: boolean) {
+  try {
+    if (community) {
+      const read = await withAuthorizedActor((tx) =>
+        publicGroupSeriesDatesRecord(slug, tx),
+      );
+      if (read.status !== "authorized")
+        return { status: "unavailable" as const };
+      return { status: "ready" as const, dates: read.value };
+    }
+    return {
+      status: "ready" as const,
+      dates: await publicGroupSeriesDatesRecord(slug),
     };
   } catch {
     return { status: "unavailable" as const };

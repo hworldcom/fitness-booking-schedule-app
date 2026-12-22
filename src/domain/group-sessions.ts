@@ -1,6 +1,7 @@
 import { parseSessionTypes, type SessionType } from "./session-types";
 import { COACH_DISCIPLINES, type CoachDiscipline } from "./coaches";
 import {
+  GROUP_SERIES_DAYS,
   parseGroupRecurrence,
   validCalendarDate,
   type GroupRecurrence,
@@ -36,16 +37,17 @@ export type GroupVenue = Readonly<{
 }>;
 export const GROUP_AUDIENCES = ["everyone", "community"] as const;
 export type GroupAudience = (typeof GROUP_AUDIENCES)[number];
+export type GroupSeriesOccurrence = Readonly<{
+  slug: string;
+  startsAt: string;
+  endsAt: string;
+}>;
 
 export type GroupSession = Readonly<{
   audience?: GroupAudience;
   seriesId?: string;
   recurrence?: GroupRecurrence;
-  seriesDates?: readonly Readonly<{
-    slug: string;
-    startsAt: string;
-    endsAt: string;
-  }>[];
+  seriesDates?: readonly GroupSeriesOccurrence[];
   sessionType?: SessionType | null;
   id: string;
   slug: string;
@@ -477,6 +479,29 @@ export function parsePublicGroupQuery(value: unknown): PublicGroupQuery | null {
   }
 }
 
+export function parseGroupSeriesDates(
+  value: unknown,
+  limit = GROUP_SERIES_DAYS,
+): readonly GroupSeriesOccurrence[] {
+  if (!Array.isArray(value) || value.length > limit)
+    throw new GroupSessionResultError();
+  const slugs = new Set<string>();
+  return value.map((entry) => {
+    const occurrence = object(entry, ["slug", "startsAt", "endsAt"]);
+    const slug = text(occurrence.slug, 38, 38);
+    const startsAt = time(occurrence.startsAt);
+    const endsAt = time(occurrence.endsAt);
+    if (
+      !/^group-[a-f0-9]{32}$/.test(slug) ||
+      slugs.has(slug) ||
+      Date.parse(endsAt) <= Date.parse(startsAt)
+    )
+      throw new GroupSessionResultError();
+    slugs.add(slug);
+    return { slug, startsAt, endsAt };
+  });
+}
+
 export function parseGroupSession(value: unknown): GroupSession {
   const r = object(
     value,
@@ -515,24 +540,8 @@ export function parseGroupSession(value: unknown): GroupSession {
   );
   let seriesDates: GroupSession["seriesDates"];
   if (r.seriesDates !== undefined) {
-    if (
-      !r.seriesId ||
-      !Array.isArray(r.seriesDates) ||
-      r.seriesDates.length < 1 ||
-      r.seriesDates.length > 7
-    )
-      throw new GroupSessionResultError();
-    seriesDates = r.seriesDates.map((value) => {
-      const occurrence = object(value, ["slug", "startsAt", "endsAt"]);
-      const slug = text(occurrence.slug, 38, 38);
-      if (!/^group-[a-f0-9]{32}$/.test(slug))
-        throw new GroupSessionResultError();
-      const startsAt = time(occurrence.startsAt);
-      const endsAt = time(occurrence.endsAt);
-      if (Date.parse(endsAt) <= Date.parse(startsAt))
-        throw new GroupSessionResultError();
-      return { slug, startsAt, endsAt };
-    });
+    seriesDates = parseGroupSeriesDates(r.seriesDates, 7);
+    if (!r.seriesId || !seriesDates.length) throw new GroupSessionResultError();
   }
   const recurrence = parseGroupRecurrence(r.recurrence);
   if (r.recurrence !== undefined && !recurrence)

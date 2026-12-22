@@ -16,7 +16,8 @@ export type AssistantConfig = Readonly<{
 }>;
 export function assistantConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
-  purpose: "assistant" | "booking-description" = "assistant",
+  purpose:
+    "assistant" | "booking-description" | "gym-description" = "assistant",
 ): AssistantConfig | null {
   if (env.MOVX_ASSISTANT_ENABLED !== "true") return null;
   try {

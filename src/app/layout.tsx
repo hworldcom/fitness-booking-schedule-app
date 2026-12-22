@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "@/features/coaches/website/public-profile-share.css";
 import "@fontsource-variable/manrope";
 import "@fontsource-variable/bricolage-grotesque";
 import "maplibre-gl/dist/maplibre-gl.css";

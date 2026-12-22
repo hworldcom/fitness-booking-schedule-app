@@ -43,7 +43,7 @@ export function GymClassSchedule({
     <section className="gym-class-schedule" aria-labelledby="gym-classes">
       <div className="gym-class-schedule-heading">
         <h2 id="gym-classes" tabIndex={-1}>
-          Classes
+          Schedule
         </h2>
         {classes.length > 0 && (
           <Link

@@ -22,13 +22,7 @@ export function GymIdentity({
   gym: PublicGymCommunity;
   media?: { avatar: string; cover: string } | null;
 }) {
-  const initials = gym.name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => Array.from(word)[0])
-    .join("")
-    .toUpperCase();
+  const initials = profileInitials(gym.name);
   return (
     <header className="gym-listing-identity">
       <div

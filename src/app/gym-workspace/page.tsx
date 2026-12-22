@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { signInHref } from "@/auth/return-to";
+import { isCanonicalUuid } from "@/domain/coach-bookings";
 import { GYM_APPLICATION_PATH, gymCommunityPath } from "@/domain/gym-community";
 import {
   GYM_VIEWS,
@@ -11,6 +12,7 @@ import {
 } from "@/domain/gym-workspace";
 import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
 import { GymClassRow } from "@/features/communities/gym-listing";
+import { GymEngagementWorkspace } from "@/app/gym-workspace/engagement-ui";
 import {
   CopyGymInvitation,
   GymAppointmentEditor,
@@ -30,6 +32,7 @@ const labels: Record<GymView, string> = {
   appointments: "Appointments",
   marketing: "Marketing",
   team: "Team",
+  community: "Community",
   settings: "Settings",
 };
 
@@ -40,6 +43,7 @@ type WorkspaceProps = {
   edit: string | null;
   roster: readonly { id: string; name: string }[] | null;
   create: boolean;
+  member: string | null;
 };
 
 function gymWorkspaceSection({
@@ -49,10 +53,13 @@ function gymWorkspaceSection({
   edit,
   roster,
   create,
+  member,
 }: WorkspaceProps) {
   const save = () =>
     saveGymWorkspaceAction.bind(null, scope, gym.id, randomUUID(), view);
   switch (view) {
+    case "community":
+      return <GymEngagementWorkspace id={gym.id} member={member} />;
     case "team": {
       const newMemberId = randomUUID();
       return (
@@ -366,6 +373,7 @@ export default async function Page({
     view?: string | string[];
     edit?: string | string[];
     create?: string | string[];
+    member?: string | string[];
   }>;
 }) {
   const query = await searchParams;
@@ -446,6 +454,10 @@ export default async function Page({
             edit,
             roster,
             create: query.create === "1",
+            member:
+              typeof query.member === "string" && isCanonicalUuid(query.member)
+                ? query.member
+                : null,
           })}
         </div>
       </section>

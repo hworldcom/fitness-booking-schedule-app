@@ -15,6 +15,7 @@ import {
   registrationStatus,
 } from "@/features/events/event-contract";
 import { EventCard, EventTerms } from "@/features/events/event-ui";
+import { eventSeriesDays } from "@/features/events/series-days";
 import type { GroupSession } from "@/domain/group-sessions";
 
 const id = "10000000-0000-4000-8000-000000000001";
@@ -57,6 +58,36 @@ const event: GroupSession = {
   canCancel: false,
   canEdit: false,
 };
+test("class schedules group exact times by Berlin date and preserve the linked occurrence", () => {
+  const first = {
+    slug: "first",
+    startsAt: "2026-12-21T23:30:00Z",
+    endsAt: "2026-12-22T00:30:00Z",
+  };
+  const current = {
+    slug: "evening",
+    startsAt: "2026-12-22T18:00:00Z",
+    endsAt: "2026-12-22T19:00:00Z",
+  };
+  const later = {
+    slug: "later",
+    startsAt: "2027-01-05T18:00:00Z",
+    endsAt: "2027-01-05T19:00:00Z",
+  };
+  const { days, currentDay } = eventSeriesDays(current, [
+    later,
+    first,
+    current,
+  ]);
+  assert.deepEqual(
+    days.map(({ date }) => date),
+    ["2026-12-22", "2027-01-05"],
+  );
+  assert.deepEqual(currentDay.occurrences, [first, current]);
+  assert.deepEqual(eventSeriesDays(current, [later]).currentDay.occurrences, [
+    current,
+  ]);
+});
 test("shared event terms show an overnight end date and no confirmation invitation for a closed session", () => {
   const html = renderToStaticMarkup(
     createElement(EventTerms, {

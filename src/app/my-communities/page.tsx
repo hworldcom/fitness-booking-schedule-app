@@ -4,9 +4,11 @@ import { redirect } from "next/navigation";
 import { signInHref } from "@/auth/return-to";
 import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
 import { communityPageCursor } from "@/domain/coach-community";
+import { gymCommunityPath } from "@/domain/gym-community";
 import { CoachCommunity } from "@/features/coaches/website/coach-community";
 import { PendingInvitationNotice } from "@/features/external-clients/pending-invitation-notice";
 import { joinedCommunities } from "@/server/coaches/community-service";
+import { myGymCommunities } from "@/server/communities/gym-engagement";
 import { currentPendingCoachInvitation } from "@/server/external-clients/pending-invitation";
 import "@/features/coaches/website/public-coach-website.css";
 import "@/features/connections/connections.css";
@@ -31,11 +33,18 @@ export default async function Page({
   const href = after
     ? `${firstPage}${view === "following" ? "&" : "?"}after=${after}`
     : firstPage;
-  const [result, invitation] = await Promise.all([
+  const [result, invitation, gymResult] = await Promise.all([
     joinedCommunities(after, view),
     currentPendingCoachInvitation(),
+    after ? null : myGymCommunities(),
   ]);
   if (result.status === "signed-out") redirect(signInHref(href));
+  const gyms =
+    gymResult?.status === "authorized"
+      ? (gymResult.value.data ?? []).filter((gym) =>
+          view === "following" ? gym.following : gym.membership === "approved",
+        )
+      : [];
 
   const content = (
     <section className="community-directory">
@@ -90,18 +99,31 @@ export default async function Page({
                 </li>
               ))}
             </ul>
-          ) : !after ? (
+          ) : gyms.length ? null : !after ? (
             <p>
               {view === "following"
-                ? "You aren’t following any coaches yet."
+                ? "You aren’t following any communities yet."
                 : "You haven’t joined a community yet."}
             </p>
           ) : (
             <p>No more communities on this page.</p>
           )}
+          {gyms.length > 0 && (
+            <section aria-labelledby="my-gym-communities">
+              <h2 id="my-gym-communities">Gyms &amp; studios</h2>
+              <ul className="community-directory-list">
+                {gyms.map((gym) => (
+                  <li key={gym.id}>
+                    <Link href={gymCommunityPath(gym.id)}>{gym.name}</Link>
+                    <span>{gym.location}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div className="community-directory-links">
             <Link className="button secondary" href="/explore">
-              Explore coaches
+              Explore communities
             </Link>
             {after && <Link href={firstPage}>Back to first page</Link>}
             {result.page.nextCursor && (

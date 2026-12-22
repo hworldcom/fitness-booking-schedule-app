@@ -24,6 +24,7 @@ import {
   type MouseEvent,
 } from "react";
 import { Avatar } from "@/components/ui";
+import { profileInitials } from "@/auth/profile-presentation";
 import { addCalendarDays } from "@/domain/coach-calendar";
 import { COACH_DIRECTORY_QUERY_LIMIT } from "@/domain/coaches";
 import { CREATE_COMMUNITY_PATH } from "@/domain/gym-community";
@@ -133,7 +134,21 @@ function Card({
 }) {
   const activity = "organizer" in item ? item : null;
   const firstDate = activity?.dates[0];
-  const selectDate = activity && activity.dates.length > 1;
+  const multipleDates = Boolean(activity && activity.dates.length > 1);
+  const selectDate = activity?.kind === "private" && multipleDates;
+  const hostName = activity?.organizer.name ?? item.title;
+  const hostAvatar = (
+    <Avatar
+      small
+      initials={activity ? profileInitials(hostName) : item.point.initials}
+      imageUrl={activity ? activity.organizer.avatar : item.point.imageUrl}
+      color={
+        item.kind === "gym" || activity?.organizer.href.startsWith("/gyms/")
+          ? "lavender"
+          : "lime"
+      }
+    />
+  );
   const price = activity?.priceCents;
   const priceText =
     price == null
@@ -151,6 +166,18 @@ function Card({
           gym={item.kind === "gym"}
         />
         <span className="explore-card-kind">{itemLabels[item.kind]}</span>
+        {activity ? (
+          <Link
+            href={activity.organizer.href}
+            className="explore-card-avatar explore-card-host-link"
+            aria-label={`View ${hostName} profile`}
+            prefetch={false}
+          >
+            {hostAvatar}
+          </Link>
+        ) : (
+          <span className="explore-card-avatar">{hostAvatar}</span>
+        )}
       </div>
       <div className="explore-card-body">
         <h3>
@@ -196,11 +223,6 @@ function Card({
               prefetch={false}
               className="explore-organizer"
             >
-              <ExploreImage
-                key={activity.organizer.avatar}
-                src={activity.organizer.avatar}
-                className="explore-avatar"
-              />
               <span>{activity.organizer.name}</span>
             </Link>
             <p className="explore-card-place" title={item.place}>
@@ -209,7 +231,7 @@ function Card({
             <p className="explore-card-meta">
               <span>
                 {firstDate
-                  ? `${dateLabel(firstDate)}${selectDate ? ` +${activity.dates.length - 1}` : ""}`
+                  ? `${dateLabel(firstDate)}${multipleDates ? ` +${activity.dates.length - 1}` : ""}`
                   : "Check schedule"}
               </span>
               {priceText && <strong>{priceText}</strong>}

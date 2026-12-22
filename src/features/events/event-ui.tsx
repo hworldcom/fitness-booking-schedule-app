@@ -43,6 +43,7 @@ export function EventCard({
     session.canJoin &&
     session.participantCount < session.maximumParticipants &&
     (waitingForCoach || session.displayStatus === "confirmed");
+  const coachHref = presentation?.coachHref ?? `/coaches/${session.coach.slug}`;
   return (
     <article
       className={`event-card${selected ? " selected" : ""}`}
@@ -50,25 +51,30 @@ export function EventCard({
       tabIndex={-1}
       aria-label={session.title}
     >
-      <Link
-        className="event-card-banner-link"
-        href={eventHref(session)}
-        aria-label={`View ${session.title}`}
-        tabIndex={-1}
-      >
-        <EventCardCover
-          event={presentation?.eventBanner ?? null}
-          coach={presentation?.coachBanner ?? null}
-        />
-      </Link>
-      <Link
-        className="event-card-coach"
-        href={presentation?.coachHref ?? `/coaches/${session.coach.slug}`}
-      >
-        <Avatar
-          initials={profileInitials(session.coach.name)}
-          imageUrl={presentation?.portraitUrl ?? null}
-        />
+      <div className="event-card-banner">
+        <Link
+          className="event-card-banner-link"
+          href={eventHref(session)}
+          aria-label={`View ${session.title}`}
+        >
+          <EventCardCover
+            event={presentation?.eventBanner ?? null}
+            coach={presentation?.coachBanner ?? null}
+          />
+        </Link>
+        <Link
+          href={coachHref}
+          className="event-card-host-avatar"
+          aria-label={`View ${session.coach.name} profile`}
+        >
+          <Avatar
+            small
+            initials={profileInitials(session.coach.name)}
+            imageUrl={presentation?.portraitUrl ?? null}
+          />
+        </Link>
+      </div>
+      <Link className="event-card-coach" href={coachHref}>
         <span>
           <strong>{session.coach.name}</strong>
           <small>

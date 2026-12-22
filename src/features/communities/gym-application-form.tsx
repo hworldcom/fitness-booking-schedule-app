@@ -9,6 +9,7 @@ import {
   type OwnedGymApplication,
 } from "@/domain/gym-community";
 import { CoachLocationPicker } from "@/features/coaches/coach-location-picker";
+import { BookingSiteDescriptionEditor } from "@/features/coaches/booking-site-description-editor";
 import type { LocationSearchConfiguration } from "@/location";
 
 function ApplicationFeedback({ errors }: { errors: readonly string[] }) {
@@ -109,19 +110,12 @@ export function GymApplicationForm({
             required
           />
         </label>
-        <label className="coach-field">
-          Description
-          <textarea
-            name="description"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            rows={4}
-            minLength={40}
-            maxLength={1200}
-            required
-            placeholder="Tell people what training you offer at your gym."
-          />
-        </label>
+        <BookingSiteDescriptionEditor
+          host="gym"
+          name={name}
+          description={description}
+          onChange={setDescription}
+        />
         <fieldset className="gym-application-disciplines">
           <legend>Training categories</legend>
           {COACH_DISCIPLINES.map((discipline) => (

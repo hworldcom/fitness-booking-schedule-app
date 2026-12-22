@@ -1,0 +1,32 @@
+.booking-site-description-length {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.booking-site-ai-draft {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--setup-border, #e8dbeb);
+}
+
+.booking-site-ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.booking-site-ai-actions .button[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.65;
+}
+
+.booking-site-ai-error a {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--setup-accent, #692784);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
