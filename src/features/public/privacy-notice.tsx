@@ -7,10 +7,9 @@ const sections = [
     content: (
       <>
         <p>
-          MovX Club is a project for finding coaches, arranging training and
-          keeping a personal training calendar. The person responsible for
-          processing personal information through MovX Club (the data
-          controller) is:
+          MovX Club is a project for finding coaches and booking training and
+          classes. The person responsible for processing personal information
+          through MovX Club (the data controller) is:
         </p>
         <address className="privacy-controller">
           <strong>Hoang Luong</strong>
@@ -45,8 +44,10 @@ const sections = [
           </li>
           <li>
             <strong>Training and bookings:</strong> availability, requests,
-            sessions, group registrations, cancellations, personal routines,
-            attendance, activity logs and notification preferences.
+            sessions, group registrations, cancellations, attendance and
+            notification preferences. Existing personal routines, activity logs
+            and reminder records are retained from the former My Training
+            feature.
           </li>
           <li>
             <strong>Communication:</strong> messages, shared session plans and
@@ -132,9 +133,9 @@ const sections = [
           to MovX. They do not include attendees, invitations, participant
           contacts, private notes or health information. MovX reads only the
           metadata needed to verify and maintain these mapped copies; Google
-          edits never change your MovX booking. Personal workouts and routines
-          are excluded. MovX does not read personal appointments or busy
-          periods. Google handles your authorization and calendar under its{" "}
+          edits never change your MovX booking. MovX does not read personal
+          appointments or busy periods. Google handles your authorization and
+          calendar under its{" "}
           <a href="https://policies.google.com/privacy">privacy policy</a>.
         </p>
         <p>
@@ -202,10 +203,10 @@ const sections = [
         </p>
         <p>
           Optional choices include publishing coach content, uploading media,
-          connecting Google Calendar, connecting with another participant and
-          enabling personal training reminders. Required fields are identified
-          in the relevant form. Without the necessary account or booking
-          information, MovX cannot provide that feature.
+          connecting Google Calendar and connecting with another participant.
+          Required fields are identified in the relevant form. Without the
+          necessary account or booking information, MovX cannot provide that
+          feature.
         </p>
         <ul>
           <li>
@@ -229,12 +230,11 @@ const sections = [
           </li>
         </ul>
         <p>
-          Optional features remain your choice. You can stop optional reminders
-          in settings and choose whether to publish coach content. We do not
-          sell personal information or use Google account data for advertising.
-          Coach application decisions are reviewed by a person; MovX does not
-          make solely automated decisions producing legal or similarly
-          significant effects about you.
+          You can choose whether to publish coach content. We do not sell
+          personal information or use Google account data for advertising. Coach
+          application decisions are reviewed by a person; MovX does not make
+          solely automated decisions producing legal or similarly significant
+          effects about you.
         </p>
         <p>
           MovX is for general fitness scheduling and activity records, not
@@ -273,9 +273,9 @@ const sections = [
           Booking participants can access their own session information.
           Messages and shared notes are available to the authorized
           participants. Coach-private notes are separate from shared notes;
-          personal workout notes remain private to their owner. Group
-          participation and connection features disclose only the participant
-          information those features permit.
+          retained personal workout notes remain private. Group participation
+          and connection features disclose only the participant information
+          those features permit.
         </p>
         <p>
           Authorized staff and infrastructure providers may process data to
@@ -526,9 +526,9 @@ const sections = [
         <p>
           Use the available Profile and Account settings to review or change
           your details and photos. Coaches control publication of their public
-          content. Supported connection, message-blocking and reminder settings
-          control those respective features; removing a relationship does not
-          erase independently shared session history.
+          content. Supported connection and message-blocking settings control
+          those respective features; removing a relationship does not erase
+          independently shared session history.
         </p>
         <p>
           Depending on the applicable law and circumstances, you may request

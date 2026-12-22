@@ -146,7 +146,7 @@ async function publicMobileChecks(browser) {
     );
   }
   await page.setViewportSize({ width: 375, height: 812 });
-  await open("/sessions/calendar");
+  await open("/sessions/groups");
   await page.getByRole("link", { name: "MovX Club home", exact: true }).click();
   await expect(page).toHaveURL(base + "/");
   await nav().getByRole("link", { name: "My bookings", exact: true }).focus();
@@ -347,7 +347,7 @@ try {
     "coach",
     "coach/athletes",
     "sessions",
-    "sessions/calendar",
+    "sessions/groups",
     "my-communities",
     "explore",
     "profile",

@@ -22,23 +22,13 @@ export async function runNotificationWorker(
     mailpitUrl: env.NOTIFICATION_MAILPIT_URL,
     reviewOrigin: env.COACH_REVIEW_SITE_URL,
   });
-  // The reminder lane gets its own bounded claims and time budget. Legacy queues
-  // retain five claims even when reminders are backlogged, and vice versa.
+  // Invitations have a separate claim limit and time budget.
   const invitations =
     version >= 7
       ? await withNotificationWorker(
           env.NOTIFICATION_DATABASE_URL,
           (r) => dispatchNotificationBatch(r, send, undefined, 9000),
           "invitations",
-        )
-      : undefined;
-  const training =
-    version >= 5
-      ? await withNotificationWorker(
-          env.NOTIFICATION_DATABASE_URL,
-          (repository) =>
-            dispatchNotificationBatch(repository, send, undefined, 12000),
-          "training",
         )
       : undefined;
   const result = await withNotificationWorker(
@@ -48,7 +38,7 @@ export async function runNotificationWorker(
         repository,
         send,
         undefined,
-        training ? 28000 : 45000,
+        version >= 5 ? 28000 : 45000,
       ),
     version === 9
       ? 7
@@ -62,7 +52,6 @@ export async function runNotificationWorker(
   );
   return {
     ...result,
-    ...(training ? { training } : {}),
     ...(invitations ? { invitations } : {}),
   };
 }

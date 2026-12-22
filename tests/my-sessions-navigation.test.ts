@@ -7,8 +7,8 @@ import {
   MySessionsNavigation,
 } from "@/features/profile/my-sessions-navigation";
 
-for (const active of ["calendar", "routine", "private", "group"] as const) {
-  test(`${active} view exposes its planning or booking routes and only its own current-page state`, () => {
+for (const active of ["private", "group"] as const) {
+  test(`${active} view exposes the booking routes and only its own current-page state`, () => {
     const html = renderToStaticMarkup(
       createElement(MySessionsNavigation, { active }),
     );
@@ -16,14 +16,9 @@ for (const active of ["calendar", "routine", "private", "group"] as const) {
     const links = [...html.matchAll(/<a\b([^>]+)>(.*?)<\/a>/g)];
     assert.equal(links.length, 2);
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
-    const booking = active === "private" || active === "group";
-    const types = booking ? ["private", "group"] : ["calendar", "routine"];
-    const routes = booking
-      ? ["/sessions", "/sessions/groups"]
-      : ["/sessions/calendar", "/sessions/routine"];
-    const labels = booking
-      ? ["Private sessions", "Group sessions"]
-      : ["Calendar", "Plan routine"];
+    const types = ["private", "group"];
+    const routes = ["/sessions", "/sessions/groups"];
+    const labels = ["Private sessions", "Group sessions"];
     for (const [index, href] of routes.entries()) {
       const [, attributes, content] = links[index];
       assert.ok(attributes.includes(`href="${href}"`));
@@ -40,11 +35,7 @@ for (const active of ["calendar", "routine", "private", "group"] as const) {
     const html = renderToStaticMarkup(
       createElement(MySessionsHeading, { active }),
     );
-    assert.ok(
-      html.includes(
-        `<h1>${active === "private" || active === "group" ? "My bookings" : "My training"}</h1>`,
-      ),
-    );
+    assert.match(html, /<h1>My bookings<\/h1>/);
     assert.match(html, /aria-label="Session type"/);
   });
 }

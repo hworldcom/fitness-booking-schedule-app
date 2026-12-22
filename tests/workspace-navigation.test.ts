@@ -24,14 +24,12 @@ const athlete: ActorSnapshot = {
 test("customer navigation selects bookings and communities only, including during query loading", () => {
   for (const [pathname, selectedHref] of [
     ["/", null],
-    ["/sessions/calendar", null],
-    ["/sessions/routine", null],
     ["/sessions", "/sessions"],
     ["/sessions/groups", "/sessions"],
     ["/sessions/booking-id", "/sessions"],
     ["/sessions/preview", "/sessions"],
     ["/sessions/preview/booking-id", "/sessions"],
-    ["/sessions/calendar-other", "/sessions"],
+    ["/sessions/booking-other", "/sessions"],
     ["/my-communities/history", "/my-communities"],
     ["/sessions-other", null],
     ["/coaches/fixture", null],

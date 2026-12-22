@@ -114,7 +114,7 @@
     "test:coach-media-integration": "node scripts/rehearse-coach-media-integration.mjs",
     "test:coach-media-live": "node scripts/rehearse-coach-media-live-mux.mjs",
     "test:external-clients-db": "node scripts/rehearse-external-clients-database.mjs",
-    "test:external-clients-integration": "node scripts/rehearse-coach-media-integration.mjs --external-clients --athlete-training --diagnose-storage",
+    "test:external-clients-integration": "node scripts/rehearse-coach-media-integration.mjs --external-clients --session-notes --diagnose-storage",
     "test:athlete-booking-notifications-db": "node scripts/rehearse-athlete-booking-notifications-database.mjs",
     "test:google-calendar-export-db": "node scripts/rehearse-google-calendar-export-database.mjs",
     "calendar:dispatch": "node --env-file-if-exists=.env.local --import tsx --conditions=react-server scripts/dispatch-google-calendar.ts",

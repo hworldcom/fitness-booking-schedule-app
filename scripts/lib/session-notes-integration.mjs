@@ -71,17 +71,17 @@ export async function rehearseSessionNotes({
     }
     return scopes.get(a);
   }
-  async function api(a, command, endpoint = "session-notes") {
+  async function api(a, command) {
     return a.page.evaluate(
-      async ({ command, scope, endpoint }) => {
-        const r = await fetch(`/api/${endpoint}`, {
+      async ({ command, scope }) => {
+        const r = await fetch("/api/session-notes", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ command, scope }),
         });
         return { http: r.status, body: await r.json() };
       },
-      { command, scope: await scope(a), endpoint },
+      { command, scope: await scope(a) },
     );
   }
   const read = (a = athlete, kind = "shared") =>
@@ -309,67 +309,6 @@ export async function rehearseSessionNotes({
       fullPage: true,
     });
   }
-  const past = new Date(Date.now() - 86400000),
-    day = past.toISOString().slice(0, 10),
-    video = {
-      label: "Private workout drill",
-      url: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-    };
-  const create = {
-    action: "save",
-    args: {
-      commandId: randomUUID(),
-      title: "Notes workout",
-      date: day,
-      time: "10:00",
-      timezone: "UTC",
-      minutes: 45,
-      completed: true,
-      notes: "Private workout reflection",
-      videos: [video],
-    },
-  };
-  assert.equal((await api(athlete, create, "training")).http, 200);
-  await athlete.page.goto(base + `/sessions/calendar?date=${day}&timezone=UTC`);
-  await athlete.page
-    .getByRole("button", { name: "Edit workout: Notes workout", exact: true })
-    .click();
-  await expect(
-    athlete.page.getByRole("textbox", { name: "Personal notes", exact: true }),
-  ).toBeVisible();
-  await expect(
-    athlete.page.getByLabel("Video title", { exact: true }),
-  ).toHaveValue(video.label);
-  await athlete.page
-    .getByRole("textbox", { name: "Personal notes", exact: true })
-    .fill("Updated private workout reflection");
-  await athlete.page
-    .getByRole("button", { name: "Save training", exact: true })
-    .click();
-  await expect(athlete.page.getByRole("dialog")).toHaveCount(0);
-  await expect(
-    athlete.page.getByText("Updated private workout reflection", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  const list = {
-    action: "list",
-    args: { from: day, through: day, timezone: "UTC" },
-  };
-  const own = (await api(athlete, list, "training")).body.value.items.find(
-    (i) => i.title === "Notes workout",
-  );
-  assert.equal(own.notes, "Updated private workout reflection");
-  assert.deepEqual(own.videos, [video]);
-  assert.equal(
-    JSON.stringify((await api(stranger, list, "training")).body).includes(
-      video.label,
-    ),
-    false,
-  );
-  pass(
-    "real personal workout Notes & videos are visible without expanding optional details, persist across editing/reload and remain owner-only",
-  );
   await raw(athlete, "select app.cancel_direct_private_booking($1::uuid)", [
     id,
   ]);

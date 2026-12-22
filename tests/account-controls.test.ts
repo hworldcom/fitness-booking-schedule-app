@@ -70,7 +70,7 @@ test("authorized athlete and coach headers render only the account dropdown", ()
     "suspended",
   ] as const)
     for (const pathname of [
-      "/sessions/calendar",
+      "/sessions/groups",
       "/profile",
       "/coach",
       "/profile/coach",
@@ -110,7 +110,7 @@ test("unauthorized headers preserve recovery and disclose no account menu", () =
     const html = renderToStaticMarkup(
       createElement(HeaderAccountControl, {
         actor: { status },
-        pathname: "/sessions/calendar",
+        pathname: "/sessions/groups",
         authControl: createElement("a", { href: "/sign-in" }, "Auth fallback"),
       }),
     );

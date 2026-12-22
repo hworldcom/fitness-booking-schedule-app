@@ -10,10 +10,8 @@ import {
   previewPlan,
   previewEntries,
   previewPrivate,
-  previewWorkout,
 } from "./session-notes-data";
-let plan = structuredClone(previewPlan),
-  workout = structuredClone(previewWorkout);
+let plan = structuredClone(previewPlan);
 const shared = structuredClone(previewEntries),
   privateNotes = [structuredClone(previewPrivate)];
 const retries = new Map<string, { payload: string; result: unknown }>();
@@ -115,35 +113,4 @@ export async function notesResponse(request: Request) {
   };
   retries.set(key, { payload, result });
   return respond(result);
-}
-export async function trainingResponse(request: Request) {
-  const { command } = await request.json();
-  if (command.action === "list")
-    return Response.json({
-      status: "ready",
-      scope: "notes-preview:coach",
-      value: {
-        items: [workout],
-        next: null,
-        now: "2026-10-31T16:00:00Z",
-        weekCount: 1,
-        monthCount: 1,
-        remindersEnabled: false,
-      },
-    });
-  const a = command.args;
-  workout = {
-    ...workout,
-    title: a.title,
-    notes: a.notes,
-    videos: a.videos ?? workout.videos,
-    actualMinutes: a.actualMinutes,
-    intensity: a.intensity,
-    revision: workout.revision + 1,
-  };
-  return Response.json({
-    status: "ready",
-    scope: "notes-preview:coach",
-    value: { saved: true },
-  });
 }

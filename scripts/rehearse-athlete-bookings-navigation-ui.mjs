@@ -57,7 +57,7 @@ try {
     .filter((line) => /^import ".*(?:\.css|@fontsource[^\"]*)";$/.test(line));
   await writeFile(
     path.join(scratch, "src/app/layout.tsx"),
-    `${styles.join("\n")}\nimport "@/features/training/training.css";\nexport default function Layout({children}:{children:React.ReactNode}){return <html lang="en"><body>{children}</body></html>}`,
+    `${styles.join("\n")}\nexport default function Layout({children}:{children:React.ReactNode}){return <html lang="en"><body>{children}</body></html>}`,
   );
   await cp(
     path.join(root, "tests/fixtures/athlete-bookings-navigation-ui.tsx"),
@@ -66,8 +66,6 @@ try {
   for (const route of [
     "my-communities",
     "sessions",
-    "sessions/calendar",
-    "sessions/routine",
     "sessions/groups",
     "sessions/preview",
     "sessions/20200000-0000-4000-8000-000000000001",
@@ -191,26 +189,24 @@ try {
     await expect(sectionNav.locator('[aria-current="page"]')).toHaveText(
       "Private sessions",
     );
-    await page.goto(base + "/sessions/calendar");
-    await expect(sectionNav.getByRole("link")).toHaveCount(2);
-    await expect(
-      sectionNav.getByRole("link", { name: "Private sessions", exact: true }),
-    ).toHaveCount(0);
-    await sectionNav
-      .getByRole("link", { name: "Plan routine", exact: true })
-      .click();
-    await expect(mainNav.locator('[aria-current="page"]')).toHaveCount(0);
-    for (const [route, current] of [
-      ["/sessions", "My bookings"],
-      ["/sessions/groups", "My bookings"],
-      ["/sessions/calendar", null],
-      ["/sessions/routine", null],
-      ["/sessions/preview", "My bookings"],
+    for (const [route, destination] of [
+      ["/sessions", "/sessions"],
+      ["/sessions/groups", "/sessions/groups"],
+      ["/sessions/calendar?date=2026-10-28&view=week", "/sessions"],
+      ["/sessions/routine?date=2026-10-28&timezone=UTC", "/sessions"],
+      ["/sessions/preview", "/sessions/preview"],
     ]) {
       await page.goto(base + route);
-      const selected = mainNav.locator('[aria-current="page"]');
-      await expect(selected).toHaveCount(current ? 1 : 0);
-      if (current) await expect(selected).toHaveText(current);
+      await expect(page).toHaveURL(base + destination);
+      await expect(mainNav.locator('[aria-current="page"]')).toHaveText(
+        "My bookings",
+      );
+      if (destination === "/sessions") {
+        await expect(sectionNav.locator('[aria-current="page"]')).toHaveText(
+          "Private sessions",
+        );
+        await expect(sectionNav.getByRole("link")).toHaveCount(2);
+      }
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth > innerWidth + 1,
@@ -249,7 +245,7 @@ try {
     await back.click();
     await expect(page).toHaveURL(base + "/sessions");
     checks.push(
-      `${width}px: direct Bookings, private/group and planning split, one selected destination, keyboard focus/Enter, browser Back, access failure/detail return and no overflow`,
+      `${width}px: private/group bookings and legacy bookmark redirects, one selected destination, keyboard focus/Enter, browser Back, access failure/detail return and no overflow`,
     );
     console.log("PASS " + checks.at(-1));
     await context.close();

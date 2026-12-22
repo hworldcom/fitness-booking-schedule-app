@@ -101,8 +101,6 @@ test("athlete view shows only My bookings and Communities for every account", ()
     const actor = authorizedActor(status);
     for (const path of [
       "",
-      "/sessions/calendar",
-      "/sessions/routine",
       "/sessions",
       "/sessions/preview",
       "/sessions/groups/example",
@@ -233,7 +231,7 @@ test("public shell mode is restricted to the adopted marketplace routes", () => 
     "/privacy/another-page",
     "/get-started/another-page",
     "/coaches/daniel-park/schedule",
-    "/sessions/calendar",
+    "/sessions/example-booking",
     "/sessions/groups",
     "/my-communities",
     "/events/example/nested",

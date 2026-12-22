@@ -43,8 +43,6 @@ test("athlete and coach actions reach real discovery and application routes", ()
     ["Explore group classes", "/events"],
     ["Find a group class", "/events"],
     ["Create a community", "/create-community"],
-    ["Plan my routine", "/sessions/routine"],
-    ["Open my calendar", "/sessions/calendar"],
     ["Connect Google Calendar", "/account?section=connected-calendars"],
   ])
     assert.deepEqual(
@@ -53,7 +51,7 @@ test("athlete and coach actions reach real discovery and application routes", ()
     );
   assert.doesNotMatch(
     html,
-    /data-preview|<dialog|<button|Design preview|TRY THE PREVIEW/,
+    /data-preview|<dialog|<button|Design preview|TRY THE PREVIEW|\/sessions\/(calendar|routine)/,
   );
 });
 
@@ -78,8 +76,8 @@ test("group explanation distinguishes a reserved seat, minimum and coach decisio
 });
 
 test("native FAQs expose payment, cancellation and confirmation guidance without client state", () => {
-  assert.equal((html.match(/<details>/g) ?? []).length, 7);
-  assert.equal((html.match(/<summary>/g) ?? []).length, 7);
+  assert.equal((html.match(/<details>/g) ?? []).length, 6);
+  assert.equal((html.match(/<summary>/g) ?? []).length, 6);
   assert.match(
     text,
     /A private session is confirmed when the coach accepts your request/,

@@ -636,7 +636,9 @@ test("how it works guides athletes and coaches through real training choices", a
     google.locator("..").getByText(/upcoming confirmed sessions/),
   ).toBeVisible();
   await expect(
-    google.locator("..").getByText(/Personal workouts aren’t exported/),
+    google
+      .locator("..")
+      .getByText(/Changes in Google Calendar don’t change your MovX bookings/),
   ).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(google.locator("..")).not.toHaveAttribute("open");
@@ -657,17 +659,18 @@ test("how it works guides athletes and coaches through real training choices", a
   });
 });
 
+const configured = Boolean(
+  process.env.DATABASE_URL &&
+  process.env.NEXT_PUBLIC_SUPABASE_URL &&
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY &&
+  process.env.NEXT_PUBLIC_SITE_URL,
+);
+
 test("the public guide’s calendar settings links remain visible and usable at desktop and phone widths", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop");
   const writes: string[] = [];
-  const configured = Boolean(
-    process.env.DATABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY &&
-    process.env.NEXT_PUBLIC_SITE_URL,
-  );
   page.on("request", (request) => {
     if (request.method() !== "GET" && request.method() !== "HEAD")
       writes.push(new URL(request.url()).pathname);
@@ -675,7 +678,12 @@ test("the public guide’s calendar settings links remain visible and usable at 
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/how-it-works");
-    const calendar = page.locator(".public-training-calendar");
+    const calendar = page.locator("details").filter({
+      has: page
+        .locator("summary")
+        .filter({ hasText: "Can I connect Google Calendar?" }),
+    });
+    await calendar.locator("summary").click();
     const connect = calendar.getByRole("link", {
       name: "Connect Google Calendar",
       exact: true,
@@ -684,9 +692,6 @@ test("the public guide’s calendar settings links remain visible and usable at 
       "href",
       "/account?section=connected-calendars",
     );
-    await expect(
-      calendar.getByRole("link", { name: "Open my calendar" }),
-    ).toBeVisible();
     await connect.focus();
     await expect(connect).toBeFocused();
     await connect.scrollIntoViewIfNeeded();
@@ -730,4 +735,40 @@ test("the public guide’s calendar settings links remain visible and usable at 
     }
   }
   expect(writes).toEqual([]);
+});
+
+test("retired personal training bookmarks lead signed-out visitors to booking access", async ({
+  page,
+  request,
+}) => {
+  for (const path of [
+    "/sessions/calendar?date=2026-10-28&view=week&selected=old-workout",
+    "/sessions/routine?date=2026-10-28&timezone=UTC&returnTo=%2Fmessages",
+  ]) {
+    await page.goto(path);
+    if (configured) {
+      await expect(page).toHaveURL(/\/sign-in\?returnTo=/);
+      expect(new URL(page.url()).searchParams.get("returnTo")).toBe(
+        "/sessions",
+      );
+    } else {
+      await expect(page).toHaveURL(/\/sessions$/);
+      await expect(
+        page.getByRole("heading", { name: "My bookings", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Go to sign-in", exact: true }),
+      ).toHaveAttribute("href", "/sign-in?returnTo=%2Fsessions");
+    }
+    await expect(
+      page.getByRole("link", { name: "Plan routine", exact: true }),
+    ).toHaveCount(0);
+  }
+  expect(
+    (
+      await request.post("/api/training", {
+        data: { command: { action: "list" } },
+      })
+    ).status(),
+  ).toBe(404);
 });

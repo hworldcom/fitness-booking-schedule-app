@@ -17,7 +17,6 @@ import sharp from "sharp";
 import { chromium, expect as baseExpect } from "@playwright/test";
 import { rehearseProfileEditing } from "./lib/profile-edit-integration.mjs";
 import { rehearseMemberWelcome } from "./lib/member-welcome-integration.mjs";
-import { rehearseAthleteTraining } from "./lib/athlete-training-integration.mjs";
 import { rehearseExternalClients } from "./lib/external-clients-integration.mjs";
 import { rehearseSessionNotes } from "./lib/session-notes-integration.mjs";
 
@@ -32,7 +31,7 @@ assert.ok(
         "--diagnose-storage",
         "--profile-editor",
         "--profile-editor-only",
-        "--athlete-training",
+        "--session-notes",
         "--member-welcome",
         "--external-clients",
         "--external-clients-only",
@@ -56,7 +55,7 @@ assert.ok(
 );
 const profileEditor =
   process.argv.includes("--profile-editor") || profileEditorOnly;
-const athleteTraining = process.argv.includes("--athlete-training");
+const sessionNotes = process.argv.includes("--session-notes");
 const memberWelcome = process.argv.includes("--member-welcome");
 const diagnoseStorage = process.argv.includes("--diagnose-storage");
 const webpack = process.argv.includes("--webpack");
@@ -486,7 +485,7 @@ async function run() {
       app_metadata: {
         movx_test_ticket: externalClients
           ? "MOV-12"
-          : athleteTraining
+          : sessionNotes
             ? "MOV-126"
             : profileEditor
               ? "MOV-101"
@@ -579,21 +578,7 @@ async function run() {
       project,
     });
   }
-  if (athleteTraining) {
-    phase = "production athlete training journeys";
-    await rehearseAthleteTraining({
-      base,
-      browser,
-      database,
-      person,
-      stranger,
-      output,
-      pass,
-      errors,
-    });
-  }
-
-  if (athleteTraining) {
+  if (sessionNotes) {
     phase = "production session notes journeys";
     await rehearseSessionNotes({
       base,

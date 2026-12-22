@@ -64,11 +64,10 @@ try {
   await mkdir(path.join(scratch, "src/app/notes-preview"), { recursive: true });
   await writeFile(
     path.join(scratch, "src/app/notes-preview/page.tsx"),
-    `import {cookies} from "next/headers";import Preview from "../../../tests/fixtures/session-notes-preview";export const dynamic="force-dynamic";export default async function Page(){const mode=(await cookies()).get("notes_preview_mode")?.value;return <Preview initialMode={mode==="personal"||mode==="athlete"?mode:"coach"}/>;}`,
+    `import {cookies} from "next/headers";import Preview from "../../../tests/fixtures/session-notes-preview";export const dynamic="force-dynamic";export default async function Page(){const mode=(await cookies()).get("notes_preview_mode")?.value;return <Preview initialMode={mode==="athlete"?mode:"coach"}/>;}`,
   );
   for (const [route, handler, methods] of [
     ["session-notes", "notesResponse", ["POST"]],
-    ["training", "trainingResponse", ["POST"]],
     ["auth/actor", "actorResponse", ["GET"]],
   ]) {
     const dir = path.join(scratch, "src/app/api", route);
@@ -158,8 +157,7 @@ try {
         }),
         page = await context.newPage();
       page.on("pageerror", (e) => errors.push(e.message));
-      const submittedSaves = [],
-        submittedTraining = [];
+      const submittedSaves = [];
       page.on("request", (request) => {
         if (
           request.url() === base + "/api/session-notes" &&
@@ -167,13 +165,6 @@ try {
         ) {
           const { command } = request.postDataJSON();
           if (command.action === "save") submittedSaves.push(command);
-        }
-        if (
-          request.url() === base + "/api/training" &&
-          request.method() === "POST"
-        ) {
-          const { command } = request.postDataJSON();
-          if (command.action !== "list") submittedTraining.push(command);
         }
       });
       await page.route("**/api/session-notes", async (route) => {
@@ -463,37 +454,6 @@ try {
         path: path.join(output, `athlete-shared-${width}.png`),
         fullPage: true,
       });
-      await page
-        .getByRole("button", { name: "Personal workout", exact: true })
-        .click();
-      await page
-        .getByRole("button", { name: "Edit workout", exact: true })
-        .click();
-      await expect(
-        page
-          .getByRole("dialog")
-          .getByRole("heading", { name: "Notes & videos", exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole("textbox", { name: "Personal notes", exact: true }),
-      ).toBeVisible();
-      await page
-        .getByRole("textbox", { name: "Personal notes", exact: true })
-        .fill(`My private workout note ${width}`);
-      await page
-        .getByLabel("YouTube or Instagram URL", { exact: true })
-        .fill("https://www.instagram.com/reels/ABC_123/?igsh=tracking");
-      await page
-        .getByRole("button", { name: "Save training", exact: true })
-        .click();
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-      assert.equal(
-        submittedTraining.at(-1).args.videos[0].url,
-        "https://www.instagram.com/reel/ABC_123/",
-      );
-      await expect(
-        page.getByText(`My private workout note ${width}`, { exact: true }),
-      ).toBeVisible();
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth > innerWidth + 1,
@@ -501,10 +461,6 @@ try {
         false,
         `Overflow at ${width}`,
       );
-      await page.screenshot({
-        path: path.join(output, `personal-${width}.png`),
-        fullPage: true,
-      });
       await page.goto(base + "/qa-notes-navigation?coach=false");
       await expect(
         page.getByRole("link", { name: "← Bookings", exact: true }),
@@ -514,7 +470,7 @@ try {
         page.getByRole("link", { name: "← Bookings", exact: true }),
       ).toHaveAttribute("href", "/coach?view=bookings");
       checks.push(
-        `${width}px exact field errors, Unicode counters, numbered video title/URL, first-error focus/aria/keyboard links, correction and no invalid save; coach/shared/private and athlete privacy, canonical video saves, committed-response-loss exact retry, personal editor notes, reload and overflow`,
+        `${width}px exact field errors, Unicode counters, numbered video title/URL, first-error focus/aria/keyboard links, correction and no invalid save; coach/shared/private and athlete privacy, canonical video saves, committed-response-loss exact retry, reload and overflow`,
       );
       await context.close();
     }

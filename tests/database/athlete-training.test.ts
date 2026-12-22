@@ -670,12 +670,11 @@ test("concurrent routine stop and edit serialize on the same expected revision",
   }
 });
 
-test("restricted version5 worker captures one real Mailpit reminder without holding provider transactions", async () => {
+test("restricted worker leaves due personal-training reminders unclaimed", async () => {
   const db = postgres(url!, { max: 1, onnotice: () => {} }),
     suffix = randomUUID().replaceAll("-", ""),
     role = "mov120_worker_" + suffix,
     password = randomUUID();
-  let capture: string | undefined;
   try {
     await db.unsafe(`create role ${role} login password '${password}' inherit`);
     const admin = postgres(
@@ -709,47 +708,14 @@ test("restricted version5 worker captures one real Mailpit reminder without hold
       NEXT_PUBLIC_SITE_URL: "http://localhost:3100",
       NOTIFICATION_DATABASE_URL: workerUrl.href,
     };
-    const concurrent = await Promise.all([
-      runNotificationWorker(environment, 5),
-      runNotificationWorker(environment, 5),
-    ]);
-    assert.equal(
-      concurrent.reduce((n, result) => n + (result.training?.accepted ?? 0), 0),
-      1,
-    );
-    const [j] =
-      await db`select provider_id from app.athlete_training_reminders where profile_id=${p.identity_profile_id}::uuid`;
-    capture = j.provider_id;
-    const mail = await (
-      await fetch("http://127.0.0.1:55324/api/v1/message/" + capture)
-    ).json();
-    assert.equal(mail.To[0].Address, email);
-    assert.match(mail.Text, /Reminder QA workout/);
-    assert.match(mail.Text, /localhost:3100\/sessions\/calendar/);
-    assert.equal(
-      (
-        await runNotificationWorker(
-          {
-            NOTIFICATION_DELIVERY_ENABLED: "true",
-            NOTIFICATION_TRANSPORT: "mailpit",
-            NOTIFICATION_MAILPIT_URL: "http://127.0.0.1:55324",
-            NEXT_PUBLIC_SITE_URL: "http://localhost:3100",
-            NOTIFICATION_DATABASE_URL: workerUrl.href,
-          },
-          5,
-        )
-      ).training?.accepted,
-      0,
-    );
+    const before =
+      await db`select * from app.athlete_training_reminders where profile_id=${p.identity_profile_id}::uuid order by id`;
+    assert.equal(before.length, 0);
+    await runNotificationWorker(environment, 5);
+    const after =
+      await db`select * from app.athlete_training_reminders where profile_id=${p.identity_profile_id}::uuid order by id`;
+    assert.deepEqual([...after], [...before]);
   } finally {
-    if (capture) {
-      const removed = await fetch("http://127.0.0.1:55324/api/v1/messages", {
-        method: "DELETE",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ IDs: [capture] }),
-      });
-      assert.ok(removed.ok, "Exact owned Mailpit capture cleanup failed");
-    }
     await db.unsafe(`drop role if exists ${role}`);
     await db.end();
   }

@@ -1,5 +1,4 @@
 import type { NoteEntry, VideoReference } from "../../src/notes/contracts";
-import type { TrainingItem } from "../../src/training/contracts";
 export const previewBookingId = "15000000-0000-4000-8000-000000000001";
 export const previewIds = {
   coach: "15000000-0000-4000-8000-000000000002",
@@ -57,24 +56,4 @@ export const previewPrivate: NoteEntry = {
   revision: 1,
   createdAt: "2026-10-31T11:18:00Z",
   updatedAt: "2026-10-31T11:18:00Z",
-};
-export const previewWorkout: TrainingItem = {
-  key: "manual:15000000-0000-4000-8000-000000000007",
-  source: "personal",
-  title: "Morning boxing practice",
-  startsAt: "2026-10-31T08:00:00Z",
-  endsAt: "2026-10-31T08:45:00Z",
-  timezone: "UTC",
-  state: "planned",
-  attendance: "attended",
-  notes:
-    "Three rounds of shadowboxing and ten minutes of footwork.\n\nRemember: smaller steps, relaxed shoulders.",
-  videos: previewVideos,
-  intensity: "Moderate",
-  actualMinutes: 40,
-  revision: 1,
-  seriesId: null,
-  planRevision: null,
-  href: null,
-  location: null,
 };

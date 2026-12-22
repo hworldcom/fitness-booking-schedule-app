@@ -42,11 +42,11 @@ import { PublicWebAnalytics } from "@/features/public/web-analytics";
 
 export const metadata: Metadata = {
   title: {
-    default: "MovX Club — Find training. Build your routine.",
+    default: "MovX Club — Find training and classes",
     template: "%s | MovX Club",
   },
   description:
-    "Discover coaches and group sessions, plan your weekly workouts and recovery, and track your activity in one personal calendar.",
+    "Discover coaches, book private training and find group classes near you.",
   referrer: "strict-origin",
   robots: { index: false, follow: false },
 };

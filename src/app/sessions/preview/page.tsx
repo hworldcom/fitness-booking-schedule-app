@@ -12,7 +12,7 @@ import { protectedPageAccess } from "@/server/authorization/page-access";
 import { currentSessionHistoryPreview } from "@/server/coaches/session-history-preview-service";
 import "@/features/profile/session-history-preview.css";
 
-export const metadata = { title: "My training · History preview" };
+export const metadata = { title: "My bookings · History preview" };
 
 export default async function Page({
   searchParams,

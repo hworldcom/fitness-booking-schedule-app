@@ -28,14 +28,7 @@ export const actor = {
 export default function Fixture() {
   const pathname = usePathname();
   const [unavailable, setUnavailable] = useState(false);
-  const active =
-    pathname === "/sessions/calendar"
-      ? "calendar"
-      : pathname === "/sessions/routine"
-        ? "routine"
-        : pathname === "/sessions/groups"
-          ? "group"
-          : "private";
+  const active = pathname === "/sessions/groups" ? "group" : "private";
   const detail = pathname === "/sessions/20200000-0000-4000-8000-000000000001";
   return (
     <AuthSessionProvider
@@ -48,7 +41,7 @@ export default function Fixture() {
     >
       <ActorProvider initialActor={actor}>
         <Shell>
-          <div className="training-page">
+          <div className="client-session-page">
             {pathname === "/my-communities" ? (
               <h1>Communities</h1>
             ) : detail ? (
@@ -61,10 +54,7 @@ export default function Fixture() {
             ) : (
               <>
                 <MySessionsHeading active={active} />
-                <p>
-                  Fictional navigation fixture. No bookings or personal workouts
-                  are loaded.
-                </p>
+                <p>Fictional navigation fixture.</p>
                 <button onClick={() => setUnavailable(true)}>
                   Show access failure
                 </button>

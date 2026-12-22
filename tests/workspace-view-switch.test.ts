@@ -62,7 +62,7 @@ test("navigation switch reuses existing eligibility, including suspended resolut
 test("the opposite view follows explicit routes instead of a stale preference and keeps existing Profile semantics", () => {
   for (const [pathname, view, label, href] of [
     ["/sessions", "coach", "community", "/coach"],
-    ["/sessions/calendar", "coach", "community", "/coach"],
+    ["/sessions/groups", "coach", "community", "/coach"],
     ["/my-communities", "athlete", "community", "/coach"],
     ["/coach", "athlete", "personal", "/sessions"],
     ["/coach/athletes", "athlete", "personal", "/sessions"],

@@ -112,7 +112,7 @@ test("mobile website navigation requires an authorized actor and excludes Auth a
     "/coach",
     "/coach/athletes",
     "/coach/events",
-    "/sessions/calendar",
+    "/sessions/groups",
     "/my-communities",
   ])
     for (const a of [actor, { status: "preview" } as const])

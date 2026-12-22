@@ -6,7 +6,7 @@ import {
   historyPreviewView,
 } from "@/features/profile/session-history-preview-model";
 
-export const metadata = { title: "Session & notes | My training preview" };
+export const metadata = { title: "Session & notes | Booking history preview" };
 export default async function Page({
   params,
   searchParams,

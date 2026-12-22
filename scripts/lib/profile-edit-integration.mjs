@@ -132,7 +132,7 @@ export async function rehearseProfileEditing({
     await expect(page.locator(".account-profile-workspace")).toBeVisible();
     await expect(canvas).toHaveCount(0);
     await page.reload();
-    await accountDestination("Trainings", "/sessions/calendar");
+    await accountDestination("My bookings", "/sessions");
     await accountDestination("Profile", "/profile");
     await accountDestination("Switch to community view", "/profile/coach");
     await accountDestination("Trainings", "/coach", "/coach/get-started");
