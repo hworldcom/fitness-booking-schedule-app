@@ -40,14 +40,23 @@ export function ExploreDialog({
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
+
+  function close() {
+    ref.current?.close();
+    onClose();
+  }
+
   return (
     <dialog
       ref={ref}
       className="public-explore-dialog"
       aria-labelledby="explore-dialog-title"
-      onClose={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) ref.current?.close();
+        if (event.target === event.currentTarget) close();
       }}
     >
       <div className="explore-dialog-inner">
@@ -57,7 +66,7 @@ export function ExploreDialog({
             type="button"
             className="explore-icon-button"
             aria-label="Close"
-            onClick={() => ref.current?.close()}
+            onClick={close}
           >
             <X size={20} />
           </button>
