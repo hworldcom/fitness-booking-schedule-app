@@ -10,7 +10,10 @@ import type {
 } from "@/domain/group-sessions";
 import type { AuthorizedActor } from "@/server/authorization/contracts";
 import { withActorDatabaseContext } from "@/server/db/authorization/repository";
-import { groupSessionCommandRecord } from "@/server/db/group-sessions/repository";
+import {
+  groupSessionCommandRecord,
+  publicGroupSeriesDatesRecord,
+} from "@/server/db/group-sessions/repository";
 
 const url = process.env.DATABASE_TEST_URL;
 if (!url || !["localhost", "127.0.0.1"].includes(new URL(url).hostname))
@@ -93,6 +96,10 @@ test("group/private scheduling authority, publication and lock recovery", async 
       await run(a, sql`select app.submit_owned_coach_application()`);
       await run(
         a,
+        sql`select app.save_owned_coach_application_contact(0,'{"phoneNumber":"+4915123456789","instagramUrl":null,"facebookUrl":null,"linkedinUrl":null}'::jsonb)`,
+      );
+      await run(
+        a,
         sql`select app.upsert_owned_coach_profile(${name},'Group scheduling coach fixture with reviewed venue and authority.',array['Boxing'],'Europe/Berlin','hidden','40000000-0000-4000-8000-000000000001'::uuid,null,null,null,null,null)`,
       );
       await db`select app.review_coach_application(${a.profileId}::uuid,'pending','approved','Isolated schedule fixture approved.','database-test','movx-identity-application-v1')`;
@@ -149,6 +156,99 @@ test("group/private scheduling authority, publication and lock recovery", async 
     locationId = (
       await db`select id from app.coach_training_locations where profile_id=${coach.profileId}::uuid and status='active' limit 1`
     )[0].id;
+    await t.test(
+      "activity detail reads only exact, eligible series times",
+      async () => {
+        const start = future(3, 10);
+        const recurrence = {
+          weekdays: [3, 4, 5, 6]
+            .map((day) => future(day).getUTCDay() || 7)
+            .sort((a, b) => a - b),
+          until: future(6).toISOString().slice(0, 10),
+          deadlineHours: 1,
+        };
+        const open = await save({ recurrence });
+        assert.equal((await publish(open)).outcome, "published");
+        const privateClass = await save({
+          recurrence,
+          audience: "community",
+          startsAt: future(3, 13).toISOString(),
+          endsAt: future(3, 14).toISOString(),
+          decisionDeadlineAt: future(3, 12).toISOString(),
+        });
+        assert.equal((await publish(privateClass)).outcome, "published");
+        const standalone = await save({
+          startsAt: future(3, 16).toISOString(),
+          endsAt: future(3, 17).toISOString(),
+          decisionDeadlineAt: future(3, 15).toISOString(),
+        });
+        assert.equal((await publish(standalone)).outcome, "published");
+        const slug = (id: string) => "group-" + id.replaceAll("-", "");
+        const readAs = (actor: AuthorizedActor, id: string) =>
+          withActorDatabaseContext(actor, (tx) =>
+            publicGroupSeriesDatesRecord(slug(id), tx),
+          );
+        const visible = await publicGroupSeriesDatesRecord(slug(open.id));
+        assert.equal(visible.length, 4);
+        assert.deepEqual(visible[0], {
+          slug: slug(open.id),
+          startsAt: start.toISOString(),
+          endsAt: future(3, 11).toISOString(),
+        });
+        assert.deepEqual(
+          await publicGroupSeriesDatesRecord(visible[2].slug),
+          visible,
+        );
+        assert.deepEqual(
+          await publicGroupSeriesDatesRecord(slug(standalone.id)),
+          [],
+        );
+        assert.deepEqual(
+          await publicGroupSeriesDatesRecord(slug(privateClass.id)),
+          [],
+        );
+        assert.deepEqual(await readAs(athlete, privateClass.id), []);
+        assert.equal((await readAs(coach, privateClass.id)).length, 4);
+
+        await db`insert into app.coach_community_memberships
+        (run_id,coach_profile_id,member_profile_id,active,revision,last_expected_revision,last_operation,request_status,last_intent)
+        values(${coach.runId}::uuid,${coach.profileId}::uuid,${athlete.profileId}::uuid,false,1,0,${randomUUID()}::uuid,'pending','request')`;
+        try {
+          assert.deepEqual(await readAs(athlete, privateClass.id), []);
+          await db`update app.coach_community_memberships set active=true, request_status=null
+          where coach_profile_id=${coach.profileId}::uuid and member_profile_id=${athlete.profileId}::uuid`;
+          assert.equal((await readAs(athlete, privateClass.id)).length, 4);
+          assert.deepEqual(await readAs(other, privateClass.id), []);
+          const cancelledId = visible[1].slug
+            .slice(6)
+            .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+          await cancel(cancelledId);
+          assert.deepEqual(
+            await publicGroupSeriesDatesRecord(slug(open.id)),
+            visible.filter((item) => item.slug !== visible[1].slug),
+          );
+          const [grants] = await db`select
+          has_function_privilege('app_runtime','app.public_group_series_dates(text)','execute') as runtime,
+          has_function_privilege('anon','app.public_group_series_dates(text)','execute') as anon,
+          has_function_privilege('authenticated','app.public_group_series_dates(text)','execute') as authenticated`;
+          assert.deepEqual(grants, {
+            runtime: true,
+            anon: false,
+            authenticated: false,
+          });
+          await db`update app.coach_profiles set visibility='hidden' where profile_id=${coach.profileId}::uuid`;
+          assert.deepEqual(
+            await publicGroupSeriesDatesRecord(slug(open.id)),
+            [],
+          );
+        } finally {
+          await db`update app.coach_profiles set visibility='visible' where profile_id=${coach.profileId}::uuid`;
+          await db`delete from app.coach_community_memberships
+          where coach_profile_id=${coach.profileId}::uuid and member_profile_id=${athlete.profileId}::uuid`;
+          await resetSchedule();
+        }
+      },
+    );
     await t.test(
       "owner publication is stable, private, revision-aware and guarded against raw flags",
       async () => {

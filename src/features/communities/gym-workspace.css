@@ -1,4 +1,5 @@
 .gym-workspace-frame,
+.activity-detail,
 .gym-listing-page,
 .gym-invitation-card {
   --gym-paper: #fffdf6;
@@ -344,25 +345,7 @@
   scroll-margin-top: 80px;
 }
 
-.gym-reservation-page {
-  gap: clamp(16px, 3vw, 28px);
-  width: min(100% - 32px, 980px);
-}
-
-.gym-reservation-page h1 {
-  font-size: clamp(2.1rem, 5vw, 3.25rem);
-}
-
-.gym-reservation-layout {
-  display: grid;
-  grid-template-areas: "reservation summary";
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-  gap: clamp(16px, 3vw, 28px);
-  align-items: start;
-}
-
 .gym-reservation-summary {
-  grid-area: summary;
   min-width: 0;
   padding: clamp(16px, 3vw, 24px);
   border: 1px solid var(--gym-line);
@@ -427,10 +410,6 @@
   font-size: 1.25rem;
 }
 
-.gym-reservation-panel {
-  grid-area: reservation;
-}
-
 .gym-reservation-panel .gym-action {
   min-height: 44px;
 }
@@ -454,18 +433,6 @@
 }
 
 @media (max-width: 680px) {
-  .gym-reservation-page,
-  .gym-reservation-layout {
-    gap: 12px;
-  }
-
-  .gym-reservation-layout {
-    grid-template-areas:
-      "summary"
-      "reservation";
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .gym-reservation-summary {
     padding: 14px 16px;
   }

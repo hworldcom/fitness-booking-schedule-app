@@ -4,6 +4,7 @@ import {
   COACH_BANNER_VARIANTS,
   coachBannerUrl,
   isWebsiteRevision,
+  type CoachBannerVariant,
 } from "@/domain/coach-website";
 import {
   eventBannerSnapshot,
@@ -195,7 +196,10 @@ export async function eventBannerBytes(
     "event-banner",
   );
 }
-export async function publicEventPresentations(ids: readonly string[]) {
+export async function publicEventPresentations(
+  ids: readonly string[],
+  variant: CoachBannerVariant = "card",
+) {
   try {
     const rows = await publicEventMediaRecords(ids);
     const paths = await publicCoachPathsRecord(rows.map((r) => r.coach_slug));
@@ -211,7 +215,7 @@ export async function publicEventPresentations(ids: readonly string[]) {
           : null;
       if (r.portrait_source === "storage" && !portraitUrl)
         throw new Error("Public portrait configuration unavailable.");
-      const dimensions = COACH_BANNER_VARIANTS.card;
+      const dimensions = COACH_BANNER_VARIANTS[variant];
       presentations.set(r.session_id, {
         coachHref:
           paths.get(r.coach_slug) ??
@@ -219,14 +223,19 @@ export async function publicEventPresentations(ids: readonly string[]) {
         portraitUrl,
         eventBanner: r.event_card_path
           ? {
-              url: eventBannerUrl(r.session_id, "card", r.event_revision, true),
+              url: eventBannerUrl(
+                r.session_id,
+                variant,
+                r.event_revision,
+                true,
+              ),
               width: dimensions.width,
               height: dimensions.height,
             }
           : null,
         coachBanner: r.coach_card_path
           ? {
-              url: coachBannerUrl(r.coach_slug, r.coach_revision, "card"),
+              url: coachBannerUrl(r.coach_slug, r.coach_revision, variant),
               width: dimensions.width,
               height: dimensions.height,
             }

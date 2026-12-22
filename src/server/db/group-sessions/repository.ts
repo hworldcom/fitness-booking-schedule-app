@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import {
+  parseGroupSeriesDates,
   parseGroupSessionResult,
   type GroupSessionCommand,
   type GroupResultMap,
@@ -94,6 +95,21 @@ export async function publicGroupSessionRecord(
     return query.action === "list"
       ? parseGroupSessionResult("public-list", rows[0].result)
       : parseGroupSessionResult("public-detail", rows[0].result);
+  }
+  return transaction
+    ? read(transaction)
+    : withDatabaseConnection(({ db }) => read(db));
+}
+
+export async function publicGroupSeriesDatesRecord(
+  slug: string,
+  transaction?: ActorDatabaseTransaction,
+) {
+  async function read(db: Pick<DatabaseConnection["db"], "execute">) {
+    const [row] = await db.execute<{ dates: unknown }>(
+      sql`select app.public_group_series_dates(${slug}) as dates`,
+    );
+    return parseGroupSeriesDates(row?.dates);
   }
   return transaction
     ? read(transaction)
