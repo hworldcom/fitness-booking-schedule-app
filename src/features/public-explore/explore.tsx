@@ -17,10 +17,12 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type FormEvent,
   type MouseEvent,
 } from "react";
 import { Avatar } from "@/components/ui";
@@ -28,7 +30,13 @@ import { profileInitials } from "@/auth/profile-presentation";
 import { addCalendarDays } from "@/domain/coach-calendar";
 import { COACH_DIRECTORY_QUERY_LIMIT } from "@/domain/coaches";
 import { CREATE_COMMUNITY_PATH } from "@/domain/gym-community";
+import {
+  BERLIN_SEARCH_ORIGIN,
+  distanceInKm,
+} from "@/features/coaches/explore-discovery-model";
+import type { LocationDevicePosition } from "@/location/contracts";
 import { ExploreDatePicker, ExploreDialog, ExploreFilterForm } from "./dialogs";
+import { ExploreLocationPicker, useExploreLocation } from "./location-picker";
 import {
   exploreDateLimit,
   exploreHosts,
@@ -260,7 +268,14 @@ export function PublicExplore({
   const [itemDates, setItemDates] = useState<ExploreItem | null>(null);
   const [mapError, setMapError] = useState(false);
   const trigger = useRef<HTMLElement | null>(null);
+  const locationPickerId = useId();
   const rail = useRef<HTMLDivElement>(null);
+  const { position, setPosition } = useExploreLocation();
+  const customArea =
+    filters.area && filters.area.toLowerCase() !== "berlin"
+      ? filters.area
+      : null;
+  const devicePosition = customArea ? null : position;
   const pin = search?.get("pin");
   const mapped = search
     ? search.get("layout") === "map"
@@ -273,12 +288,24 @@ export function PublicExplore({
   const cardsHref = exploreHref(section, { ...activeFilters, layout: "cards" });
   const mapHref = exploreHref(section, { ...activeFilters, layout: "map" });
   const showMap = mapped && interactive && !mapError;
-  const points = useMemo(
-    () => results.items.map(({ point }) => point),
-    [results.items],
-  );
-  const selected =
-    results.items.find(({ id }) => id === pin) ?? results.items[0];
+  const items = useMemo(() => {
+    if (!devicePosition) return results.items;
+    return results.items
+      .map((item) => ({
+        item,
+        distance: distanceInKm(devicePosition, item.point),
+      }))
+      .sort((a, b) => a.distance - b.distance)
+      .map(({ item }) => item);
+  }, [devicePosition, results.items]);
+  const points = useMemo(() => items.map(({ point }) => point), [items]);
+  const camera = useMemo(() => {
+    if (devicePosition) return { ...devicePosition, zoom: 12, revision: 0 };
+    if (!points.length)
+      return { ...BERLIN_SEARCH_ORIGIN, zoom: 10.5, revision: 0 };
+    return null;
+  }, [devicePosition, points.length]);
+  const selected = items.find(({ id }) => id === pin) ?? items[0];
   const activeDates = filters.dates.length;
   const filterCount =
     filters.categories.length +
@@ -320,12 +347,21 @@ export function PublicExplore({
     }
   }, [currentHref, section]);
 
+  useEffect(() => {
+    if (dialog || itemDates) return;
+    const previous = trigger.current;
+    trigger.current = null;
+    previous?.focus();
+  }, [dialog, itemDates]);
+
   function closeDialog() {
     setDialog(null);
     setItemDates(null);
-    const previous = trigger.current;
-    if (previous) window.requestAnimationFrame(() => previous.focus());
-    trigger.current = null;
+  }
+
+  function dismissLocation(restoreFocus: boolean) {
+    if (!restoreFocus) trigger.current = null;
+    closeDialog();
   }
 
   function openDialog(name: "dates" | "filters" | "area", button: HTMLElement) {
@@ -353,6 +389,20 @@ export function PublicExplore({
     );
   }
 
+  function chooseLocation(next: LocationDevicePosition | null) {
+    setPosition(next);
+    if (next && customArea) apply({ area: "" });
+    else if (!next && customArea) apply({ area: "Berlin" });
+    else closeDialog();
+  }
+
+  function searchFromCurrentLocation(event: FormEvent<HTMLFormElement>) {
+    if (!devicePosition) return;
+    event.preventDefault();
+    const query = new FormData(event.currentTarget).get("query");
+    if (typeof query === "string") apply({ query });
+  }
+
   function showOtherSection(event: MouseEvent<HTMLAnchorElement>) {
     if (!plainClick(event)) return;
     try {
@@ -365,6 +415,7 @@ export function PublicExplore({
       )
         return;
       event.preventDefault();
+      if (devicePosition) url.searchParams.delete("area");
       router.push(`${url.pathname}${url.search}`);
     } catch {
       /* The ordinary link is still available. */
@@ -405,17 +456,32 @@ export function PublicExplore({
     }
   }
 
-  const locationButton = (
-    <button
-      className="explore-location-button"
-      type="button"
-      aria-haspopup="dialog"
-      onClick={(event) => openDialog("area", event.currentTarget)}
-    >
-      <MapPin size={17} aria-hidden="true" />
-      <span>{filters.area || "Berlin"}</span>
-      <ChevronDown size={13} aria-hidden="true" />
-    </button>
+  const locationOpen = dialog === "area";
+  const locationControl = (
+    <>
+      <button
+        className="explore-location-button"
+        type="button"
+        aria-expanded={locationOpen}
+        aria-controls={locationOpen ? locationPickerId : undefined}
+        onClick={(event) =>
+          locationOpen ? closeDialog() : openDialog("area", event.currentTarget)
+        }
+      >
+        <MapPin size={17} aria-hidden="true" />
+        <span>{devicePosition ? "Near me" : customArea || "Berlin"}</span>
+        <ChevronDown size={13} aria-hidden="true" />
+      </button>
+      {locationOpen && (
+        <ExploreLocationPicker
+          id={locationPickerId}
+          trigger={trigger}
+          selection={devicePosition ? "device" : customArea ? null : "berlin"}
+          onChoose={chooseLocation}
+          onDismiss={dismissLocation}
+        />
+      )}
+    </>
   );
   const more = results.hasMore && (
     <Link
@@ -445,6 +511,7 @@ export function PublicExplore({
                 method="get"
                 aria-label="Search Explore"
                 key={currentHref}
+                onSubmit={searchFromCurrentLocation}
               >
                 {[...exploreParams(activeFilters)]
                   .filter(([name]) => name !== "query" && name !== "limit")
@@ -480,7 +547,7 @@ export function PublicExplore({
                   <Search size={19} aria-hidden="true" />
                 </button>
               </form>
-              {locationButton}
+              {locationControl}
             </div>
             <a
               className="explore-icon-button explore-map-toggle"
@@ -525,7 +592,7 @@ export function PublicExplore({
             >
               <ArrowLeft size={20} aria-hidden="true" />
             </a>
-            {locationButton}
+            {locationControl}
           </div>
         )}
         <div
@@ -680,6 +747,9 @@ export function PublicExplore({
               markerVariant="pin"
               recenterOnSelection={false}
               cooperativeGestures={false}
+              devicePosition={devicePosition}
+              camera={camera}
+              autoFit={!devicePosition}
             />
           </div>
           <aside className="explore-map-rail" aria-label="Map results">
@@ -690,7 +760,7 @@ export function PublicExplore({
               {!results.items.length && (
                 <p className="explore-empty">{emptyTitle}</p>
               )}
-              {results.items.map((item) => (
+              {items.map((item) => (
                 <div
                   key={item.id}
                   data-rail-id={item.id}
@@ -739,7 +809,7 @@ export function PublicExplore({
           </header>
           {results.items.length ? (
             <div className="explore-grid">
-              {results.items.map((item) => (
+              {items.map((item) => (
                 <Card key={item.id} item={item} onChooseDates={openItemDates} />
               ))}
             </div>
@@ -784,41 +854,6 @@ export function PublicExplore({
             filters={filters}
             onApply={apply}
           />
-        </ExploreDialog>
-      )}
-      {dialog === "area" && (
-        <ExploreDialog title="Location" onClose={closeDialog}>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              const area = new FormData(event.currentTarget).get("area");
-              apply({ area: typeof area === "string" ? area.trim() : "" });
-            }}
-          >
-            <div className="explore-dialog-body explore-area-field">
-              <label htmlFor="explore-area">City, neighbourhood or venue</label>
-              <input
-                id="explore-area"
-                name="area"
-                type="search"
-                defaultValue={filters.area}
-                placeholder="Berlin"
-                maxLength={120}
-              />
-            </div>
-            <footer>
-              <button
-                type="button"
-                className="explore-text-button"
-                onClick={() => apply({ area: "" })}
-              >
-                All of Berlin
-              </button>
-              <button type="submit" className="explore-primary-button">
-                Apply location
-              </button>
-            </footer>
-          </form>
         </ExploreDialog>
       )}
       {itemDates && "dates" in itemDates && (
