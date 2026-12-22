@@ -758,22 +758,13 @@ export function PublicExplore({
           )}
           {more}
           {section === "communities" && (
-            <>
-              <Link
-                className="explore-saved-link"
-                href={CREATE_COMMUNITY_PATH}
-                prefetch={false}
-              >
-                Create a community
-              </Link>
-              <Link
-                className="explore-saved-link"
-                href="/explore?view=list"
-                prefetch={false}
-              >
-                Saved coaches and places
-              </Link>
-            </>
+            <Link
+              className="explore-create-community"
+              href={CREATE_COMMUNITY_PATH}
+              prefetch={false}
+            >
+              Create a community
+            </Link>
           )}
         </section>
       )}

@@ -389,11 +389,11 @@
   font-weight: 730;
 }
 .explore-more,
-.explore-saved-link {
+.explore-create-community {
   display: inline-block;
   margin-block-start: 16px;
 }
-.explore-saved-link {
+.explore-create-community {
   margin-inline-start: 10px;
   font-size: 0.85rem;
 }
