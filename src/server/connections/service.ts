@@ -2,26 +2,17 @@ import "server-only";
 import type { SchedulingAccessSnapshot } from "@/account/contracts";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 import {
-  isConnectionDecision,
   isConnectionRole,
-  isConnectionSection,
   validConnectionPageOptions,
-  type ConnectionDecision,
   type ConnectionPageOptions,
   type ConnectionRole,
-  type ConnectionSection,
 } from "@/domain/coach-athlete-connections";
 import { withAuthorizedActor } from "@/server/authorization/service";
 import { currentActorProjection } from "@/server/db/authorization/repository";
-import { isConnectionCountIdentity } from "@/domain/connection-request-count";
-import { countIncomingConnectionPages } from "./pending-count";
 import {
-  bookingConnectionContextRecord,
   ConnectionConflictError,
-  connectionHistoryRecord,
   connectionPageRecord,
   decideConnectionRecord,
-  sendConnectionRecord,
 } from "@/server/db/connections/repository";
 
 export type ConnectionResult<T> =
@@ -58,50 +49,17 @@ async function connectionWork<T>(
     throw error;
   }
 }
-export function currentBookingConnectionContext(bookingId: string) {
-  if (!validId(bookingId))
-    return Promise.resolve({ status: "invalid" as const });
-  return connectionWork((tx) => bookingConnectionContextRecord(tx, bookingId));
-}
-export function sendCoachAthleteConnection(
-  bookingId: string,
-  operationId: string,
-  previousId: string | null,
-  expectedScope?: string,
-) {
-  if (
-    !validId(bookingId) ||
-    !validId(operationId) ||
-    (previousId !== null && !validId(previousId))
-  )
+export function revokeCoachAthleteSchedulingAccess(id: string, scope: string) {
+  if (!validId(id) || typeof scope !== "string" || !scope || scope.length > 180)
     return Promise.resolve({ status: "invalid" as const });
   return connectionWork((tx, actor) => {
     if (
-      expectedScope !== undefined &&
       [actor.authUserId, actor.profileId, actor.runId, actor.runRole].join(
         ":",
-      ) !== expectedScope
+      ) !== scope
     )
       throw new ConnectionConflictError();
-    return sendConnectionRecord(tx, bookingId, operationId, previousId);
-  });
-}
-export function decideCoachAthleteConnection(
-  id: string,
-  action: ConnectionDecision,
-  expectedScope?: string,
-) {
-  if (!validId(id) || !isConnectionDecision(action))
-    return Promise.resolve({ status: "invalid" as const });
-  return connectionWork((tx, actor) => {
-    if (
-      expectedScope !== undefined &&
-      [actor.authUserId, actor.profileId, actor.runId, actor.runRole].join(
-        ":",
-      ) !== expectedScope
-    )
-      throw new ConnectionConflictError();
-    return decideConnectionRecord(tx, id, action);
+    return decideConnectionRecord(tx, id, "disconnect");
   });
 }
 export function currentSchedulingAccess(
@@ -134,49 +92,5 @@ export function currentSchedulingAccess(
       })),
       nextCursor: page.nextCursor,
     };
-  });
-}
-export function currentConnectionPage(
-  role: ConnectionRole,
-  section: ConnectionSection,
-  options: ConnectionPageOptions = {},
-) {
-  if (
-    !isConnectionRole(role) ||
-    !isConnectionSection(section) ||
-    !validConnectionPageOptions(options)
-  )
-    return Promise.resolve({ status: "invalid" as const });
-  return connectionWork((tx) =>
-    connectionPageRecord(tx, role, section, options),
-  );
-}
-export function currentConnectionHistory(
-  pairId: string,
-  options: ConnectionPageOptions = {},
-) {
-  if (!validId(pairId) || !validConnectionPageOptions(options))
-    return Promise.resolve({ status: "invalid" as const });
-  return connectionWork((tx) => connectionHistoryRecord(tx, pairId, options));
-}
-
-export function currentConnectionPendingCount(
-  role: unknown,
-  expectedIdentity: unknown,
-) {
-  if (!isConnectionRole(role) || !isConnectionCountIdentity(expectedIdentity))
-    return Promise.resolve({ status: "invalid" as const });
-  return connectionWork(async (tx, actor) => {
-    const owner = await currentActorProjection(tx, actor);
-    const identity = [
-      actor.authUserId,
-      owner.profileSlug,
-      owner.runSlug,
-      owner.role,
-    ].join(":");
-    if (identity !== expectedIdentity) throw new ConnectionConflictError();
-    return countIncomingConnectionPages((cursor) =>
-      connectionPageRecord(tx, role, "incoming", { pageSize: 50, cursor }),
-    );
   });
 }

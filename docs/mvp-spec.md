@@ -453,7 +453,7 @@ Personal view opens **My bookings** at `/sessions` and **Communities** at `/my-c
 
 ### 4.9 Connect after a confirmed session
 
-The previous mutual connection request flow is retired. Coaches and gyms now use the follow and join flow in section 15. Customers use Communities and can open a host's normal Messages flow under section 16. The old `/my-coaches` address redirects to Communities. The unused connection screens and their view-only controls were removed under [DEV0258 / MOV-51](https://linear.app/movx/issue/MOV-51).
+The previous mutual connection request flow is retired. Coaches and gyms now use the follow and join flow in section 15. Customers use Communities and can open a host's normal Messages flow under section 16. The old `/my-coaches` address redirects to Communities. The old connection screens, list actions and request-count endpoint are retired. [MOV-51](https://linear.app/movx/issue/MOV-51), [MOV-37](https://linear.app/movx/issue/MOV-37)
 
 An accepted legacy connection or an explicitly accepted targeted external-customer invitation can grant manual scheduling access to a registered customer. Either participant can review and revoke the current grant in **Account settings → Scheduling access**. Revocation applies to that exact grant. It ends grant-only manual scheduling, private avatar and shared-history access. Existing bookings and independently authorized conversations remain accessible under their own rules. Follow and community membership have separate controls. [MOV-452](https://linear.app/movx/issue/MOV-452), [MOV-37](https://linear.app/movx/issue/MOV-37)
 

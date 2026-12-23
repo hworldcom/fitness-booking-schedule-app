@@ -1,18 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { decideCoachAthleteConnection } from "@/server/connections/service";
+import { revokeCoachAthleteSchedulingAccess } from "@/server/connections/service";
 
 export async function revokeSchedulingAccess(
   attemptId: string,
   ownerScope: string,
 ) {
-  if (typeof ownerScope !== "string" || !ownerScope || ownerScope.length > 180)
-    return "invalid";
-
-  const result = await decideCoachAthleteConnection(
+  const result = await revokeCoachAthleteSchedulingAccess(
     attemptId,
-    "disconnect",
     ownerScope,
   );
   if (result.status !== "ready") return result.status;

@@ -7,6 +7,7 @@ test("retired previews lead to current pages or return 404", async ({
   const booking = "20200000-0000-4000-8000-000000000001";
   for (const [oldPath, destination] of [
     ["/coming-soon", "/"],
+    ["/my-coaches?section=requests", "/my-communities"],
     ["/sessions/preview?view=past", "/sessions"],
     ["/sessions/preview?view=requests", "/sessions#booking-requests"],
     ["/sessions/preview?view=bogus", "/sessions"],
@@ -19,7 +20,11 @@ test("retired previews lead to current pages or return 404", async ({
     );
   }
 
-  for (const path of ["/preview/booking-page", "/sessions/preview/invalid-id"])
+  for (const path of [
+    "/api/connections/pending-count?role=athlete",
+    "/preview/booking-page",
+    "/sessions/preview/invalid-id",
+  ])
     expect((await request.get(path)).status(), path).toBe(404);
 });
 

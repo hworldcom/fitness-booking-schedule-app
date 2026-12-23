@@ -71,26 +71,6 @@ export function isConnectionStatus(value: unknown): value is ConnectionStatus {
 export function isConnectionRole(value: unknown): value is ConnectionRole {
   return value === "coach" || value === "athlete";
 }
-export function isConnectionSection(
-  value: unknown,
-): value is ConnectionSection {
-  return (
-    value === "incoming" ||
-    value === "outgoing" ||
-    value === "accepted" ||
-    value === "history"
-  );
-}
-export function isConnectionDecision(
-  value: unknown,
-): value is ConnectionDecision {
-  return (
-    value === "accept" ||
-    value === "decline" ||
-    value === "withdraw" ||
-    value === "disconnect"
-  );
-}
 export function isConnectionCursor(value: unknown): value is ConnectionCursor {
   if (!value || typeof value !== "object") return false;
   const cursor = value as Partial<ConnectionCursor>;
