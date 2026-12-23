@@ -88,7 +88,8 @@ test("authorized athlete and coach headers render only the account dropdown", ()
           ),
         }),
       );
-      assert.equal((html.match(/<button /g) ?? []).length, 1);
+      assert.equal((html.match(/<button /g) ?? []).length, 2);
+      assert.match(html, />Log out<\/span>/);
       assert.equal((html.match(/href="\/account"/g) ?? []).length, 1);
       assert.match(
         html,

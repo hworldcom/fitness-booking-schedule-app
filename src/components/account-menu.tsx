@@ -5,11 +5,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   CalendarCheck2,
+  LogOut,
   Menu,
   Settings2,
   UserRound,
 } from "lucide-react";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
+import { authenticationGateway } from "@/auth/client/authentication-gateway";
 import { useWorkspaceView } from "@/auth/client/use-workspace-view";
 import {
   hasCoachWorkspace,
@@ -57,6 +59,8 @@ function AccountDisclosure({
   const workspacePath = workspaceHref(view);
   const otherView = view === "coach" ? "athlete" : "coach";
   const [open, setOpen] = useState(false);
+  const [logout, setLogout] = useState<"idle" | "pending" | "failed">("idle");
+  const logoutPending = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -95,6 +99,18 @@ function AccountDisclosure({
     // A link to the current route must not leave focus in a hidden panel.
     trigger.current?.focus();
   };
+  async function logOut() {
+    if (logoutPending.current) return;
+    logoutPending.current = true;
+    setLogout("pending");
+    const result = await authenticationGateway.signOut();
+    if (result.status === "success") {
+      window.location.replace("/sign-in");
+      return;
+    }
+    logoutPending.current = false;
+    setLogout("failed");
+  }
   return (
     <div className="account-menu" ref={root}>
       <button
@@ -160,6 +176,22 @@ function AccountDisclosure({
             </Link>
           </div>
         )}
+        <div className="account-menu-logout">
+          <button
+            type="button"
+            className="account-menu-link"
+            aria-disabled={logout === "pending"}
+            onClick={() => void logOut()}
+          >
+            <LogOut size={18} aria-hidden="true" />
+            <span>{logout === "pending" ? "Logging out…" : "Log out"}</span>
+          </button>
+          {logout === "failed" && (
+            <p className="account-menu-logout-error" role="alert">
+              We couldn’t verify that you logged out. Try again.
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );
