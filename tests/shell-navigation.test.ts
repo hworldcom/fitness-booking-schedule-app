@@ -56,7 +56,9 @@ test("the shared header gives guests Get Started and keeps verified or recoverin
   const guest = header({ status: "signed-out" }, { status: "signed-out" });
   assert.match(guest, /href="\/get-started">Get Started<\/a>/);
   assert.match(guest, /href="\/sign-in"/);
-  assert.match(guest, /href="\/how-it-works#coaches"/);
+  assert.match(guest, /href="\/how-it-works">How it works<\/a>/);
+  assert.match(guest, /href="\/how-it-works\/gyms"/);
+  assert.match(guest, /href="\/how-it-works\/coaches"/);
   assert.doesNotMatch(guest, /Become a coach|\/messages/);
 
   const session: AuthSessionSnapshot = {
@@ -209,6 +211,9 @@ test("public shell mode is restricted to the adopted marketplace routes", () => 
     "/events/group-00000000000040008000000000000001",
     "/coaches/daniel-park",
     "/how-it-works",
+    "/how-it-works/gyms",
+    "/how-it-works/coaches",
+    "/how-it-works/athletes",
     "/privacy",
     "/get-started",
     "/sign-in",
@@ -229,6 +234,7 @@ test("public shell mode is restricted to the adopted marketplace routes", () => 
   for (const path of [
     "/coaches",
     "/privacy/another-page",
+    "/how-it-works/unknown",
     "/get-started/another-page",
     "/coaches/daniel-park/schedule",
     "/sessions/example-booking",

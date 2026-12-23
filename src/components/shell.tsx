@@ -46,6 +46,11 @@ import { WorkspaceNavigation } from "./workspace-navigation";
 import { WorkspaceViewSwitch } from "./workspace-view-switch";
 import { COACH_WORKSPACE_DESTINATIONS } from "./coach-workspace-destinations";
 import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
+import {
+  GUIDE_PATHS,
+  HOW_IT_WORKS_PATH,
+  LEGACY_ATHLETE_GUIDE_PATH,
+} from "@/domain/public-guides";
 import { CoachActivityCreateMenu } from "@/components/booking-site-first-session";
 import { isNavigationHrefActive } from "@/domain/workspace-navigation";
 import { Brand, Modal, Pill } from "./ui";
@@ -59,7 +64,7 @@ const publicNavigationBeforeAccount = [
 
 const howItWorksNavigation = {
   label: "How it works",
-  href: "/how-it-works",
+  href: HOW_IT_WORKS_PATH,
   Icon: ListChecks,
 };
 
@@ -108,7 +113,9 @@ const publicBrowsingPaths = new Set([
   "/explore",
   "/explore/communities",
   "/events",
-  "/how-it-works",
+  HOW_IT_WORKS_PATH,
+  ...Object.values(GUIDE_PATHS),
+  LEGACY_ATHLETE_GUIDE_PATH,
   "/privacy",
 ]);
 
@@ -207,7 +214,8 @@ export function mobileNavigationForActor(
   const navigationPath = isCoachWorkspacePath(path) ? path : "";
   return allNavigationForActor(actor, navigationPath).filter(
     ({ href }) =>
-      (href !== "/" || isCoachWorkspacePath(path)) && href !== "/how-it-works",
+      (href !== "/" || isCoachWorkspacePath(path)) &&
+      href !== HOW_IT_WORKS_PATH,
   );
 }
 
@@ -601,7 +609,7 @@ function WorkspaceShell({
               hello@movx.club
             </a>
             {publicShell && (
-              <Link className="footer-contact" href="/how-it-works">
+              <Link className="footer-contact" href={HOW_IT_WORKS_PATH}>
                 How it works
               </Link>
             )}

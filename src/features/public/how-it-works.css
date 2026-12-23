@@ -1,4 +1,4 @@
-/* Approved preview styling, scoped to the live route. */
+/* Shared styling for the public How it works guides. */
 .page-content:has(> .how-page) {
   max-width: none;
   padding: 0;
@@ -23,8 +23,8 @@
 .how-page section[tabindex="-1"]:focus {
   outline: none;
 }
-.how-page section[id] {
-  scroll-margin-top: calc(var(--how-header-offset) + 70px);
+.how-page [id] {
+  scroll-margin-top: var(--how-header-offset);
 }
 .how-page .wrap {
   width: calc(100% - 80px);
@@ -79,14 +79,17 @@
   line-height: 1.04;
   letter-spacing: -2.8px;
 }
-.how-page .hero h1 > span {
-  color: var(--purple);
-}
 .how-page .hero-copy > p {
   max-width: 440px;
   font-size: 14px;
   color: var(--muted);
   line-height: 1.85;
+}
+.how-page .athlete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
 }
 
 .how-page .button {
@@ -325,17 +328,7 @@
   width: 20px;
   height: 20px;
 }
-.how-page .art-footnote {
-  position: absolute;
-  bottom: 9px;
-  left: 19px;
-  font-size: 9px;
-  color: var(--muted);
-}
 .how-page .section-nav {
-  position: sticky;
-  top: var(--how-header-offset);
-  z-index: 10;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   background: #fff;
@@ -343,19 +336,9 @@
 .how-page .section-nav-inner {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   min-height: 65px;
-  gap: 22px;
-}
-.how-page .section-nav-label {
-  color: var(--muted);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 1.3px;
-}
-.how-page .section-nav-inner > div {
-  display: flex;
-  gap: 40px;
+  gap: clamp(8px, 3vw, 36px);
 }
 .how-page .section-nav a {
   display: flex;
@@ -364,19 +347,27 @@
   font-size: 12px;
   font-weight: 650;
 }
-.how-page .section-nav a:hover {
+.how-page .section-nav a:is(:hover, [aria-current="page"]) {
   color: var(--purple);
   text-decoration: underline;
   text-underline-offset: 5px;
 }
-.how-page .section-nav-arrow {
-  width: 17px;
-  color: var(--purple);
-}
 .how-page .section-space {
   padding-block: 75px;
 }
-.how-page .section-intro h2 {
+.how-page .section-space.athlete-benefits {
+  padding-block-start: 22px;
+}
+.how-page .athlete-booking {
+  border-top: 1px solid var(--border);
+}
+.how-page .athlete-community {
+  padding: clamp(22px, 4vw, 44px);
+  border: 1px solid #dfe6d9;
+  border-radius: 20px;
+  background: #f7f9f4;
+}
+.how-page .section-intro :is(h1, h2) {
   margin-top: 13px;
   font-size: clamp(29px, 3vw, 39px);
   line-height: 1.15;
@@ -388,6 +379,14 @@
   font-size: 14px;
   line-height: 1.85;
   color: var(--muted);
+}
+.how-page .athlete-community h2 {
+  margin-top: 0;
+}
+.how-page .community-offers-title {
+  margin-top: 24px;
+  font-size: 17px;
+  line-height: 1.35;
 }
 .how-page .training-grid {
   display: grid;
@@ -405,13 +404,6 @@
   border-color: #dfe6d9;
   background: linear-gradient(135deg, #f7f9f4, #fff 65%);
 }
-.how-page .training-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  margin-bottom: 26px;
-}
 .how-page .format-icon {
   display: grid;
   place-items: center;
@@ -422,27 +414,6 @@
 .how-page .format-icon .icon {
   width: 24px;
   height: 24px;
-}
-.how-page .soft-label {
-  padding: 6px 10px;
-  border: 1px solid #e7dfed;
-  border-radius: 20px;
-  color: var(--purple);
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.7px;
-  background: #fff;
-}
-.how-page .green-label {
-  border-color: #e0e6d9;
-  color: var(--green-ink);
-}
-.how-page .card-eyebrow {
-  font-size: 8px;
-  letter-spacing: 1.4px;
-}
-.how-page .group-card .card-eyebrow {
-  color: var(--green-ink);
 }
 .how-page .training-card h3 {
   margin-top: 9px;
@@ -455,30 +426,9 @@
   font-size: 14px;
   line-height: 1.85;
   color: var(--muted);
-  min-height: 104px;
 }
-.how-page .benefits {
-  display: grid;
-  gap: 13px;
-  margin: 22px 0 15px;
-  padding: 0;
-  list-style: none;
-}
-.how-page .benefits li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  font-size: 12px;
-  line-height: 1.6;
-}
-.how-page .benefits .icon {
-  width: 15px;
-  height: 15px;
-  color: var(--purple);
-  margin-top: 1px;
-}
-.how-page .group-card .benefits .icon {
-  color: var(--green-ink);
+.how-page .training-card .text-action {
+  margin-top: 6px;
 }
 .how-page .text-action {
   display: inline-flex;
@@ -498,12 +448,14 @@
 .how-page .text-action .icon {
   width: 17px;
 }
-.how-page .journey-heading {
-  margin-top: 41px;
+.how-page .guide-question-link {
+  margin-top: 8px;
 }
-.how-page .journey-heading h3 {
-  font-size: 23px;
-  letter-spacing: -0.6px;
+.how-page .host-guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  border-top: 1px solid var(--border);
 }
 .how-page .steps {
   display: grid;
@@ -526,7 +478,7 @@
   font-weight: 750;
   background: #fff;
 }
-.how-page .steps :is(h3, h4) {
+.how-page .steps :is(h2, h3) {
   font-size: 18px;
   letter-spacing: -0.35px;
   line-height: 1.3;
@@ -537,24 +489,8 @@
   font-size: 13px;
   line-height: 1.85;
 }
-.how-page .helpful-note {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  margin-top: 29px;
-  padding: 15px 18px;
-  border-radius: 10px;
-  background: #f8f6fa;
-  color: var(--purple);
-}
-.how-page .helpful-note .icon {
-  width: 18px;
-  height: 18px;
-}
-.how-page .helpful-note p {
-  font-size: 12px;
-  line-height: 1.8;
-  color: var(--muted);
+.how-page .section-nav + .coach-section {
+  margin-top: clamp(32px, 5vw, 72px);
 }
 .how-page .coach-panel {
   padding: 44px 44px 32px;
@@ -604,16 +540,15 @@
   align-items: center;
   gap: 14px;
 }
-.how-page .coach-formats h3 {
+.how-page .coach-formats h2 {
   font-size: 24px;
   letter-spacing: -0.6px;
 }
-.how-page .coach-formats .coach-service-promise {
-  margin-top: 20px;
-  font-size: 15px;
-  line-height: 1.6;
-  font-weight: 750;
-  color: var(--purple);
+.how-page .coach-service-card > p {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
 }
 .how-page .coach-service-benefits {
   display: grid;
@@ -640,7 +575,6 @@
 .how-page .coach-formats .coach-service-group {
   border-color: #dce7d6;
 }
-.how-page .coach-service-group .coach-service-promise,
 .how-page .coach-service-group .coach-service-benefits .icon {
   color: #4e633c;
 }
@@ -694,38 +628,6 @@
   line-height: 1.9;
   color: var(--muted);
 }
-.how-page .final-cta {
-  padding: 40px 24px 44px;
-  border: 1px solid var(--border);
-  border-radius: 22px;
-  text-align: center;
-  background: radial-gradient(
-    ellipse at bottom left,
-    #f1f5ed,
-    #fff 55%,
-    #f6f2f9
-  );
-}
-.how-page .final-cta h2 {
-  font-size: 39px;
-  line-height: 1.08;
-  letter-spacing: -1.3px;
-  margin-top: 12px;
-}
-.how-page .final-cta p {
-  margin-top: 14px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.8;
-}
-.how-page .final-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 23px;
-}
 @media (max-width: 1000px) {
   .how-page .hero {
     gap: 16px;
@@ -766,9 +668,6 @@
   }
   .how-page .training-card h3 {
     font-size: 25px;
-  }
-  .how-page .training-card > p {
-    min-height: 110px;
   }
   .how-page .coach-panel {
     padding: 32px;
@@ -812,18 +711,6 @@
   .how-page .art-caption {
     right: -13px;
   }
-  .how-page .section-nav-label {
-    display: none;
-  }
-  .how-page .section-nav-inner {
-    justify-content: center;
-  }
-  .how-page .section-nav-inner > div {
-    gap: 48px;
-  }
-  .how-page .section-nav-arrow {
-    display: none;
-  }
   .how-page .section-space {
     padding-block: 54px;
   }
@@ -836,24 +723,14 @@
   .how-page .training-card h3 {
     font-size: 23px;
   }
-  .how-page .training-card-top {
-    gap: 8px;
-  }
-  .how-page .soft-label {
-    font-size: 7px;
-    padding-inline: 7px;
-  }
   .how-page .format-icon {
     width: 39px;
     height: 39px;
   }
-  .how-page .benefits li {
-    font-size: 12px;
-  }
   .how-page .steps {
     gap: 20px;
   }
-  .how-page .steps :is(h3, h4) {
+  .how-page .steps :is(h2, h3) {
     font-size: 17px;
   }
   .how-page .coach-heading-icon {
@@ -862,7 +739,7 @@
   .how-page .coach-formats article {
     padding: 22px;
   }
-  .how-page .coach-formats h3 {
+  .how-page .coach-formats h2 {
     font-size: 21px;
   }
   .how-page .faq-section {
@@ -999,18 +876,8 @@
     left: 20%;
     top: 46px;
   }
-  .how-page .art-footnote {
-    bottom: 8px;
-    left: 10px;
-    font-size: 8px;
-  }
   .how-page .section-nav-inner {
     min-height: 56px;
-  }
-  .how-page .section-nav-inner > div {
-    width: 100%;
-    justify-content: space-between;
-    gap: 12px;
   }
   .how-page .section-nav a {
     min-height: 48px;
@@ -1019,7 +886,7 @@
   .how-page .section-space {
     padding-block: 41px;
   }
-  .how-page .section-intro h2 {
+  .how-page .section-intro :is(h1, h2) {
     font-size: 30px;
     letter-spacing: -1px;
     margin-top: 10px;
@@ -1038,41 +905,15 @@
     padding: 23px 23px 16px;
     border-radius: 17px;
   }
-  .how-page .training-card-top {
-    margin-bottom: 23px;
-  }
   .how-page .format-icon {
     width: 43px;
     height: 43px;
-  }
-  .how-page .soft-label {
-    font-size: 7px;
-    padding-inline: 9px;
-  }
-  .how-page .card-eyebrow {
-    font-size: 8px;
   }
   .how-page .training-card h3 {
     font-size: 26px;
   }
   .how-page .training-card > p {
-    min-height: 0;
-    font-size: 14px;
     margin-top: 12px;
-  }
-  .how-page .benefits {
-    gap: 12px;
-    margin-block: 20px 11px;
-  }
-  .how-page .benefits li {
-    font-size: 12px;
-  }
-  .how-page .journey-heading {
-    margin-top: 33px;
-  }
-  .how-page .journey-heading h3 {
-    font-size: 23px;
-    line-height: 1.25;
   }
   .how-page .steps {
     grid-template-columns: 1fr;
@@ -1090,27 +931,18 @@
     width: 29px;
     height: 29px;
   }
-  .how-page .steps :is(h3, h4) {
+  .how-page .steps :is(h2, h3) {
     font-size: 19px;
   }
   .how-page .steps p {
     font-size: 13px;
     margin-top: 6px;
   }
-  .how-page .helpful-note {
-    align-items: flex-start;
-    padding: 14px;
-    gap: 10px;
-    margin-top: 24px;
-  }
-  .how-page .helpful-note .icon {
-    margin-top: 3px;
-  }
   .how-page .coach-panel {
     padding: 28px 21px 24px;
     border-radius: 19px;
   }
-  .how-page .coach-panel .section-intro h2 {
+  .how-page .coach-panel .section-intro :is(h1, h2) {
     font-size: 28px;
   }
   .how-page .coach-formats {
@@ -1121,7 +953,7 @@
   .how-page .coach-formats article {
     padding: 21px 18px;
   }
-  .how-page .coach-formats h3 {
+  .how-page .coach-formats h2 {
     font-size: 22px;
   }
   .how-page .coach-formats .mini-icon {
@@ -1149,26 +981,6 @@
   .how-page .faq-list details > p {
     font-size: 13px;
     padding-right: 18px;
-  }
-  .how-page .final-cta {
-    padding: 29px 18px 31px;
-    border-radius: 18px;
-  }
-  .how-page .final-cta h2 {
-    font-size: 34px;
-  }
-  .how-page .final-cta p {
-    font-size: 11px;
-  }
-  .how-page .final-actions {
-    gap: 9px;
-    margin-top: 20px;
-  }
-  .how-page .final-actions .button {
-    font-size: 10px;
-    padding-inline: 15px;
-    gap: 12px;
-    min-height: 45px;
   }
 }
 

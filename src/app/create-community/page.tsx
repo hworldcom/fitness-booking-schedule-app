@@ -11,7 +11,10 @@ export default function Page() {
     <AccountEntryLayout>
       <header>
         <h1>Create a community</h1>
-        <p>Choose the type of community you want to list on MovX.</p>
+        <p>
+          Choose the type of business you run. Once approved, you can publish
+          your booking page and share it with clients.
+        </p>
       </header>
       <div className="account-entry-options">
         <Link className="account-entry-athlete" href="/create-community/coach">
@@ -20,7 +23,7 @@ export default function Page() {
           </span>
           <span className="account-entry-option-copy">
             <strong>Coach</strong>
-            <span>Offer training and publish your coaching profile.</span>
+            <span>Publish a booking page for private training and events.</span>
           </span>
           <ArrowUpRight size={20} aria-hidden="true" />
         </Link>
@@ -30,7 +33,9 @@ export default function Page() {
           </span>
           <span className="account-entry-option-copy">
             <strong>Gym or studio</strong>
-            <span>Apply to list your gym in Communities.</span>
+            <span>
+              Publish your schedule and manage class and event reservations.
+            </span>
           </span>
           <ArrowUpRight size={20} aria-hidden="true" />
         </Link>
