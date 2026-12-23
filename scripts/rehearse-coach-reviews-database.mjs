@@ -10,14 +10,14 @@ import {
 
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const owned = "20261018000400_coach_pair_reviews.sql";
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((x) => x.endsWith(".sql") && x <= owned)
   .sort();
 assert.ok(files.includes(owned));
 const migrations = new Map(
   files.map((file) => [
     file,
-    readFileSync("supabase/migrations/" + file, "utf8"),
+    readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"),
   ]),
 );
 const created = [];
@@ -120,7 +120,7 @@ try {
     );
     process.stdout.write(output);
     assert.equal(
-      readFileSync("supabase/migrations/" + owned, "utf8"),
+      readFileSync("supabase/migration-history/20261223000200/" + owned, "utf8"),
       migrations.get(owned),
       "Review migration changed during rehearsal; rerun before recording evidence.",
     );

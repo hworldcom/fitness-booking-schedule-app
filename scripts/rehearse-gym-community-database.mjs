@@ -39,7 +39,7 @@ const psql = (input, owner = "postgres") =>
     input,
   );
 const migration = readFileSync(
-  "supabase/migrations/20261221000700_gym_community_applications.sql",
+  "supabase/migration-history/20261223000200/20261221000700_gym_community_applications.sql",
   "utf8",
 );
 const applicant = randomUUID();

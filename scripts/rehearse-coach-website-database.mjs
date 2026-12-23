@@ -42,7 +42,7 @@ function psql(database, input) {
     input,
   );
 }
-const migrations = readdirSync("supabase/migrations")
+const migrations = readdirSync("supabase/migration-history/20261223000200")
   .filter(
     (file) =>
       file.endsWith(".sql") &&
@@ -60,7 +60,7 @@ assert.equal(
   "Review any later migrations before changing the isolated upgrade order.",
 );
 const readMigration = (file) =>
-  readFileSync("supabase/migrations/" + file, "utf8");
+  readFileSync("supabase/migration-history/20261223000200/" + file, "utf8");
 // Schema only: copy no retained identities, tokens, objects or private records.
 const infrastructure = docker([
   "pg_dump",

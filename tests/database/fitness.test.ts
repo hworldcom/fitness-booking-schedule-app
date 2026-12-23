@@ -20,7 +20,7 @@ test("Fitness migration preserves function security and supports profile/group p
   });
   const rollback = new Error("Roll back Fitness rehearsal.");
   const migration = readFileSync(
-    "supabase/migrations/20261018000500_fitness_discipline.sql",
+    "supabase/migration-history/20261223000200/20261018000500_fitness_discipline.sql",
     "utf8",
   );
   const seed = fitnessDemoCoachSeedSql(

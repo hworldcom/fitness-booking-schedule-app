@@ -25,11 +25,11 @@ assertLocalSupabaseConfiguration(
 const target = "127.0.0.1:55322/postgres",
   file = "20261128000100_premium_ai_access.sql",
   version = file.slice(0, 14),
-  source = await readFile("supabase/migrations/" + file, "utf8");
+  source = await readFile("supabase/migration-history/20261223000200/" + file, "utf8");
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 assert.equal(
   sha(source),
-  sha(execFileSync("git", ["show", "HEAD:supabase/migrations/" + file])),
+  sha(execFileSync("git", ["show", "HEAD:supabase/migration-history/20261223000200/" + file])),
   "Migration must match the reviewed committed source.",
 );
 const db = postgres(
@@ -151,7 +151,7 @@ async function install(sql, before) {
     "Data changed since backup",
   );
   assert.equal(await roles(sql), before.roles);
-  assert.equal(await readFile("supabase/migrations/" + file, "utf8"), source);
+  assert.equal(await readFile("supabase/migration-history/20261223000200/" + file, "utf8"), source);
   await sql.unsafe(source);
   await sql`insert into supabase_migrations.schema_migrations(version,name,statements) values(${version},${file.slice(15, -4)},${[source]}::text[])`;
   await preserve(sql, before);
@@ -178,7 +178,7 @@ try {
   )[0];
   assert.equal(authority.owner, true);
   const versions = (await ledger(db)).map((r) => r.version),
-    files = (await readdir("supabase/migrations"))
+    files = (await readdir("supabase/migration-history/20261223000200"))
       .filter((f) => /^\d{14}_.+\.sql$/.test(f))
       .sort();
   const beforeVersions = files

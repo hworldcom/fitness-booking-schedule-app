@@ -12,7 +12,7 @@ assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 assert.ok(process.argv.slice(2).every((arg) => arg === "--release-base"));
 const releaseBase = process.argv.includes("--release-base");
 const migration = "20261030000300_coach_approval_notifications.sql";
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= migration)
   .sort();
 assert.equal(files.at(-1), migration);
@@ -76,7 +76,7 @@ try {
           f.slice(0, 14) <= "20261027000200" ||
           f >= "20261030000100_coach_application_instagram_handles.sql"),
     ))
-      query(db, readFileSync("supabase/migrations/" + file, "utf8"));
+      query(db, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
     if (mode !== "fresh") {
       query(db, readFileSync("supabase/seed.sql", "utf8"));
       query(
@@ -105,7 +105,7 @@ try {
       db,
       `select md5(jsonb_agg(jsonb_build_object('id',p.oid,'body',p.prosrc) order by p.oid)::text) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='app' and p.oid=any('{${oldOids}}'::oid[]) and p.oid<>'app.review_coach_application(uuid,text,text,text,text,text)'::regprocedure;`,
     );
-    query(db, readFileSync("supabase/migrations/" + migration, "utf8"));
+    query(db, readFileSync("supabase/migration-history/20261223000200/" + migration, "utf8"));
     assert.equal(
       verifiedDatabaseFingerprints(
         query(

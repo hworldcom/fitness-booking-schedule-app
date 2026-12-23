@@ -83,6 +83,7 @@
     "demo:retire:uat": "node --env-file=.env.development.local --import tsx scripts/retire-hosted-demo-coaches.ts --environment dev",
     "coach:review": "node --env-file-if-exists=.env.staging.local scripts/review-coach-application.mjs",
     "db:stop": "supabase stop",
+    "db:migrate": "node scripts/migrate-database.mjs",
     "db:reset": "supabase db reset --local",
     "db:runtime": "node scripts/prepare-local-runtime-database.mjs",
     "db:verify:hosted-runtime": "node scripts/verify-hosted-runtime-database.mjs",

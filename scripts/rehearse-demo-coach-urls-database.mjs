@@ -11,7 +11,7 @@ assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
 const created = [];
 const target = "20261018000600_public_coach_usernames.sql";
-const migrations = readdirSync("supabase/migrations")
+const migrations = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= target)
   .sort();
 assert.equal(migrations.at(-1), target);
@@ -70,7 +70,7 @@ try {
     psql(
       database,
       migrations
-        .map((file) => readFileSync(`supabase/migrations/${file}`, "utf8"))
+        .map((file) => readFileSync(`supabase/migration-history/20261223000200/${file}`, "utf8"))
         .join("\n"),
     );
     psql(database, readFileSync("supabase/seed.sql", "utf8"));

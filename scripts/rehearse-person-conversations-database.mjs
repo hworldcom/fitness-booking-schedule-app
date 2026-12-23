@@ -13,7 +13,7 @@ assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const target = "20261107000100_person_conversations.sql",
   created = [],
   logins = [];
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= target)
   .sort();
 assert.equal(files.at(-1), target);
@@ -73,7 +73,7 @@ try {
     created.push(name);
     query(name, infrastructure + "\nDROP SCHEMA app CASCADE;");
     for (const f of files.filter((f) => f < target))
-      query(name, readFileSync("supabase/migrations/" + f, "utf8"));
+      query(name, readFileSync("supabase/migration-history/20261223000200/" + f, "utf8"));
     query(name, readFileSync("supabase/seed.sql", "utf8"));
     const url = `postgresql://supabase_admin:postgres@127.0.0.1:55322/${name}`;
     let fixture;
@@ -92,7 +92,7 @@ try {
       );
     const before = snapshot(name),
       attributes = JSON.parse(query(name, attrs));
-    const migration = readFileSync("supabase/migrations/" + target, "utf8");
+    const migration = readFileSync("supabase/migration-history/20261223000200/" + target, "utf8");
     if (mode === "upgrade") {
       const codeQuery =
         "select md5(pg_get_functiondef('app.mail_general_allowed(app.message_conversations)'::regprocedure)||pg_get_functiondef('app.mail_coach_enabled(app.message_conversations)'::regprocedure)||pg_get_functiondef('app.notification_entry_allowed(uuid,uuid)'::regprocedure));";

@@ -12,7 +12,7 @@ const container = LOCAL_SUPABASE_DATABASE_CONTAINER;
 const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
 const created = [];
 const target = "20261018000300_coach_starting_rates.sql";
-const migrations = readdirSync("supabase/migrations")
+const migrations = readdirSync("supabase/migration-history/20261223000200")
   .filter((file) => file.endsWith(".sql") && file <= target)
   .sort();
 assert.equal(migrations.at(-1), target);
@@ -95,7 +95,7 @@ try {
     created.push(database);
     psql(database, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
     for (const file of migrations.filter((file) => file !== target))
-      psql(database, readFileSync("supabase/migrations/" + file, "utf8"));
+      psql(database, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
     if (mode === "upgrade") {
       psql(
         database,
@@ -109,7 +109,7 @@ try {
         insert into storage.objects(bucket_id,name,metadata) select 'account-avatars',avatar_storage_path,'{"mimetype":"image/webp","size":100}'::jsonb from app.profiles where avatar_storage_path is not null;`,
       );
       const before = psql(database, preservation);
-      psql(database, readFileSync("supabase/migrations/" + target, "utf8"));
+      psql(database, readFileSync("supabase/migration-history/20261223000200/" + target, "utf8"));
       assert.equal(
         psql(database, preservation),
         before,
@@ -120,7 +120,7 @@ try {
         "0\n",
       );
     } else {
-      psql(database, readFileSync("supabase/migrations/" + target, "utf8"));
+      psql(database, readFileSync("supabase/migration-history/20261223000200/" + target, "utf8"));
       psql(
         database,
         seedBeforeFitness(readFileSync("supabase/seed.sql", "utf8")),
@@ -134,7 +134,7 @@ try {
       // Preserve the pricing migration boundary above. Today's shared group
       // regressions additionally require banners/types/individual approvals.
       const peerTarget = "20261024000100_group_registration_approvals.sql";
-      for (const file of readdirSync("supabase/migrations")
+      for (const file of readdirSync("supabase/migration-history/20261223000200")
         .filter(
           (name) =>
             name.endsWith(".sql") &&
@@ -146,7 +146,7 @@ try {
             ].includes(name),
         )
         .sort())
-        psql(database, readFileSync("supabase/migrations/" + file, "utf8"));
+        psql(database, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
       run(database, [
         "tests/database/coach-bookings.test.ts",
         "tests/database/private-messages.test.ts",

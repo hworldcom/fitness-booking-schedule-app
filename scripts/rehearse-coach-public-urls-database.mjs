@@ -15,7 +15,7 @@ const releaseTarget = "20261220000100_release_previous_coach_usernames.sql";
 const modes = process.argv.includes("--release-only")
   ? ["upgrade"]
   : ["fresh", "upgrade"];
-const migrations = readdirSync("supabase/migrations")
+const migrations = readdirSync("supabase/migration-history/20261223000200")
   .filter((file) => file.endsWith(".sql") && file <= target)
   .sort();
 assert.equal(migrations.at(-1), target);
@@ -98,7 +98,7 @@ try {
     created.push(database);
     psql(database, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
     for (const file of migrations.filter((file) => file !== target))
-      psql(database, readFileSync("supabase/migrations/" + file, "utf8"));
+      psql(database, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
     if (mode === "upgrade") {
       psql(database, readFileSync("supabase/seed.sql", "utf8"));
       psql(
@@ -109,7 +109,7 @@ try {
         insert into storage.objects(bucket_id,name,metadata) select 'account-avatars',avatar_storage_path,'{"mimetype":"image/webp","size":100}'::jsonb from app.profiles where avatar_storage_path is not null;`,
       );
       const before = psql(database, preservation);
-      psql(database, readFileSync("supabase/migrations/" + target, "utf8"));
+      psql(database, readFileSync("supabase/migration-history/20261223000200/" + target, "utf8"));
       assert.equal(
         psql(database, preservation),
         before,
@@ -120,7 +120,7 @@ try {
         "0\n",
       );
     } else {
-      psql(database, readFileSync("supabase/migrations/" + target, "utf8"));
+      psql(database, readFileSync("supabase/migration-history/20261223000200/" + target, "utf8"));
       psql(database, readFileSync("supabase/seed.sql", "utf8"));
     }
     run(database, ["tests/database/coach-public-urls.test.ts"]);
@@ -142,7 +142,7 @@ try {
       // Current peer tests run only after original handle/privacy assertions;
       // never replace the intentional historical upgrade fixture above.
       const peerTarget = "20261024000100_group_registration_approvals.sql";
-      for (const file of readdirSync("supabase/migrations")
+      for (const file of readdirSync("supabase/migration-history/20261223000200")
         .filter(
           (name) =>
             name.endsWith(".sql") &&
@@ -154,7 +154,7 @@ try {
             ].includes(name),
         )
         .sort())
-        psql(database, readFileSync("supabase/migrations/" + file, "utf8"));
+        psql(database, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
       run(database, [
         "tests/database/coach-bookings.test.ts",
         "tests/database/registration-profile.test.ts",
@@ -165,13 +165,13 @@ try {
         `Passed current shared regressions with prerequisites through ${peerTarget}.`,
       );
     } else {
-      for (const file of readdirSync("supabase/migrations")
+      for (const file of readdirSync("supabase/migration-history/20261223000200")
         .filter(
           (name) =>
             name.endsWith(".sql") && name > target && name < releaseTarget,
         )
         .sort())
-        psql(database, readFileSync("supabase/migrations/" + file, "utf8"));
+        psql(database, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
       const registry = "select to_jsonb(h) from app.coach_public_handles h";
       const currentHandles = `${registry} where h.profile_id is null or exists (select 1 from app.account_personal_details d where d.profile_id=h.profile_id and d.username=h.username) order by h.username;`;
       const allHandles = `${registry} order by h.username;`;
@@ -184,7 +184,7 @@ try {
       );
       const before = psql(database, preservation);
       const releaseSql = readFileSync(
-        "supabase/migrations/" + releaseTarget,
+        "supabase/migration-history/20261223000200/" + releaseTarget,
         "utf8",
       );
       assert.equal(

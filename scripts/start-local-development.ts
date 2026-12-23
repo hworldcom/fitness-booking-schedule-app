@@ -112,8 +112,8 @@ async function main() {
   );
   runStep(
     "Applying pending local migrations without resetting data.",
-    executable("supabase"),
-    ["migration", "up", "--local"],
+    npmCommand,
+    ["run", "--silent", "db:migrate"],
   );
   runStep(
     "Preparing the restricted local application database login.",

@@ -9,7 +9,7 @@ import {
 
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const migration = "20261021000100_prune_private_session_time_candidates.sql";
-const migrations = readdirSync("supabase/migrations")
+const migrations = readdirSync("supabase/migration-history/20261223000200")
   .filter((file) => file.endsWith(".sql") && file <= migration)
   .sort();
 assert.equal(migrations.at(-1), migration);
@@ -65,7 +65,7 @@ const fingerprints = `
 const metadata = `select (to_jsonb(p)-'prosrc')::text from pg_proc p
   where p.oid='app.public_session_type_times(text,uuid,uuid,date)'::regprocedure;`;
 const oldSource = readFileSync(
-  "supabase/migrations/20261018000800_typed_private_sessions.sql",
+  "supabase/migration-history/20261223000200/20261018000800_typed_private_sessions.sql",
   "utf8",
 );
 const reference =
@@ -107,7 +107,7 @@ try {
     created.push(database);
     query(database, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
     for (const file of migrations.filter((file) => file !== migration)) {
-      query(database, readFileSync(`supabase/migrations/${file}`, "utf8"));
+      query(database, readFileSync(`supabase/migration-history/20261223000200/${file}`, "utf8"));
     }
     if (mode === "upgrade") {
       query(database, readFileSync("supabase/seed.sql", "utf8"));
@@ -126,7 +126,7 @@ try {
     const beforeRows = query(database, fingerprints);
     const beforeMetadata = query(database, metadata);
     query(database, reference);
-    query(database, readFileSync(`supabase/migrations/${migration}`, "utf8"));
+    query(database, readFileSync(`supabase/migration-history/20261223000200/${migration}`, "utf8"));
     assert.equal(
       query(database, fingerprints),
       beforeRows,

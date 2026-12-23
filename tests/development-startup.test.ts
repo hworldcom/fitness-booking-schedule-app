@@ -39,6 +39,7 @@ function startupFixture(local = false) {
         ...packageJson.scripts,
         ...(local
           ? {
+              "db:migrate": "supabase fixture-migrate",
               "db:runtime": "supabase fixture-runtime",
               "auth:provision:test-user": "supabase fixture-user",
               "auth:provision:coaches": "supabase fixture-coaches",
@@ -248,7 +249,7 @@ test("ordinary development prepares local services and overrides inherited hoste
       const calls = fixture.databaseCalls();
       assert.match(calls[0], /^start --exclude /);
       assert.deepEqual(calls.slice(1), [
-        "migration up --local",
+        "fixture-migrate",
         "fixture-runtime",
         "fixture-user",
         "status -o env",

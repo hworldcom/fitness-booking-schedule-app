@@ -293,7 +293,7 @@ before(async () => {
       );
     const before = await snapshot();
     const migration = readFileSync(
-      "supabase/migrations/20261115000200_coach_cancelled_connection_acceptance.sql",
+      "supabase/migration-history/20261223000200/20261115000200_coach_cancelled_connection_acceptance.sql",
       "utf8",
     );
     // Migrations run only in the harness-owned database, never a retained target.

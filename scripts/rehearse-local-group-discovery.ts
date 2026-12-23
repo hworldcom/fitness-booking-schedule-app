@@ -150,10 +150,16 @@ try {
       "BEGIN;\n" + run("git", ["show", `${revision}:${path}`]) + "\nCOMMIT;",
     );
   // Include a concurrent additive availability migration only in this isolated
-  // database when its new repository fields are present in the app snapshot.
+  // database when replaying the old baseline without its availability migration.
   const pending =
-    "supabase/migrations/20261016000200_effective_coach_availability.sql";
-  if (existsSync(pending) && !migrations.includes(pending))
+    "supabase/migration-history/20261223000200/20261016000200_effective_coach_availability.sql";
+  if (
+    migrations[0]?.endsWith("/20261016000100_baseline.sql") &&
+    !migrations.some((path) =>
+      path.endsWith("/20261016000200_effective_coach_availability.sql"),
+    ) &&
+    existsSync(pending)
+  )
     psql("BEGIN;\n" + readFileSync(pending, "utf8") + "\nCOMMIT;");
   psql("BEGIN;\n" + readFileSync("supabase/seed.sql", "utf8") + "\nCOMMIT;");
   db = postgres(ownerUrl.toString(), {

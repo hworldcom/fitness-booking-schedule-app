@@ -342,6 +342,7 @@ Project creation, domain assignment, hosted migrations and Auth redirect configu
 
 ```sh
 npm run db:start
+npm run db:migrate -- --check
 npm run db:reset
 npm run db:runtime
 npm run db:test
@@ -350,7 +351,7 @@ npm run db:lint
 npm run coach:review -- --help
 ```
 
-The local stack uses port `55322`. `db:reset` recreates only an explicitly disposable local database from the active baseline/forward migrations and complete seed; never run a linked reset against hosted data. Retained databases with old migration ledgers require the [documented transition review](supabase/README.md#existing-databases). Historical tables remain compatible schema objects until a separate retention ticket reviews data and rollback requirements. `node scripts/rehearse-database-baseline.mjs` validates the frozen baseline and full seed in its own disposable databases.
+The local stack uses port `55322`. `db:migrate` checks the existing ledger and applies pending migrations from the matching history. `db:reset` recreates an explicitly disposable local database from the fresh baseline, forward migrations and seed. See the [database guide](supabase/README.md#migration-baseline-and-history) for the hosted workflow and the disposable [current-baseline rehearsal](scripts/rehearse-current-database-baseline.mjs).
 
 ## Checks
 

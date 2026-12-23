@@ -49,7 +49,7 @@ const schema = docker([
   "--schema-only",
 ]);
 const migration = readFileSync(
-  "supabase/migrations/20261019000100_private_schedule_preview.sql",
+  "supabase/migration-history/20261223000200/20261019000100_private_schedule_preview.sql",
   "utf8",
 );
 const fingerprint = `select md5(coalesce(string_agg(fingerprint,E'\\n' order by tablename),'')) from (

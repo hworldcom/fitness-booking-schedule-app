@@ -29,7 +29,7 @@ const database = postgres(adminUrl, {
   onnotice: () => {},
 });
 const workerName = "repx_media_worker_login";
-const files = (await readdir("supabase/migrations"))
+const files = (await readdir("supabase/migration-history/20261223000200"))
   .filter((f) => /^\d{14}_.+\.sql$/.test(f))
   .sort();
 assert.equal(
@@ -138,7 +138,7 @@ try {
     await Promise.all(
       pending.map(async (file) => [
         file,
-        await readFile(path.join("supabase/migrations", file), "utf8"),
+        await readFile(path.join("supabase/migration-history/20261223000200", file), "utf8"),
       ]),
     ),
   );
@@ -362,7 +362,7 @@ try {
       for (const file of pending) {
         const source = sources.get(file);
         assert.equal(
-          await readFile(path.join("supabase/migrations", file), "utf8"),
+          await readFile(path.join("supabase/migration-history/20261223000200", file), "utf8"),
           source,
           "Migration source changed after preflight.",
         );

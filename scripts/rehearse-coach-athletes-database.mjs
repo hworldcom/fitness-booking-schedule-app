@@ -11,7 +11,7 @@ import {
 assert.equal(process.argv.length, 2);
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const target = "20261127000100_unified_coach_athletes.sql";
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= target)
   .sort();
 assert.equal(files.at(-1), target);
@@ -74,7 +74,7 @@ try {
     created.push(name);
     query(name, infrastructure + "\nDROP SCHEMA app CASCADE;");
     for (const file of files.filter((f) => f < target))
-      query(name, readFileSync("supabase/migrations/" + file, "utf8"));
+      query(name, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
     query(name, readFileSync("supabase/seed.sql", "utf8"));
     const login =
         "mov288_runtime_" + randomUUID().replaceAll("-", "").slice(0, 12),
@@ -90,7 +90,7 @@ try {
       CONNECTION_NOTICE_RUNTIME_URL: `postgresql://${login}:${password}@127.0.0.1:55322/${name}`,
       CONNECTION_NOTICE_MANIFEST: temporary + "/" + mode + ".json",
     };
-    const migration = readFileSync("supabase/migrations/" + target, "utf8");
+    const migration = readFileSync("supabase/migration-history/20261223000200/" + target, "utf8");
     const prior = query(name, attrs);
     if (mode === "fresh") query(name, migration);
     execFileSync(

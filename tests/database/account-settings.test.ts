@@ -8,7 +8,7 @@ import { isAccountResult } from "@/account/contracts";
 const url = process.env.DATABASE_TEST_URL;
 if (!url) throw new Error("DATABASE_TEST_URL is required.");
 const migration = readFileSync(
-  "supabase/migrations/20261017000600_account_names_and_usernames.sql",
+  "supabase/migration-history/20261223000200/20261017000600_account_names_and_usernames.sql",
   "utf8",
 );
 type Actor = { auth: string; id: string; run: string };

@@ -9,7 +9,7 @@ import {
 
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const migration = "20261020000200_fast_scheduling_timezone_validation.sql";
-const migrations = readdirSync("supabase/migrations")
+const migrations = readdirSync("supabase/migration-history/20261223000200")
   .filter((file) => file.endsWith(".sql") && file <= migration)
   .sort();
 assert.equal(migrations.at(-1), migration);
@@ -115,7 +115,7 @@ try {
     created.push(database);
     query(database, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
     for (const file of migrations.filter((file) => file !== migration)) {
-      query(database, readFileSync(`supabase/migrations/${file}`, "utf8"));
+      query(database, readFileSync(`supabase/migration-history/20261223000200/${file}`, "utf8"));
     }
     if (mode === "upgrade") {
       query(database, readFileSync("supabase/seed.sql", "utf8"));
@@ -136,7 +136,7 @@ try {
     const beforeStart = performance.now();
     const beforeMatrix = query(database, matrix);
     const beforeTime = performance.now() - beforeStart;
-    query(database, readFileSync(`supabase/migrations/${migration}`, "utf8"));
+    query(database, readFileSync(`supabase/migration-history/20261223000200/${migration}`, "utf8"));
     assert.equal(
       query(database, fingerprints),
       beforeRows,
