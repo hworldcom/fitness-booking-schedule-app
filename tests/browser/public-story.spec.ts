@@ -339,6 +339,16 @@ test("public pages reuse one header with Get Started and partner navigation", as
     const menu = header.locator(".public-mobile-menu > summary");
     if (await menu.isVisible()) await menu.click();
     await expect(
+      header.locator(
+        ".public-navigation:visible > a, .public-navigation:visible > details > summary",
+      ),
+    ).toHaveText([
+      "Explore",
+      "Create a community",
+      "How it works",
+      "For gyms & coaches",
+    ]);
+    await expect(
       header.getByRole("link", { name: "How it works", exact: true }),
     ).toHaveAttribute("href", "/how-it-works");
     await expect(header.locator('a[href="/events"]')).toHaveCount(0);
@@ -595,7 +605,7 @@ test("Home links and native partner disclosure work without JavaScript", async (
       .press("Enter");
     await expect(page).toHaveURL(/\/how-it-works$/);
     await expect(
-      page.getByRole("heading", { name: "Keep bookings in one place" }),
+      page.getByRole("heading", { name: "Start with a class or event" }),
     ).toBeVisible();
     await page.goto("/");
     const input = page.getByRole("searchbox", {
@@ -638,23 +648,30 @@ test("How it works leads directly to athlete benefits and booking guidance", asy
   await expect(page).toHaveURL(/\/how-it-works$/);
   await expect(page).toHaveTitle(/How it works/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Find training and book your spot",
+    "Find classes, events and private training",
   );
 
   const benefits = page.getByRole("region", {
-    name: "Find training that fits your week",
+    name: "Find a session or a community that fits",
   });
   await expect(
-    benefits.getByRole("heading", { name: "Find training nearby" }),
+    benefits.getByRole("heading", { name: "Start with a class or event" }),
   ).toBeVisible();
   await expect(
-    benefits.getByRole("heading", { name: "Find free sessions" }),
+    benefits.getByText(/See who’s hosting and what else they offer in Explore/),
   ).toBeVisible();
   await expect(
-    benefits.getByRole("heading", { name: "Keep bookings in one place" }),
+    benefits.getByRole("heading", {
+      name: "Find a gym or coach that matches your style",
+    }),
   ).toBeVisible();
   await expect(
-    benefits.getByRole("heading", { name: "Stay connected between sessions" }),
+    benefits.getByText(/an upbeat group, a beginner-friendly class/),
+  ).toBeVisible();
+  await expect(
+    benefits.getByRole("heading", {
+      name: "Keep training with a community you like",
+    }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Explore communities", exact: true }),
@@ -667,49 +684,56 @@ test("How it works leads directly to athlete benefits and booking guidance", asy
     "href",
     "/how-it-works/coaches",
   );
-  const community = page.getByRole("region", { name: "Join a community" });
   await expect(
-    community.getByRole("heading", {
-      name: "Community offers we’re exploring",
+    benefits.getByRole("heading", {
+      name: "Special offers we’re exploring",
     }),
   ).toBeVisible();
   await expect(
-    community.getByText(/discounted places for approved community members/),
+    benefits.getByText(
+      /discounted workshop spots for approved community members/,
+    ),
   ).toBeVisible();
-  await benefits
-    .getByRole("link", { name: "Browse free sessions" })
-    .press("Enter");
-  await expect(page).toHaveURL(
-    (url) => url.pathname === "/explore" && url.searchParams.get("max") === "0",
-  );
 
   await page.goto("/how-it-works/athletes#questions");
   await expect(page).toHaveURL(/\/how-it-works#questions$/);
   const confirmation = page
     .locator("summary")
-    .filter({ hasText: "When is my session confirmed?" });
+    .filter({ hasText: "When is my booking confirmed?" });
   await confirmation.focus();
   await page.keyboard.press("Enter");
   await expect(
     page.getByText(
-      /confirms the session separately once it reaches the minimum number of approved participants/,
+      /confirms the event separately once it reaches its minimum number of approved participants/,
     ),
   ).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(confirmation.locator("..")).not.toHaveAttribute("open");
+  const membership = page
+    .locator("summary")
+    .filter({ hasText: "How do I access member-only events?" });
+  await membership.press("Enter");
+  await expect(
+    membership
+      .locator("..")
+      .getByText(/Each event has its own approval and confirmation process/),
+  ).toBeVisible();
+  await membership.press("Enter");
   const google = page
     .locator("summary")
-    .filter({ hasText: "Can I connect Google Calendar?" });
+    .filter({ hasText: "Can I sync bookings to Google Calendar?" });
   await google.focus();
   await page.keyboard.press("Enter");
   await expect(google.locator("..")).toHaveAttribute("open");
   await expect(
-    google.locator("..").getByText(/upcoming confirmed sessions/),
+    google.locator("..").getByText(/eligible upcoming confirmed bookings/),
   ).toBeVisible();
   await expect(
     google
       .locator("..")
-      .getByText(/Changes in Google Calendar don’t change your MovX bookings/),
+      .getByText(
+        /Rescheduling or final cancellation in MovX updates your Google Calendar copy/,
+      ),
   ).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(google.locator("..")).not.toHaveAttribute("open");
@@ -754,7 +778,7 @@ test("the public guide’s calendar settings links remain visible and usable at 
     const calendar = page.locator("details").filter({
       has: page
         .locator("summary")
-        .filter({ hasText: "Can I connect Google Calendar?" }),
+        .filter({ hasText: "Can I sync bookings to Google Calendar?" }),
     });
     await calendar.locator("summary").click();
     const connect = calendar.getByRole("link", {

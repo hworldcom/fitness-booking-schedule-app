@@ -7,11 +7,10 @@ import { GUIDE_PATHS, type HostGuideAudience } from "@/domain/public-guides";
 import { exploreGroupActivitiesHref } from "@/explore/contracts";
 import {
   ArrowRight,
-  BookOpenCheck,
   Building2,
   CalendarCheck2,
+  CalendarDays,
   Check,
-  MapPin,
   Plus,
   Sparkles,
   Tag,
@@ -199,10 +198,10 @@ export function AthleteGuide() {
         aria-labelledby="athletes-title"
       >
         <div className="hero-copy">
-          <h1 id="athletes-title">Find training and book your spot</h1>
+          <h1 id="athletes-title">Find classes, events and private training</h1>
           <p>
-            Discover gyms and coaches near you, reserve a class or event, or
-            request one-to-one training.
+            Try a class or event that catches your eye, or find a gym or coach
+            whose style suits the way you like to train.
           </p>
           <div className="athlete-actions">
             <Link className="button primary" href={exploreGroupActivitiesHref}>
@@ -276,54 +275,51 @@ export function AthleteGuide() {
         aria-labelledby="benefits-title"
       >
         <div className="section-intro">
-          <h2 id="benefits-title">Find training that fits your week</h2>
+          <h2 id="benefits-title">Find a session or a community that fits</h2>
         </div>
         <div className="training-grid">
           <article className="training-card">
             <span className="format-icon purple">
-              <MapPin className="icon" aria-hidden="true" />
+              <CalendarDays className="icon" aria-hidden="true" />
             </span>
-            <h3>Find training nearby</h3>
+            <h3>Start with a class or event</h3>
             <p>
-              Compare local classes, events and private training. See where and
-              when each session takes place.
+              A boxing fundamentals class or a handstand workshop can introduce
+              you to a new training community. See who’s hosting and what else
+              they offer in Explore.
             </p>
-          </article>
-          <article className="training-card group-card">
-            <span className="format-icon green">
-              <Tag className="icon" aria-hidden="true" />
-            </span>
-            <h3>Find free sessions</h3>
-            <p>
-              Filter for free classes and events in Explore. For paid sessions,
-              check the listed fee before you reserve.
-            </p>
-            <Link
-              className="text-action"
-              href={`${exploreGroupActivitiesHref}&max=0`}
-            >
-              Browse free sessions
-              <ArrowRight className="icon" aria-hidden="true" />
-            </Link>
           </article>
           <article className="training-card">
             <span className="format-icon purple">
-              <BookOpenCheck className="icon" aria-hidden="true" />
+              <UserRound className="icon" aria-hidden="true" />
             </span>
-            <h3>Keep bookings in one place</h3>
+            <h3>Find a gym or coach that matches your style</h3>
             <p>
-              See upcoming sessions, booking requests and cancellations in My
-              bookings.
+              Read profiles and session descriptions to get a feel for the
+              training. Look for an upbeat group, a beginner-friendly class or a
+              coach who gives detailed feedback on technique.
             </p>
           </article>
           <article className="training-card group-card">
             <span className="format-icon green">
               <UsersRound className="icon" aria-hidden="true" />
             </span>
-            <h3>Stay connected between sessions</h3>
+            <h3>Keep training with a community you like</h3>
             <p>
-              Follow gyms and coaches you like so you can find them again in
-              Communities.
+              Follow gyms and coaches you’d train with again and find them in
+              Communities. Request to join a coach’s community to see and
+              register for member-only events once approved.
+            </p>
+          </article>
+          <article className="training-card group-card">
+            <span className="format-icon green">
+              <Tag className="icon" aria-hidden="true" />
+            </span>
+            <h3>Special offers we’re exploring</h3>
+            <p>
+              A gym could give followers an introductory offer to try a class
+              with the group. A coach could set aside discounted workshop spots
+              for approved community members.
             </p>
           </article>
         </div>
@@ -361,36 +357,14 @@ export function AthleteGuide() {
             <div>
               <h3>Check your confirmation</h3>
               <p>
-                Gym reservations confirm when there’s space. Check My bookings
-                for the coach’s decision on a private session or event.
+                See upcoming sessions, requests and cancellations in My
+                bookings. Check your status before heading out.
               </p>
             </div>
           </li>
         </ol>
       </section>
 
-      <section
-        className="wrap athlete-community"
-        aria-labelledby="community-title"
-      >
-        <div className="section-intro">
-          <h2 id="community-title">Join a community</h2>
-          <p>
-            Request to join from a gym or coach profile. Once a coach approves
-            your membership, you can see and register for their member-only
-            events. Each event has its own confirmation.
-          </p>
-          <h3 className="community-offers-title">
-            Community offers we’re exploring
-          </h3>
-          <p>
-            A coach could offer followers a free spot at an introductory
-            workshop or set aside a few discounted places for approved community
-            members. The host would decide who can claim an offer and how many
-            spots are available.
-          </p>
-        </div>
-      </section>
       <section
         className="faq-section wrap section-space"
         id="questions"
@@ -403,25 +377,76 @@ export function AthleteGuide() {
         <div className="faq-list">
           <details>
             <summary>
-              Do I need an account to explore?
+              Do I need an account to book?
               <Plus className="icon" aria-hidden="true" />
             </summary>
             <p>
-              Anyone can browse public communities, classes and events. Sign in
-              to request to join a community or book an activity.
+              Browse public booking pages and activities in Explore as a guest.
+              Sign in with a verified MovX account when you’re ready to reserve
+              a spot or send a booking request.
             </p>
           </details>
           <details>
             <summary>
-              Can I connect Google Calendar?
+              When is my booking confirmed?
               <Plus className="icon" aria-hidden="true" />
             </summary>
             <p>
-              Yes. Open Account → Connected calendars to connect Google Calendar
-              and enable booking sync. Your upcoming confirmed sessions are
-              added automatically, including updates after rescheduling or final
-              cancellation. You can pause sync anytime in account settings.
-              Changes in Google Calendar don’t change your MovX bookings.
+              Gym classes and events confirm immediately when there’s space. A
+              private session confirms when the coach accepts your request.
+            </p>
+            <p>
+              For coach-led events, registering holds a spot while the coach
+              reviews your request. The coach approves your participation and
+              confirms the event separately once it reaches its minimum number
+              of approved participants. Check both statuses in My bookings.
+              Events that miss the confirmation deadline show as{" "}
+              <strong>Not confirmed</strong>.
+            </p>
+          </details>
+          <details>
+            <summary>
+              How do I access member-only events?
+              <Plus className="icon" aria-hidden="true" />
+            </summary>
+            <p>
+              Request to join the community from the coach’s profile. Once the
+              coach approves your membership, you can see and register for their
+              member-only events. Each event has its own approval and
+              confirmation process.
+            </p>
+          </details>
+          <details>
+            <summary>
+              Where do I see the price and pay?
+              <Plus className="icon" aria-hidden="true" />
+            </summary>
+            <p>
+              The class or event page shows the price. Pay any listed fee
+              directly to the gym or coach at the venue.
+            </p>
+          </details>
+          <details>
+            <summary>
+              How do I cancel a booking or request?
+              <Plus className="icon" aria-hidden="true" />
+            </summary>
+            <p>
+              Open My bookings. Before the session starts, you can withdraw a
+              pending private request, cancel a gym reservation or confirmed
+              private session, or leave a coach-led event.
+            </p>
+          </details>
+          <details>
+            <summary>
+              Can I sync bookings to Google Calendar?
+              <Plus className="icon" aria-hidden="true" />
+            </summary>
+            <p>
+              Open Account → Connected calendars to connect Google Calendar and
+              enable sync for eligible upcoming confirmed bookings. Rescheduling
+              or final cancellation in MovX updates your Google Calendar copy.
+              You can pause sync in account settings.
             </p>
             <Link
               className="button secondary"
@@ -430,54 +455,6 @@ export function AthleteGuide() {
               Connect Google Calendar{" "}
               <ArrowRight className="icon" aria-hidden="true" />
             </Link>
-          </details>
-          <details>
-            <summary>
-              When is my session confirmed?
-              <Plus className="icon" aria-hidden="true" />
-            </summary>
-            <p>
-              A reservation for a gym class or event confirms immediately when
-              there’s space. A private session is confirmed when the coach
-              accepts your request. For a coach-led event, registration holds a
-              place while the coach reviews it. Your participation needs
-              approval, and the coach confirms the session separately once it
-              reaches the minimum number of approved participants. If the
-              deadline passes without confirmation, the session shows as Not
-              confirmed. Check My bookings for the current status.
-            </p>
-          </details>
-          <details>
-            <summary>
-              How small are the group classes?
-              <Plus className="icon" aria-hidden="true" />
-            </summary>
-            <p>
-              Class sizes vary. If you’re looking for more individual attention,
-              choose a smaller class and check its maximum group size before
-              joining.
-            </p>
-          </details>
-          <details>
-            <summary>
-              How do payments work?
-              <Plus className="icon" aria-hidden="true" />
-            </summary>
-            <p>
-              Class and event listings show whether they’re free or paid. For
-              paid activities, pay the gym or coach directly at the venue.
-            </p>
-          </details>
-          <details>
-            <summary>
-              What if my plans change?
-              <Plus className="icon" aria-hidden="true" />
-            </summary>
-            <p>
-              Before the session starts, you can withdraw a pending private
-              request, cancel a gym reservation or confirmed private session, or
-              leave a coach-led event. Check My bookings for the latest status.
-            </p>
           </details>
         </div>
       </section>

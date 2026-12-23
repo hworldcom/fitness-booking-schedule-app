@@ -361,12 +361,6 @@
 .how-page .athlete-booking {
   border-top: 1px solid var(--border);
 }
-.how-page .athlete-community {
-  padding: clamp(22px, 4vw, 44px);
-  border: 1px solid #dfe6d9;
-  border-radius: 20px;
-  background: #f7f9f4;
-}
 .how-page .section-intro :is(h1, h2) {
   margin-top: 13px;
   font-size: clamp(29px, 3vw, 39px);
@@ -379,14 +373,6 @@
   font-size: 14px;
   line-height: 1.85;
   color: var(--muted);
-}
-.how-page .athlete-community h2 {
-  margin-top: 0;
-}
-.how-page .community-offers-title {
-  margin-top: 24px;
-  font-size: 17px;
-  line-height: 1.35;
 }
 .how-page .training-grid {
   display: grid;
@@ -426,9 +412,6 @@
   font-size: 14px;
   line-height: 1.85;
   color: var(--muted);
-}
-.how-page .training-card .text-action {
-  margin-top: 6px;
 }
 .how-page .text-action {
   display: inline-flex;

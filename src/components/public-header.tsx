@@ -29,8 +29,8 @@ import { Brand } from "./ui";
 
 const browseLinks = [
   { href: "/explore", label: "Explore" },
-  { href: HOW_IT_WORKS_PATH, label: "How it works", exact: true },
   { href: "/create-community", label: "Create a community" },
+  { href: HOW_IT_WORKS_PATH, label: "How it works", exact: true },
 ];
 
 type PublicHeaderProps = {

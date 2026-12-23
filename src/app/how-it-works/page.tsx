@@ -4,7 +4,7 @@ import { AthleteGuide } from "@/features/public/how-it-works";
 export const metadata: Metadata = {
   title: "How it works",
   description:
-    "Find gyms and coaches, reserve classes and events, and keep track of your training bookings on MovX.",
+    "Find a class or event to try, or discover a gym or coach that suits how you like to train. Book a session and follow their community on MovX.",
 };
 
 export default function Page() {
