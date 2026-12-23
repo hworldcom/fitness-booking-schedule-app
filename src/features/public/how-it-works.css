@@ -24,10 +24,7 @@
   outline: none;
 }
 .how-page section[id] {
-  scroll-margin-top: 75px;
-}
-.how-page #gyms {
-  scroll-margin-top: 110px;
+  scroll-margin-top: calc(var(--how-header-offset) + 70px);
 }
 .how-page .wrap {
   width: calc(100% - 80px);
@@ -392,9 +389,6 @@
   line-height: 1.85;
   color: var(--muted);
 }
-.how-page .mobile-break {
-  display: none;
-}
 .how-page .training-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -505,19 +499,11 @@
   width: 17px;
 }
 .how-page .journey-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
   margin-top: 41px;
 }
 .how-page .journey-heading h3 {
   font-size: 23px;
   letter-spacing: -0.6px;
-}
-.how-page .journey-heading > span {
-  font-size: 10px;
-  color: var(--muted);
 }
 .how-page .steps {
   display: grid;
@@ -569,10 +555,6 @@
   font-size: 12px;
   line-height: 1.8;
   color: var(--muted);
-}
-.how-page .helpful-note strong {
-  font-weight: 750;
-  color: var(--purple);
 }
 .how-page .coach-panel {
   padding: 44px 44px 32px;
@@ -667,16 +649,9 @@
   gap: 30px;
 }
 .how-page .coach-panel-footer {
-  display: flex;
-  align-items: center;
-  gap: 20px;
   border-top: 1px solid #e4dbe9;
   margin-top: 27px;
   padding-top: 25px;
-}
-.how-page .coach-panel-footer > span {
-  font-size: 13px;
-  color: var(--muted);
 }
 .how-page .faq-section {
   display: grid;
@@ -1049,9 +1024,6 @@
     letter-spacing: -1px;
     margin-top: 10px;
   }
-  .how-page .mobile-break {
-    display: block;
-  }
   .how-page .section-intro > p {
     margin-top: 12px;
     font-size: 13px;
@@ -1096,16 +1068,11 @@
     font-size: 12px;
   }
   .how-page .journey-heading {
-    display: block;
     margin-top: 33px;
   }
   .how-page .journey-heading h3 {
     font-size: 23px;
     line-height: 1.25;
-  }
-  .how-page .journey-heading > span {
-    display: block;
-    margin-top: 7px;
   }
   .how-page .steps {
     grid-template-columns: 1fr;
@@ -1165,17 +1132,11 @@
     gap: 21px;
   }
   .how-page .coach-panel-footer {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 14px;
     padding-top: 22px;
     margin-top: 23px;
   }
   .how-page .coach-panel-footer .button {
     min-height: 46px;
-  }
-  .how-page .coach-panel-footer > span {
-    font-size: 12px;
   }
   .how-page .faq-section {
     grid-template-columns: 1fr;

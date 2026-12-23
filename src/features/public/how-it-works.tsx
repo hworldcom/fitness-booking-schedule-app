@@ -19,11 +19,15 @@ export function HowItWorksStory() {
         <div className="hero-copy">
           <span className="eyebrow">HOW IT WORKS</span>
           <h1 id="hero-title">
-            Your training.
+            Find your people.
             <br />
-            <span>Your rhythm.</span>
+            <span>Train together.</span>
           </h1>
-          <p>Find a coach, book private training or join a group class.</p>
+          <p>
+            MovX.club is where local gyms and coaches bring their training
+            communities together. Find a group class, join an event or book
+            one-to-one training.
+          </p>
         </div>
         <div className="hero-art" aria-hidden="true">
           <div className="art-orbit orbit-one" aria-hidden="true"></div>
@@ -82,7 +86,7 @@ export function HowItWorksStory() {
               <br />
               Personal progress.
             </strong>
-            <p>Your coach + your group</p>
+            <p>Classes + events</p>
           </div>
           <span className="art-footnote">
             Find your people. Find your rhythm.
@@ -94,6 +98,7 @@ export function HowItWorksStory() {
           <span className="section-nav-label">FIND YOUR PATH</span>
           <div>
             <a href="#athletes">For athletes</a>
+            <a href="#gyms">For gyms</a>
             <a href="#coaches">For coaches</a>
             <a href="#questions">Common questions</a>
           </div>
@@ -108,12 +113,10 @@ export function HowItWorksStory() {
       >
         <div className="section-intro">
           <span className="eyebrow">FOR ATHLETES</span>
-          <h2 id="athletes-title">
-            Your goals.
-            <br className="mobile-break" /> Your kind of training.
-          </h2>
+          <h2 id="athletes-title">Find a community that fits</h2>
           <p>
-            Choose focused time with a coach or find a group that feels right.
+            Explore local gyms, studios and coaches. Follow the ones you like or
+            request to join their communities from their profiles.
           </p>
         </div>
         <div className="training-grid">
@@ -157,35 +160,34 @@ export function HowItWorksStory() {
               <span className="soft-label green-label">BETTER TOGETHER</span>
             </div>
             <span className="eyebrow card-eyebrow">GROUP TRAINING</span>
-            <h3>Find your kind of group.</h3>
+            <h3>Classes and events</h3>
             <p>
-              Enjoy the motivation of training together. Prefer a more personal
-              class? Look for a smaller group with more room for individual
-              guidance.
+              Try a class at a local gym, make it part of your week or join a
+              coach-led event. Look for a smaller class if you want more
+              individual guidance.
             </p>
             <ul className="benefits">
               <li>
                 <Check className="icon" aria-hidden="true" />
-                Learn and make progress together
+                Reserve a spot in a gym class
               </li>
               <li>
                 <Check className="icon" aria-hidden="true" />
-                Find smaller classes for closer coaching
+                Join coach-led classes and events
               </li>
               <li>
                 <Check className="icon" aria-hidden="true" />
-                Check class size and minimum participants
+                Check the time, venue and group size before joining
               </li>
             </ul>
             <Link className="text-action" href={exploreGroupActivitiesHref}>
-              Explore group classes
+              Browse classes and events
               <ArrowRight className="icon" aria-hidden="true" />
             </Link>
           </article>
         </div>
         <div className="journey-heading">
-          <h3>Ready to train with a coach?</h3>
-          <span>Three steps to your session</span>
+          <h3>From discovery to booking</h3>
         </div>
         <ol className="steps athlete-steps">
           <li>
@@ -193,8 +195,8 @@ export function HowItWorksStory() {
             <div>
               <h4>Find your fit</h4>
               <p>
-                Explore coaches and classes by what you want to train and where
-                you want to go.
+                Explore communities and activities by what you want to train and
+                where you want to go.
               </p>
             </div>
           </li>
@@ -203,8 +205,8 @@ export function HowItWorksStory() {
             <div>
               <h4>Choose your session</h4>
               <p>
-                Request an available private session or reserve a place in a
-                group class.
+                Reserve a gym class, register for a coach-led class or event, or
+                request a private session.
               </p>
             </div>
           </li>
@@ -213,8 +215,9 @@ export function HowItWorksStory() {
             <div>
               <h4>Check your confirmation</h4>
               <p>
-                Private sessions need coach acceptance. For groups, check that
-                your participation is approved and the session is confirmed.
+                Check My bookings before you head out. A gym class reservation
+                confirms right away when there’s space. For coach-led classes
+                and events, check both your participation and the session status.
               </p>
             </div>
           </li>
@@ -222,10 +225,8 @@ export function HowItWorksStory() {
         <div className="helpful-note">
           <CalendarCheck2 className="icon" aria-hidden="true" />
           <p>
-            <strong>Help your group get going.</strong> Group classes need a
-            minimum number of approved participants before the coach can
-            confirm. Invite a friend and check the latest status before heading
-            out.
+            Some coach-led classes and events are for approved community
+            members. Request to join the community from the coach’s profile.
           </p>
         </div>
       </section>
@@ -239,8 +240,10 @@ export function HowItWorksStory() {
           <div className="section-intro">
             <h2 id="gyms-title">Gyms &amp; studios</h2>
             <p>
-              Run a gym or studio? Apply to list your gym in Communities. After
-              MovX approves your application, you can publish your profile.
+              Give your gym or studio a public home on MovX. Once your
+              application is approved, you can publish your profile, list group
+              classes and manage reservations and community requests. People can
+              find your gym in Explore and book a spot in an upcoming class.
             </p>
           </div>
           <div className="coach-panel-footer">
@@ -261,14 +264,10 @@ export function HowItWorksStory() {
           <div className="coach-panel-heading">
             <div className="section-intro">
               <span className="eyebrow">FOR COACHES</span>
-              <h2 id="coaches-title">
-                Your coaching.
-                <br />
-                Two ways to train.
-              </h2>
+              <h2 id="coaches-title">Build a community around your coaching</h2>
               <p>
-                Offer individual attention or bring a group together—with your
-                schedule and bookings in one place.
+                Give athletes one place to find your training, request to join
+                your community and see what’s coming up.
               </p>
             </div>
             <span className="coach-heading-icon" aria-hidden="true">
@@ -306,7 +305,7 @@ export function HowItWorksStory() {
                 <span className="mini-icon green">
                   <UsersRound className="icon" aria-hidden="true" />
                 </span>
-                <h3>Group sessions</h3>
+                <h3>Classes and events</h3>
               </div>
               <p className="coach-service-promise">
                 Train together. Share the energy.
@@ -318,7 +317,7 @@ export function HowItWorksStory() {
                 </li>
                 <li>
                   <Check className="icon" aria-hidden="true" />
-                  Set the venue, price and group size
+                  Offer sessions publicly or to approved community members
                 </li>
                 <li>
                   <Check className="icon" aria-hidden="true" />
@@ -341,20 +340,20 @@ export function HowItWorksStory() {
             <li>
               <span className="step-number">02</span>
               <div>
-                <h3>Set up your training</h3>
+                <h3>Publish your schedule</h3>
                 <p>
-                  Add your locations, private availability and group classes.
-                  You choose the times and group sizes.
+                  Add your locations, private availability and group activities.
+                  Set the times, prices and group sizes.
                 </p>
               </div>
             </li>
             <li>
               <span className="step-number">03</span>
               <div>
-                <h3>Keep it all moving</h3>
+                <h3>Manage your community</h3>
                 <p>
-                  Review private requests, confirm group sessions and manage
-                  your upcoming training.
+                  Review community and booking requests, manage registrations
+                  and confirm upcoming sessions.
                 </p>
               </div>
             </li>
@@ -364,7 +363,6 @@ export function HowItWorksStory() {
               Create a community
               <ArrowRight className="icon" aria-hidden="true" />
             </Link>
-            <span>One profile. One calendar. Your coaching business.</span>
           </div>
         </div>
       </section>
@@ -390,9 +388,8 @@ export function HowItWorksStory() {
               <Plus className="icon" aria-hidden="true" />
             </summary>
             <p>
-              You can browse coaches and group classes without an account. Sign
-              in when you’re ready to request a private session or reserve a
-              group place.
+              Anyone can browse public communities, classes and events. Sign in
+              to request to join a community or book an activity.
             </p>
           </details>
           <details>
@@ -421,13 +418,14 @@ export function HowItWorksStory() {
               <Plus className="icon" aria-hidden="true" />
             </summary>
             <p>
-              A private session is confirmed when the coach accepts your
-              request. Joining a group holds your seat while the coach reviews
-              your participation. The class needs its minimum number of approved
-              participants before the coach separately confirms it. Reaching the
-              minimum does not confirm the class automatically. If the coach has
-              not confirmed by the decision deadline, the class becomes Not
-              confirmed. Check the session’s current status in MovX.
+              A gym class reservation confirms immediately when there’s space. A
+              private session is confirmed when the coach accepts your request.
+              For a coach-led class or event, registration holds a place while
+              the coach reviews it. Your participation needs approval, and the coach
+              confirms the session separately once it reaches the minimum number
+              of approved participants. If the deadline passes without
+              confirmation, the session shows as Not confirmed. Check My
+              bookings for the current status.
             </p>
           </details>
           <details>
@@ -447,9 +445,8 @@ export function HowItWorksStory() {
               <Plus className="icon" aria-hidden="true" />
             </summary>
             <p>
-              MovX does not collect payments. Group classes show whether they’re
-              free or paid at the session. For paid group classes, the coach
-              collects payment at the venue.
+              Class and event listings show whether they’re free or paid. For
+              paid activities, pay the gym or coach directly at the venue.
             </p>
           </details>
           <details>
@@ -458,29 +455,24 @@ export function HowItWorksStory() {
               <Plus className="icon" aria-hidden="true" />
             </summary>
             <p>
-              You can withdraw a pending private request or cancel a confirmed
-              private session before it starts. You can also leave a group
-              before its start time. Check your sessions in MovX for the latest
-              status, including any coach cancellation.
+              Before the session starts, you can withdraw a pending private
+              request, cancel a confirmed private session or gym class
+              reservation, or leave a coach-led class or event. Check My
+              bookings for the latest status.
             </p>
           </details>
         </div>
       </section>
       <section className="final-cta wrap" aria-labelledby="cta-title">
         <span className="eyebrow">YOUR NEXT STEP</span>
-        <h2 id="cta-title">
-          Find your training.
-          <br />
-          Find your rhythm.
-        </h2>
-        <p>Choose a private session or group class that fits your schedule.</p>
+        <h2 id="cta-title">Find your next session</h2>
         <div className="final-actions">
           <Link className="button primary" href="/explore/communities">
-            Explore coaches
+            Explore communities
             <ArrowRight className="icon" aria-hidden="true" />
           </Link>
           <Link className="button secondary" href={exploreGroupActivitiesHref}>
-            Find a group class
+            Find classes and events
           </Link>
         </div>
       </section>

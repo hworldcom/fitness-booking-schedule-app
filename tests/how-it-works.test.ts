@@ -11,7 +11,7 @@ test("audience navigation has one link per focusable, labelled section", () => {
   assert.equal((html.match(/<h1\b/g) ?? []).length, 1);
   assert.equal((html.match(/<nav\b/g) ?? []).length, 1);
   assert.match(html, /<nav[^>]+aria-label="On this page"/);
-  for (const audience of ["athletes", "coaches", "questions"]) {
+  for (const audience of ["athletes", "gyms", "coaches", "questions"]) {
     assert.equal(
       (html.match(new RegExp(`href="#${audience}"`, "g")) ?? []).length,
       1,
@@ -25,12 +25,13 @@ test("audience navigation has one link per focusable, labelled section", () => {
     assert.match(html, new RegExp(`<h2 id="${audience}-title">`));
   }
   assert.match(text, /Your time\. Your coach\./);
-  assert.match(text, /Find your kind of group\./);
+  assert.match(text, /Find a community that fits/);
+  assert.match(text, /join their communities from their profiles/);
   assert.match(text, /Private training/);
-  assert.match(text, /Group sessions/);
+  assert.match(text, /Classes and events/);
 });
 
-test("athlete and coach actions reach real discovery and application routes", () => {
+test("athlete and host actions reach the discovery and application routes", () => {
   const links = [
     ...html.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g),
   ].map(([, href, label]) => ({
@@ -39,9 +40,9 @@ test("athlete and coach actions reach real discovery and application routes", ()
   }));
   for (const [label, href] of [
     ["Find a coach", "/explore/communities"],
-    ["Explore coaches", "/explore/communities"],
-    ["Explore group classes", "/explore?format=group&format=event"],
-    ["Find a group class", "/explore?format=group&format=event"],
+    ["Explore communities", "/explore/communities"],
+    ["Browse classes and events", "/explore?format=group&format=event"],
+    ["Find classes and events", "/explore?format=group&format=event"],
     ["Create a community", "/create-community"],
     ["Connect Google Calendar", "/account?section=connected-calendars"],
   ])
@@ -55,21 +56,27 @@ test("athlete and coach actions reach real discovery and application routes", ()
   );
 });
 
-test("group explanation distinguishes a reserved seat, minimum and coach decision", () => {
+test("booking guidance distinguishes gym reservations from coach group approval", () => {
   assert.match(
     text,
-    /Joining a group holds your seat while the coach reviews your participation/,
+    /A gym class reservation confirms immediately when there’s space/,
   );
   assert.match(
     text,
-    /minimum number of approved participants before the coach/,
+    /For a coach-led class or event, registration holds a place while the coach reviews it/,
   );
   assert.match(
     text,
-    /Reaching the minimum does not confirm the class automatically/,
+    /confirms the session separately once it reaches the minimum number of approved participants/,
   );
-  assert.match(text, /decision deadline, the class becomes Not confirmed/);
-  assert.match(text, /Invite a friend and check the latest status/);
+  assert.match(
+    text,
+    /If the deadline passes without confirmation, the session shows as Not confirmed/,
+  );
+  assert.match(
+    text,
+    /Some coach-led classes and events are for approved community members/,
+  );
   assert.match(text, /Class sizes vary/);
   assert.match(text, /choose a smaller class and check its maximum group size/);
   assert.doesNotMatch(text, /\b100\b|instant booking|every group is small/i);
@@ -82,8 +89,10 @@ test("native FAQs expose payment, cancellation and confirmation guidance without
     text,
     /A private session is confirmed when the coach accepts your request/,
   );
-  assert.match(text, /MovX does not collect payments/);
-  assert.match(text, /coach collects payment at the venue/);
-  assert.match(text, /cancel a confirmed private session before it starts/);
-  assert.match(text, /leave a group before its start time/);
+  assert.match(text, /pay the gym or coach directly at the venue/);
+  assert.match(
+    text,
+    /cancel a confirmed private session or gym class reservation/,
+  );
+  assert.match(text, /leave a coach-led class or event/);
 });

@@ -68,7 +68,7 @@ test("Home opens Explore from its search and public navigation", async ({
 
   await page.goto("/?discipline=bjj&q=ignored");
   await expect(page).toHaveURL(
-    /\/explore\?discipline=Brazilian\+Jiu-Jitsu(?:&view=(?:list|map))?$/,
+    /\/explore\/communities\?category=Brazilian\+Jiu-Jitsu&host=coach$/,
   );
   await page.goto("/?view=map&q=ignored");
   await expect(page).toHaveURL(/\/$/);
@@ -443,7 +443,7 @@ test("contextual registration and the partner menu keep their destinations", asy
   await page.goto("/");
   partners = await openPublicPartners(page);
   await expect(partners.locator("..")).toHaveAttribute("open");
-  await page.getByRole("link", { name: /Private coaches/ }).click();
+  await page.getByRole("link", { name: /^Coaches Build a community/ }).click();
   await expect(page).toHaveURL(/\/how-it-works#coaches$/);
   await expect(page.locator("#coaches")).toBeFocused();
   await expect(
@@ -565,6 +565,13 @@ test("Home links and native partner disclosure work without JavaScript", async (
     await openPublicPartners(page);
     await page.getByRole("link", { name: /Gyms & studios/ }).click();
     await expect(page).toHaveURL(/\/how-it-works#gyms$/);
+    await page
+      .locator("#gyms")
+      .getByRole("link", { name: "Create a community", exact: true })
+      .press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Create a community" }),
+    ).toBeVisible();
     await page.goto("/");
     const input = page.getByRole("searchbox", {
       name: "Search coach or focus",
@@ -587,16 +594,38 @@ test("Home links and native partner disclosure work without JavaScript", async (
   }
 });
 
-test("how it works guides athletes and coaches through real training choices", async ({
+test("how it works guides athletes, gyms and coaches through communities and bookings", async ({
   page,
 }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  if (testInfo.project.name === "mobile") {
+    await page.setViewportSize({ width: 320, height: 852 });
+  }
   await page.goto("/how-it-works");
   await expect(page).toHaveTitle(/How it works/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Your training.Your rhythm.",
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    /gym and coach communities, join classes and events/,
   );
   const navigation = page.getByRole("navigation", { name: "On this page" });
-  await expect(navigation.getByRole("link")).toHaveCount(3);
+  await navigation
+    .getByRole("link", { name: "For gyms", exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(/#gyms$/);
+  await expect(page.locator("#gyms")).toBeFocused();
+  await expect
+    .poll(() =>
+      page
+        .getByRole("heading", { name: "Gyms & studios" })
+        .evaluate((heading) => {
+          const nav = document.querySelector(".section-nav")!;
+          return (
+            heading.getBoundingClientRect().top -
+            nav.getBoundingClientRect().bottom
+          );
+        }),
+    )
+    .toBeGreaterThanOrEqual(0);
   await navigation
     .getByRole("link", { name: "For coaches", exact: true })
     .focus();
@@ -621,7 +650,7 @@ test("how it works guides athletes and coaches through real training choices", a
   await page.keyboard.press("Enter");
   await expect(
     page.getByText(
-      /Reaching the minimum does not confirm the class automatically/,
+      /confirms the session separately once it reaches the minimum number of approved participants/,
     ),
   ).toBeVisible();
   await page.keyboard.press("Enter");
@@ -645,9 +674,6 @@ test("how it works guides athletes and coaches through real training choices", a
   await expect(
     page.getByRole("link", { name: "Find a coach", exact: true }),
   ).toHaveAttribute("href", "/explore/communities");
-  await expect(
-    page.getByRole("link", { name: "Explore group classes", exact: true }),
-  ).toHaveAttribute("href", "/explore?format=group&format=event");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -657,6 +683,14 @@ test("how it works guides athletes and coaches through real training choices", a
     path: testInfo.outputPath("athlete-coach-how-it-works.png"),
     fullPage: true,
   });
+  await page
+    .getByRole("link", { name: "Browse classes and events", exact: true })
+    .press("Enter");
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/explore" &&
+      url.searchParams.getAll("format").join(",") === "group,event",
+  );
 });
 
 const configured = Boolean(

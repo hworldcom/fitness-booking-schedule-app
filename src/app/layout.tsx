@@ -10,7 +10,6 @@ import "./authenticated-workspace.css";
 import "./client-sessions-workspace.css";
 import "./workspace-section-navigation.css";
 import "./my-sessions-navigation.css";
-import "./coming-soon.css";
 import "./coach-story.css";
 import "./coach-discovery.css";
 import "./coach-workspace.css";

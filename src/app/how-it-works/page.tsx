@@ -6,7 +6,7 @@ import "@/features/public/how-it-works.css";
 export const metadata: Metadata = {
   title: "How it works",
   description:
-    "Learn how to find private coaching, join a group class and manage your bookings on MovX.",
+    "Discover gym and coach communities, join classes and events, or book private training. Run a gym or coach? Create your community on MovX.",
 };
 
 export default function Page() {

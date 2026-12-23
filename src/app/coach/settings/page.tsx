@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowUpRight, CreditCard, DoorOpen, Mail, Pencil } from "lucide-react";
+import { ArrowUpRight, Pencil } from "lucide-react";
 import { signInHref } from "@/auth/return-to";
 import { BOOKING_SITE_IMPORT_HREF } from "@/domain/booking-site-import";
 import { COACH_SETTINGS_HREF } from "@/domain/coach-workspace";
@@ -13,12 +13,6 @@ import {
 import styles from "./settings.module.css";
 
 export const metadata = { title: "Coach business settings" };
-
-const businessSettings = [
-  { title: "Payments and fees", item: "Fees", Icon: CreditCard },
-  { title: "Your community", item: "Email notifications", Icon: Mail },
-  { title: "Tools", item: "Rooms and equipment", Icon: DoorOpen },
-] as const;
 
 export default async function Page() {
   const state = await currentCoachAvailabilityWorkspace(false);
@@ -106,26 +100,6 @@ export default async function Page() {
             {publicStatus}
           </p>
         )}
-        <div className={styles.sections}>
-          {businessSettings.map(({ title, item, Icon }, index) => (
-            <section
-              className={styles.section}
-              key={title}
-              aria-labelledby={`coach-setting-${index}`}
-            >
-              <h2 id={`coach-setting-${index}`}>{title}</h2>
-              <div className={styles.setting}>
-                <span className={styles.icon}>
-                  <Icon size={20} aria-hidden="true" />
-                </span>
-                <div>
-                  <h3>{item}</h3>
-                  <p>Coming soon</p>
-                </div>
-              </div>
-            </section>
-          ))}
-        </div>
       </div>
     </CoachWorkspaceOwnerBoundary>
   );

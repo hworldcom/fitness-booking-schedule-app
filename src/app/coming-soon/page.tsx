@@ -1,11 +1,5 @@
-import { ComingSoonScreen } from "@/features/waitlist/coming-soon";
-
-export const metadata = {
-  title: "Coming soon",
-  description:
-    "Join the MovX Club early-access waitlist for the coach-first training-package demo.",
-};
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <ComingSoonScreen />;
+  redirect("/");
 }

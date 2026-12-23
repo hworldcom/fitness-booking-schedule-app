@@ -14,6 +14,7 @@ import {
 } from "@/domain/gym-workspace";
 import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
 import { GymClassRow } from "@/features/communities/gym-listing";
+import { CampaignOverview } from "@/features/marketing/campaign-overview";
 import { GymEngagementWorkspace } from "@/app/gym-workspace/engagement-ui";
 import {
   CopyGymInvitation,
@@ -349,20 +350,7 @@ function gymWorkspaceSection({
         </div>
       );
     case "marketing":
-      return (
-        <section className="gym-workspace-card">
-          <h2>Share your gym</h2>
-          {gym.published ? (
-            <Link className="gym-action" href={gymCommunityPath(gym.id)}>
-              Open public gym
-            </Link>
-          ) : (
-            <Link className="gym-action" href={GYM_APPLICATION_PATH}>
-              Manage publication
-            </Link>
-          )}
-        </section>
-      );
+      return <CampaignOverview host="gym" />;
   }
 }
 

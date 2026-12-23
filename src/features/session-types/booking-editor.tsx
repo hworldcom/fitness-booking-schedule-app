@@ -62,14 +62,12 @@ function berlinInput(s: string) {
 export function BookingEditor({
   bookingId,
   coachView = !bookingId,
-  returnHref,
   initialExternalClientId,
   embedded = false,
   initialBooking,
 }: {
   bookingId?: string;
   coachView?: boolean;
-  returnHref?: string;
   initialExternalClientId?: string;
   embedded?: boolean;
   initialBooking?: InitialSessionBooking;
@@ -80,11 +78,7 @@ export function BookingEditor({
       className={`session-types-page${embedded ? " schedule-tab-content" : ""}`}
     >
       {!embedded && (
-        <Link
-          href={
-            returnHref ?? (coachView ? "/coach?view=bookings" : "/sessions")
-          }
-        >
+        <Link href={coachView ? "/coach?view=bookings" : "/sessions"}>
           ← Bookings
         </Link>
       )}

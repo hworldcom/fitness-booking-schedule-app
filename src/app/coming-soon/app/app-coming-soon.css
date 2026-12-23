@@ -1,0 +1,18 @@
+.movx-app-coming-soon {
+  display: grid;
+  justify-items: center;
+  gap: 24px;
+  max-width: 960px;
+  margin-inline: auto;
+  border-radius: var(--radius);
+  padding: clamp(44px, 10vw, 112px) 20px;
+  background: radial-gradient(ellipse at top, #fffdf6, #f8effc);
+  color: #27112f;
+  text-align: center;
+}
+
+.movx-app-coming-soon h1 {
+  max-width: 18ch;
+  font-size: clamp(30px, 6vw, 56px);
+  line-height: 1.05;
+}

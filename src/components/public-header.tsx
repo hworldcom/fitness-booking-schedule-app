@@ -76,7 +76,7 @@ function PublicNavigation({ pathname }: { pathname: string }) {
             <Building2 size={22} aria-hidden="true" />
             <span>
               <strong>Gyms &amp; studios</strong>
-              <small>Learn how to list your gym in Communities.</small>
+              <small>Build a community and offer group classes.</small>
             </span>
             <ArrowRight size={17} aria-hidden="true" />
           </a>
@@ -84,8 +84,10 @@ function PublicNavigation({ pathname }: { pathname: string }) {
           <a href="/how-it-works#coaches">
             <UserRound size={22} aria-hidden="true" />
             <span>
-              <strong>Private coaches</strong>
-              <small>Offer private training and manage session requests.</small>
+              <strong>Coaches</strong>
+              <small>
+                Build a community around private training, classes and events.
+              </small>
             </span>
             <ArrowRight size={17} aria-hidden="true" />
           </a>

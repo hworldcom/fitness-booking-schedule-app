@@ -996,16 +996,8 @@ rehearsal: try {
       await expect(title).toBeVisible();
       await expect(menu.locator('[aria-current="page"]')).toHaveCount(1);
       await expect(entry).toHaveAttribute("aria-current", "page");
-      for (const [section, label] of [
-        ["Payments and fees", "Fees"],
-        ["Your community", "Email notifications"],
-        ["Tools", "Rooms and equipment"],
-      ]) {
-        const group = main.getByRole("region", { name: section });
-        await expect(group.getByRole("heading", { name: label, exact: true })).toBeVisible();
-        await expect(group.getByText("Coming soon")).toBeVisible();
-        await expect(group.locator("a, button, input, select")).toHaveCount(0);
-      }
+      await expect(main.getByText("Coming soon", { exact: true })).toHaveCount(0);
+      await expect(main.getByRole("heading", { level: 2 })).toHaveCount(0);
       await expect(viewSite).toHaveAttribute("target", "_blank");
       await expect(viewSite).toHaveAttribute("href", "/coaches/schedule-coach");
       await expect(editSite).toHaveAttribute("href", "/profile/coach");
@@ -1022,7 +1014,7 @@ rehearsal: try {
         await editSite.press("Enter");
         await expect(page).toHaveURL(base + "/profile/coach");
       }
-      record(`${width}px coach Settings navigation, site actions and responsive placeholders`);
+      record(`${width}px coach Settings navigation and booking-site actions`);
     }
     for (const [fault, description, editHref] of [
       ["hidden-profile", "Publish your booking site to make it available to visitors.", "/profile/coach"],

@@ -67,7 +67,6 @@ try {
     "my-communities",
     "sessions",
     "sessions/groups",
-    "sessions/preview",
     "sessions/20200000-0000-4000-8000-000000000001",
   ]) {
     const dir = path.join(scratch, "src/app", route);
@@ -194,7 +193,7 @@ try {
       ["/sessions/groups", "/sessions/groups"],
       ["/sessions/calendar?date=2026-10-28&view=week", "/sessions"],
       ["/sessions/routine?date=2026-10-28&timezone=UTC", "/sessions"],
-      ["/sessions/preview", "/sessions/preview"],
+      ["/sessions/preview", "/sessions"],
     ]) {
       await page.goto(base + route);
       await expect(page).toHaveURL(base + destination);

@@ -465,12 +465,6 @@ function WorkspaceShell({
   const mobileTheme =
     actor.status === "authorized" ? " workspace-shell-theme" : workspaceTheme;
 
-  if (
-    process.env.NODE_ENV === "development" &&
-    path === "/preview/booking-page"
-  )
-    return <>{children}</>;
-
   if (path === "/messages")
     return (
       <MessageShell actor={actor} authControl={<AuthStatusLink />}>

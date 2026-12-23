@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import "./app-coming-soon.css";
 
 export const metadata: Metadata = {
   title: "MovX app coming soon",
