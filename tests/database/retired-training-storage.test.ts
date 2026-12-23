@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import postgres from "postgres";
 import type { SQL } from "drizzle-orm";
@@ -15,7 +16,7 @@ const ownedDatabase =
   /^\/mov480_[a-f0-9]+$/u.test(new URL(databaseUrl).pathname);
 
 test(
-  "retired data is retained behind the current booking notes and worker authority",
+  "retired data is protected and removable without changing the current booking notes or worker authority",
   {
     skip: ownedDatabase
       ? false
@@ -260,6 +261,56 @@ test(
               forbidden,
             );
           }
+
+          const trainingId = randomUUID();
+          await tx`insert into app.athlete_training_entries
+            (run_id,profile_id,occurrence_key,source,title,starts_at,ends_at,timezone,notes,videos)
+            values(${athlete.runId}::uuid,${athlete.profileId}::uuid,
+              ${"manual:" + trainingId},'personal','Retired training',now(),now()+interval '1 hour','UTC',
+              ${retired.body},${tx.json(retired.videos)})`;
+          await tx`insert into app.athlete_training_commands values(
+            ${athlete.runId}::uuid,${athlete.profileId}::uuid,${trainingId}::uuid,${tx.json(retired)})`;
+          await tx`insert into app.training_video_operations values(
+            ${athlete.runId}::uuid,${athlete.profileId}::uuid,${trainingId}::uuid,${tx.json(retired.videos)})`;
+          const purge = readFileSync(
+            new URL(
+              "../../scripts/sql/delete-retired-training-and-shared-notes.sql",
+              import.meta.url,
+            ),
+            "utf8",
+          );
+          await assert.rejects(
+            tx.savepoint(async (connection) => {
+              await connection.unsafe("set local role app_runtime");
+              await connection.unsafe(purge).simple();
+            }),
+            forbidden,
+          );
+          await tx.unsafe(purge).simple();
+          await tx.unsafe("set local row_security = on");
+          const [stillStored] = await tx`select
+            (select count(*)::int from app.session_note_entries where kind='shared') entries,
+            (select count(*)::int from app.session_note_operations where kind='shared') receipts,
+            (select count(*)::int from app.athlete_training_entries) logs,
+            (select count(*)::int from app.athlete_training_commands) commands,
+            (select count(*)::int from app.training_video_operations) videos`;
+          assert.deepEqual(stillStored, {
+            entries: 0,
+            receipts: 0,
+            logs: 0,
+            commands: 0,
+            videos: 0,
+          });
+          assert.deepEqual(await notes(coach, "save", plan), savedPlan);
+          assert.deepEqual(
+            await notes(coach, "save", privateNote),
+            savedPrivate,
+          );
+          assert.deepEqual(
+            await notes(coach, "read", { kind: "private" }),
+            coachNotes,
+          );
+          await assert.rejects(notes(athlete, "save", retired), forbidden);
           throw rollback;
         }),
         (error) => error === rollback,

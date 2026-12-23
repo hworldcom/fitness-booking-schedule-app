@@ -45,14 +45,13 @@ const sections = [
           <li>
             <strong>Training and bookings:</strong> availability, requests,
             sessions, group registrations, cancellations, attendance and
-            notification preferences. Existing personal routines, activity logs
-            and reminder records are retained from the former My Training
-            feature.
+            notification preferences. Some routine and reminder records remain
+            from the former My Training feature.
           </li>
           <li>
             <strong>Communication:</strong> messages, shared session plans,
-            coach-private notes, retained shared session notes, video links and
-            connection or invitation records.
+            coach-private notes, video links and connection or invitation
+            records.
           </li>
           <li>
             <strong>Technical information:</strong> requests to the website and
@@ -263,17 +262,15 @@ const sections = [
         </p>
         <p>
           Published coach pages, services, locations, portraits and selected
-          media are public. Your private full name, account contact details and
-          private training logs are not part of a public coach profile. Other
-          signed-in members can view basic member identity, such as a chosen
-          display name and current photo, where the service’s access rules
-          permit.
+          media are public. Your private full name and account contact details
+          are visible only where authorized. Other signed-in members can view
+          basic member identity, such as a chosen display name and current
+          photo, where the service’s access rules permit.
         </p>
         <p>
           Booking participants can access their own session information.
           Messages and training plans are available to authorized participants.
-          Coaches can access their own private booking notes. Existing shared
-          session notes and personal workout notes are retained. Group
+          Coaches can access their own private booking notes. Group
           participation and connection features disclose only the participant
           information those features permit.
         </p>
@@ -454,6 +451,11 @@ const sections = [
     title: "How long information is kept",
     content: (
       <>
+        <p>
+          We retired personal workout logs and participant shared session notes.
+          Protected recovery backups can contain copies of records removed from
+          the live database.
+        </p>
         <p>
           Cancelling a booking, disconnecting from a coach or ending a routine
           does not automatically erase existing session, conversation or

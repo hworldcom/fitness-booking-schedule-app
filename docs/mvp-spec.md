@@ -1147,7 +1147,9 @@ The booking record contains a coach-authored **Training plan** and an owning-coa
 
 **Shared notes retirement, 22 December 2026.** The app removes the participant notes feed and rejects old shared read, save and retry commands before persistence. On the existing Notes API, plan reads return the plan and authorized booking context. The database adapter excludes historical shared entries, counts and cursors before returning the projection to the application. Historical shared note bodies, links and save receipts remain in their current protected storage for the later retention decision. The retirement uses the existing database schema and leaves Messages, booking links, plans and coach-private notes accessible with their existing authority. [MOV-264](https://linear.app/movx/issue/MOV-264)
 
-**Database retirement, 23 December 2026.** The notes command denies shared saves even when a caller retries an old operation. Its existing plan lookup still works, with an empty legacy shared list. Database policies keep historical shared entries and their operation receipts outside the application's authority. They remain in protected storage. [MOV-480](https://linear.app/movx/issue/MOV-480)
+**Database retirement, 23 December 2026.** The notes command denies shared saves even when a caller retries an old operation. Its existing plan lookup still works, with an empty legacy shared list. The access retirement preserved historical rows and their receipts for the separate deletion procedure. [MOV-480](https://linear.app/movx/issue/MOV-480)
+
+**Stored-data decision, 23 December 2026.** Delete retired personal training logs, their saved command and video-operation copies, and historical shared session notes and save receipts with the reviewed operator procedure. Booking history, coach-authored plans, coach-private notes and the retired reminder delivery audit are retained. The deletion is separate from application startup and requires verified target recovery. [MOV-479](https://linear.app/movx/issue/MOV-479)
 
 ### 17.2 Original booking identity and navigation
 
