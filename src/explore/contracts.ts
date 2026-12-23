@@ -8,11 +8,13 @@ import type { GroupSession } from "@/domain/group-sessions";
 import { validCalendarDate } from "@/domain/group-recurrence";
 import type { LocationMapPoint } from "@/location/contracts";
 import { marketplaceDiscipline } from "@/domain/coach-discipline-search";
+import { isCanonicalUuid } from "@/domain/coach-bookings";
 
 export const explorePaths = {
   activities: "/explore",
   communities: "/explore/communities",
 } as const;
+export const exploreGroupActivitiesHref = "/explore?format=group&format=event";
 export const exploreFormats = {
   private: "Private classes",
   group: "Group classes",
@@ -40,6 +42,7 @@ export type ExploreFilters = Readonly<{
   dates: readonly string[];
   categories: readonly CoachDiscipline[];
   formats: readonly ExploreFormat[];
+  sessionTypeId: string | null;
   host: ExploreHost;
   min: number;
   max: number;
@@ -88,10 +91,6 @@ const legacyKeys = [
   "saved",
   "view",
 ];
-export function isLegacyExploreQuery(search: ExploreQuery) {
-  return legacyKeys.some((key) => search[key] !== undefined);
-}
-
 const values = (value: string | string[] | undefined): readonly string[] =>
   Array.isArray(value) ? value : value === undefined ? [] : [value];
 const clean = (value: string | string[] | undefined, limit: number) =>
@@ -137,6 +136,12 @@ export function exploreFilters(
           values(search.format).includes(format),
         )
       : [],
+    sessionTypeId:
+      activities &&
+      typeof search.sessionType === "string" &&
+      isCanonicalUuid(search.sessionType)
+        ? search.sessionType.toLowerCase()
+        : null,
     host:
       !activities && (search.host === "coach" || search.host === "gym")
         ? search.host
@@ -161,6 +166,7 @@ export function exploreParams(filters: ExploreFilters) {
   for (const category of filters.categories)
     params.append("category", category);
   for (const format of filters.formats) params.append("format", format);
+  if (filters.sessionTypeId) params.set("sessionType", filters.sessionTypeId);
   if (filters.host !== "all") params.set("host", filters.host);
   if (filters.min) params.set("min", String(filters.min));
   if (filters.max !== explorePriceCap) params.set("max", String(filters.max));
@@ -193,6 +199,33 @@ export function canonicalExploreHref(
   return expected.toString() === actual.toString()
     ? null
     : `${explorePaths[section]}${target ? `?${target}` : ""}`;
+}
+
+export function legacyCoachExploreHref(search: ExploreQuery, today: string) {
+  if (!legacyKeys.some((key) => search[key] !== undefined)) return null;
+
+  const section = ["date", "format", "sessionType", "min", "max"].some(
+    (key) => search[key] !== undefined,
+  )
+    ? "activities"
+    : "communities";
+  const category = values(search.discipline).flatMap((value) => {
+    const discipline = marketplaceDiscipline(value);
+    return discipline ? [discipline] : [];
+  });
+  const translated = {
+    ...search,
+    query: search.query ?? search.q,
+    area: search.area ?? search.location,
+    category: search.category ?? category,
+    layout: search.layout ?? (search.view === "map" ? "map" : undefined),
+    host: search.host ?? (section === "communities" ? "coach" : undefined),
+  };
+  return canonicalExploreHref(
+    section,
+    exploreFilters(translated, section, today),
+    search,
+  );
 }
 
 const fold = (text: string) =>

@@ -10,7 +10,6 @@ import "./authenticated-workspace.css";
 import "./client-sessions-workspace.css";
 import "./workspace-section-navigation.css";
 import "./my-sessions-navigation.css";
-import "./coming-soon.css";
 import "./coach-story.css";
 import "./coach-discovery.css";
 import "./coach-workspace.css";
@@ -23,12 +22,10 @@ import "./account-settings.css";
 import "@/features/account/google-calendar-connection.css";
 import "./authentication.css";
 import "./public-marketplace-accessibility.css";
-import "./coach-directory-cards.css";
 import "@/features/coaches/website/public-coach-website.css";
 import "@/features/coaches/seven-day-schedule.css";
 import "@/components/booking-site-first-session.css";
 import "./public-page-theme.css";
-import "./explore-discovery.css";
 import "./home-discovery.css";
 import { ActorProvider } from "@/auth/client/actor-provider";
 import { AuthSessionProvider } from "@/auth/client/session-provider";
@@ -42,11 +39,11 @@ import { PublicWebAnalytics } from "@/features/public/web-analytics";
 
 export const metadata: Metadata = {
   title: {
-    default: "MovX Club — Find training. Build your routine.",
+    default: "MovX Club — Find training and classes",
     template: "%s | MovX Club",
   },
   description:
-    "Discover coaches and group sessions, plan your weekly workouts and recovery, and track your activity in one personal calendar.",
+    "Discover coaches, book private training and find group classes near you.",
   referrer: "strict-origin",
   robots: { index: false, follow: false },
 };

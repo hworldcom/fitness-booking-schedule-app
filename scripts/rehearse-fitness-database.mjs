@@ -10,7 +10,7 @@ import { seedBeforeFitness } from "./lib/seed-compatibility.mjs";
 import { fitnessDemoCoachSeedSql } from "./lib/demo-coach-seed.mjs";
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const target = "20261018000500_fitness_discipline.sql";
-const migrations = readdirSync("supabase/migrations")
+const migrations = readdirSync("supabase/migration-history/20261223000200")
   .filter((file) => file.endsWith(".sql") && file <= target)
   .sort();
 assert.equal(migrations.at(-1), target);
@@ -66,7 +66,7 @@ try {
     created.push(database);
     psql(database, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
     for (const file of migrations.filter((file) => file !== target))
-      psql(database, readFileSync("supabase/migrations/" + file, "utf8"));
+      psql(database, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
     if (mode === "upgrade") psql(database, seedBeforeFitness(seed));
     const previous =
       mode === "upgrade"
@@ -75,7 +75,7 @@ try {
             "select md5(jsonb_agg(to_jsonb(c) order by profile_id)::text) from app.coach_profiles c;",
           )
         : null;
-    psql(database, readFileSync("supabase/migrations/" + target, "utf8"));
+    psql(database, readFileSync("supabase/migration-history/20261223000200/" + target, "utf8"));
     if (previous)
       assert.equal(
         psql(

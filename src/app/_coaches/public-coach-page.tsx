@@ -2,10 +2,8 @@ import { publicSessionCatalog } from "@/server/coaches/typed-session-service";
 import { TypeFirstBooking } from "@/features/session-types/public-booking";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  CoachProfileUnavailable,
-  CoachProfileView,
-} from "@/features/coaches/coach-discovery";
+import { CoachProfileUnavailable } from "@/features/coaches/coach-profile-unavailable";
+import { PublicCoachWebsite } from "@/features/coaches/website/public-coach-website";
 import { CoachMarketplace } from "@/features/coaches/coach-marketplace";
 import { currentClientCoachMarketplaceWorkspace } from "@/server/coaches/booking-request-service";
 import {
@@ -17,6 +15,7 @@ import { publicCoachReviews } from "@/server/coaches/review-service";
 import { currentPublicCoachMedia } from "@/server/coaches/media-service";
 import { publicPrivateScheduleSummary } from "@/server/coaches/private-schedule-summary-service";
 import { PrivateScheduleAccess } from "@/features/coaches/private-schedule-access";
+import "@/features/activities/public-activity-list.css";
 import "@/features/coaches/public-schedule.css";
 import "@/features/coaches/website/coach-media.css";
 import { calendarDate } from "@/domain/coach-calendar";
@@ -26,6 +25,7 @@ import {
   publicCommunityMemberCount,
 } from "@/server/coaches/community-service";
 import { CoachCommunity } from "@/features/coaches/website/coach-community";
+import { publicCoachGymSchedule } from "@/server/communities/gym-workspace-service";
 import {
   publicScheduleSelection,
   publicScheduleSlots,
@@ -48,10 +48,11 @@ export async function loadCoachPagePresentation(
   } catch {
     catalogUnavailable = true;
   }
-  const [reviews, groups, summary, media, community, memberCount] =
+  const [reviews, groups, gymSchedule, summary, media, community, memberCount] =
     await Promise.all([
       publicCoachReviews(slug, null),
       publicCoachWebsiteGroups(slug),
+      publicCoachGymSchedule(state.coach.profileId),
       publicPrivateScheduleSummary(
         slug,
         catalog ?? null,
@@ -105,6 +106,7 @@ export async function loadCoachPagePresentation(
       catalog: catalog ?? null,
       reviews,
       groups,
+      gymSchedule,
       media,
       memberCount,
       community:
@@ -210,5 +212,5 @@ export async function PublicCoachPage({
     if (presentation.status === "not-found") notFound();
     return <CoachProfileUnavailable />;
   }
-  return <CoachProfileView {...presentation.props} />;
+  return <PublicCoachWebsite {...presentation.props} />;
 }

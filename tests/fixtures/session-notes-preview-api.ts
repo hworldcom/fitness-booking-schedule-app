@@ -8,14 +8,10 @@ import {
   previewBookingId,
   previewIds,
   previewPlan,
-  previewEntries,
   previewPrivate,
-  previewWorkout,
 } from "./session-notes-data";
-let plan = structuredClone(previewPlan),
-  workout = structuredClone(previewWorkout);
-const shared = structuredClone(previewEntries),
-  privateNotes = [structuredClone(previewPrivate)];
+let plan = structuredClone(previewPlan);
+const privateNotes = [structuredClone(previewPrivate)];
 const retries = new Map<string, { payload: string; result: unknown }>();
 export const previewRole = (request: Request) =>
   request.headers.get("cookie")?.includes("notes_preview_role=athlete")
@@ -53,7 +49,6 @@ export async function notesResponse(request: Request) {
     (command.action === "save" && a.kind === "plan" && role !== "coach")
   )
     return respond({ status: "forbidden" }, 403);
-  const entries = a.kind === "private" ? privateNotes : shared;
   if (command.action === "read") {
     const value: SessionNotesPage = {
       bookingId: previewBookingId,
@@ -64,13 +59,16 @@ export async function notesResponse(request: Request) {
       status: "confirmed",
       viewerId: id,
       viewerIsCoach: role === "coach",
-      canWrite: true,
-      kind: a.kind as "shared" | "private",
-      conversationHref: null,
-      plan: a.kind === "shared" ? plan : null,
-      entries: entries.slice(-20),
-      next: null,
-      total: entries.length,
+      canWrite: role === "coach",
+      conversationHref: "/messages?booking=" + previewBookingId,
+      ...(a.kind === "plan"
+        ? { kind: "plan", plan }
+        : {
+            kind: "private",
+            entries: privateNotes.slice(-20),
+            next: null,
+            total: privateNotes.length,
+          }),
     };
     return respond({ status: "ready", scope, value });
   }
@@ -82,7 +80,7 @@ export async function notesResponse(request: Request) {
       ? respond(retry.result)
       : respond({ status: "conflict", scope, current: null }, 409);
   const existing =
-    a.kind === "plan" ? plan : entries.find((e) => e.id === a.entryId);
+    a.kind === "plan" ? plan : privateNotes.find((e) => e.id === a.entryId);
   if (
     existing &&
     (existing.revision !== a.revision || existing.authorId !== id)
@@ -106,8 +104,8 @@ export async function notesResponse(request: Request) {
     updatedAt: new Date().toISOString(),
   };
   if (a.kind === "plan") plan = entry;
-  else if (existing) entries[entries.indexOf(existing)] = entry;
-  else entries.push(entry);
+  else if (existing) privateNotes[privateNotes.indexOf(existing)] = entry;
+  else privateNotes.push(entry);
   const result = {
     status: "saved",
     scope,
@@ -115,35 +113,4 @@ export async function notesResponse(request: Request) {
   };
   retries.set(key, { payload, result });
   return respond(result);
-}
-export async function trainingResponse(request: Request) {
-  const { command } = await request.json();
-  if (command.action === "list")
-    return Response.json({
-      status: "ready",
-      scope: "notes-preview:coach",
-      value: {
-        items: [workout],
-        next: null,
-        now: "2026-10-31T16:00:00Z",
-        weekCount: 1,
-        monthCount: 1,
-        remindersEnabled: false,
-      },
-    });
-  const a = command.args;
-  workout = {
-    ...workout,
-    title: a.title,
-    notes: a.notes,
-    videos: a.videos ?? workout.videos,
-    actualMinutes: a.actualMinutes,
-    intensity: a.intensity,
-    revision: workout.revision + 1,
-  };
-  return Response.json({
-    status: "ready",
-    scope: "notes-preview:coach",
-    value: { saved: true },
-  });
 }

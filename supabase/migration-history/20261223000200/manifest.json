@@ -1,0 +1,416 @@
+{
+  "cutoff": "20261223000200",
+  "sourceRevision": "f88421017de9f2b05e0f59eaefd202415de4bf34",
+  "baseline": "20261223000300_baseline.sql",
+  "migrations": [
+    {
+      "file": "20261016000100_baseline.sql",
+      "sha256": "e54fdfedbd429309cc08463f6ee37bb0bc01a671e304d91068a3fb8254392709"
+    },
+    {
+      "file": "20261016000200_effective_coach_availability.sql",
+      "sha256": "c14e53a0fc00def91e7fc20131adffb0510f008513853c64bd53c83f6fc9de32"
+    },
+    {
+      "file": "20261016000300_owner_coach_calendar.sql",
+      "sha256": "94a6b056880d3a6a78df364bf8383e2ef17779f31fa77edab9b3e490e716ce75"
+    },
+    {
+      "file": "20261017000100_normal_coach_conversations.sql",
+      "sha256": "d8d28fec84d392c29d85283d9c7c7edb01bfcfbba5f8a855494c94766af8c733"
+    },
+    {
+      "file": "20261017000200_unlimited_coach_messages.sql",
+      "sha256": "84fb066f19368f55fefaab848dceb2bfbcee3b1c230f07b0a1eccf138de80f3e"
+    },
+    {
+      "file": "20261017000300_retire_message_requests.sql",
+      "sha256": "e02de0b9bcfc59f313315497987a1031458536bb41466d1457d4d014a42753e2"
+    },
+    {
+      "file": "20261017000400_message_counterpart_media.sql",
+      "sha256": "1031fa9105535210e4f91bdcb7cfc6ccf8bf6e1d2e4c3e376ddd508ab9dfbe26"
+    },
+    {
+      "file": "20261017000500_private_account_settings.sql",
+      "sha256": "cf9380fb737b494862fc99278c91a608505f5852fd3b155fb905a52535f7d069"
+    },
+    {
+      "file": "20261017000600_account_names_and_usernames.sql",
+      "sha256": "7997449018054c5f761842202be9f3cb2cf0aa4480483873ef8f13c88fca0b2b"
+    },
+    {
+      "file": "20261017000700_application_auth_sessions.sql",
+      "sha256": "3c608bcd544cb53f4ea7d9074594f2de902c2b298286aea85924013aa1d517e3"
+    },
+    {
+      "file": "20261017000800_auth_credential_fences.sql",
+      "sha256": "cdce43731ba8ba795322c3e6e9338efebe71a14779d940af8abc3577ae5472d2"
+    },
+    {
+      "file": "20261017000900_application_password_methods.sql",
+      "sha256": "a821efaee3e3748851980bf38af03bedbe019ac3998dd7c792e205f0dc30875f"
+    },
+    {
+      "file": "20261017001000_registration_profile_details.sql",
+      "sha256": "c1c30ce0a20dc9fe886ea7121e5bc0f4d1b8fce106e013a0b1ff02ebf8eda8a7"
+    },
+    {
+      "file": "20261018000100_coach_website_content.sql",
+      "sha256": "a93f8ba61ce0731749a1c90bb2fe6cee3755ba0cf045264275fa88a6b408758a"
+    },
+    {
+      "file": "20261018000200_coach_banner_cleanup_serialization.sql",
+      "sha256": "3aa537fa8c1acdfefd361e9144bdd712f5d7d17623baa86323abea14bee19c17"
+    },
+    {
+      "file": "20261018000300_coach_starting_rates.sql",
+      "sha256": "9b21a80cb18b1511c5b379bd81fc741c149181788bb287a9ce17f1e21a47654f"
+    },
+    {
+      "file": "20261018000400_coach_pair_reviews.sql",
+      "sha256": "4dda173a29e251ac073acf03992a38e50e09b3518851b31117bc943ad93ba82a"
+    },
+    {
+      "file": "20261018000500_fitness_discipline.sql",
+      "sha256": "90fbd7b5ec5fa4b0bfdbdf5e750544789110286239fb37d7e74bf30227b41dce"
+    },
+    {
+      "file": "20261018000600_public_coach_usernames.sql",
+      "sha256": "86946cd830480f8293bd397b7783a317381df758cd9e45554954586a7f701c47"
+    },
+    {
+      "file": "20261018000700_coach_session_types.sql",
+      "sha256": "be82018ebe70434dca713634338d3224783fb792ef02c7cf4790245682ca625c"
+    },
+    {
+      "file": "20261018000800_typed_private_sessions.sql",
+      "sha256": "5bd4f4a86f23a1a3a3612d3c5b9996d4d88e6477d35e063d0bb346c7985c9a60"
+    },
+    {
+      "file": "20261018000900_group_and_calendar_session_types.sql",
+      "sha256": "d7059cfc43ea91867a1c7422464cb4a1f72f2bfc17d377c1b027846a95bf7ac5"
+    },
+    {
+      "file": "20261018001000_group_session_banners.sql",
+      "sha256": "82bc5da3a8baabf81969ea4c4f3dec401fea7db37db97cd679c339e7300acf5e"
+    },
+    {
+      "file": "20261019000100_private_schedule_preview.sql",
+      "sha256": "a42f7273ca735fd3351ba414ffce0801eefa9fb177c1ffe0842720df1f8a58f1"
+    },
+    {
+      "file": "20261019000200_shared_coach_account_picture.sql",
+      "sha256": "3efdac4164df464e7c812986bec27975a8178c57d2eccfee01ad141f051a3bf6"
+    },
+    {
+      "file": "20261020000100_request_booking_identity_link.sql",
+      "sha256": "f054b928538fe6d9523b306f81a41decfbb64c78bb014c13f8dd4afc46b9dde8"
+    },
+    {
+      "file": "20261020000200_fast_scheduling_timezone_validation.sql",
+      "sha256": "61e8df554c4cc08da49b8cd516c9d5e24db75aad416130029064702a3b97f41d"
+    },
+    {
+      "file": "20261021000100_prune_private_session_time_candidates.sql",
+      "sha256": "5fd69e7edc4c12dfec331c32614a80eb2945e17f88064abfdd9e198bfe9ca77c"
+    },
+    {
+      "file": "20261023000100_message_notifications.sql",
+      "sha256": "148e8ee9ea0a7a1d5926ea706b34ff813afac749e0b7011dd773449db551e3ef"
+    },
+    {
+      "file": "20261023000200_private_booking_notifications.sql",
+      "sha256": "7701cd3383c0725997ac499c41deb6e4bf68cae82efa14a818f3fe76dc9310a8"
+    },
+    {
+      "file": "20261024000100_group_registration_approvals.sql",
+      "sha256": "19e9df5ed94e0abd7c65e72a8e6abe07ba13b508afd6204d908d3154ba04c5f6"
+    },
+    {
+      "file": "20261024000200_group_notifications.sql",
+      "sha256": "81ed1cfccbd57d1f9d4d5b934d691500f99b88a777e5c81c4f71753f03af2788"
+    },
+    {
+      "file": "20261025000100_coach_training_media.sql",
+      "sha256": "260959fe16cdfee91487bc82e760cde45a7d2269ecd512c2f6e461e5b7e9206f"
+    },
+    {
+      "file": "20261025000200_coach_application_emails.sql",
+      "sha256": "5ec13c144587ca40aa332f27cebd0c88924887b7e9070c8bcf5a126696b952b9"
+    },
+    {
+      "file": "20261026000100_coach_application_contacts.sql",
+      "sha256": "266fd34f0b4418b9a9d95173706e476bd3ada7fc5bd39d541f2b7dba9f84d98c"
+    },
+    {
+      "file": "20261026000200_message_counterpart_profiles.sql",
+      "sha256": "b5cb40172605cada61aed92a3acbeda11e25cd52cf36007593db1426b9982542"
+    },
+    {
+      "file": "20261026000300_member_profiles.sql",
+      "sha256": "3eee512f3b80b0d7c8ea374b812cd5511c77aa44b54e660cb4195223159c0181"
+    },
+    {
+      "file": "20261026000400_member_avatar_download_only.sql",
+      "sha256": "c25d05cde9a1e6dabbf493cd2e8fa8859b953d1ff540ca17f8f7ff4086bee43f"
+    },
+    {
+      "file": "20261026000500_athlete_training.sql",
+      "sha256": "86c8135e5e04441f1f7750843e7b29c89d19d2490b028880f42f43c29cd818b7"
+    },
+    {
+      "file": "20261026000600_training_reminders.sql",
+      "sha256": "e5476136c3d2d01fd0ef380342c7aaad1ce8cd5d16051a46225e4b35449e07a7"
+    },
+    {
+      "file": "20261027000100_stop_athlete_routines.sql",
+      "sha256": "e7e383009417101e08b4f335d4b3dc1e3a1fc603fe84fef6bad67c9e3a8d4df2"
+    },
+    {
+      "file": "20261027000200_member_welcome.sql",
+      "sha256": "2e3bc2802b7533339a8153bb34457372a4dbc898abea0a1d3b8b0e8004d34b66"
+    },
+    {
+      "file": "20261027000300_coach_socials_languages.sql",
+      "sha256": "60500cafe865eb9e1cf211591afe7e97c8ba649877c3126030e96954a627aa38"
+    },
+    {
+      "file": "20261027000400_coach_personal_website.sql",
+      "sha256": "efb6ec38de0b960368726d476cc1973a256d4515344ddadc58c2c730d2ca9679"
+    },
+    {
+      "file": "20261030000100_coach_application_instagram_handles.sql",
+      "sha256": "91347a31043f8f396ff6ada8b9f368f484db456485c69184d072c35dbd06017d"
+    },
+    {
+      "file": "20261030000200_staff_coach_reviews.sql",
+      "sha256": "7be1e713a146ac28ba0bbc9492a2b82211a622fca55834893bb6f7b4e77bbcdc"
+    },
+    {
+      "file": "20261030000300_coach_approval_notifications.sql",
+      "sha256": "d24ffeeb4615a6350ef356b7af26045cfdbc58d20a942e4ff9437d720337e424"
+    },
+    {
+      "file": "20261031000100_session_notes_and_video_references.sql",
+      "sha256": "e8ba8146a7ba0e0744886f182d9892c5f61dda52921501bcdcf85e081aec58ed"
+    },
+    {
+      "file": "20261101000100_external_clients.sql",
+      "sha256": "6ada8a92270fbdc36f7355185ec7ffbe205adcd7eab861c70bceee84b31f2cf7"
+    },
+    {
+      "file": "20261101000200_targeted_coach_invitations.sql",
+      "sha256": "fefd0ef86ae8de5485a4681606400217d6835bd7c3c7e2cc9c8e3a021657beb4"
+    },
+    {
+      "file": "20261106000100_registration_staff_emails.sql",
+      "sha256": "c992131f6a3a899a31fe702ee9844978601dedf6978b0f1239736ce195aca1f8"
+    },
+    {
+      "file": "20261106000200_registration_verification_admin.sql",
+      "sha256": "bbe2aa29f8450637670b163b258a1fc7d9fd32531c82306b5e6575fa0911c874"
+    },
+    {
+      "file": "20261107000100_person_conversations.sql",
+      "sha256": "b8487404c0bb45ae90dc183af9d498e5644b4adb59fbedc2a5461bfba3dcf5dc"
+    },
+    {
+      "file": "20261107000200_coach_working_hours_confirmation.sql",
+      "sha256": "f9ef62cf889b066d07d420780f9946e018194833adc53cc2c8841e7db67c1533"
+    },
+    {
+      "file": "20261107000300_athlete_booking_notifications.sql",
+      "sha256": "cdbcc8cfbc5796d80dd2ac377a0e5c59a92a82f2fd6d7a2726498fbb193d1006"
+    },
+    {
+      "file": "20261107000400_wellness_discipline.sql",
+      "sha256": "0998c28b0600302ab90be84ce56af1d4398acdb8993aa931a5ffea84e27cf88f"
+    },
+    {
+      "file": "20261108000100_coach_pending_request_count.sql",
+      "sha256": "a6ff032921487fb6fa6eb5c476eeceb738b1bf3de5151eaca0ec330e4eea97de"
+    },
+    {
+      "file": "20261111000100_google_calendar_connections.sql",
+      "sha256": "ceb401a328c69fd6aa85531031d12d75f9d13fe58d4e7a4d8c21dd0a56a600c8"
+    },
+    {
+      "file": "20261114000100_google_calendar_deletion.sql",
+      "sha256": "2d21db52118e0ac8496b59f5db7745eaa385f852d086315fcc6808ae615e7dcf"
+    },
+    {
+      "file": "20261114000200_google_calendar_export.sql",
+      "sha256": "e7a613b8984ed3b9fd0eceddee8a5f6153c9c3d5919c0e314b12746fb0aeda15"
+    },
+    {
+      "file": "20261115000100_portable_password_recovery.sql",
+      "sha256": "01cb7ec5d7efa3eb03a114720ec3d809ffd1c4c7662937fc42785291d7cc19a8"
+    },
+    {
+      "file": "20261115000200_coach_cancelled_connection_acceptance.sql",
+      "sha256": "c07e692b519da2d45943fb1647916ac33420fe09178389046738ac4f10af893c"
+    },
+    {
+      "file": "20261121000100_manual_client_booking_without_hours.sql",
+      "sha256": "a040fe24458949babd08d3e9e55c02b205a00bbfa8a4f9206c2f55135b9841a0"
+    },
+    {
+      "file": "20261121000200_connection_request_notifications.sql",
+      "sha256": "6f7df409b960ecab1391ec2fdb8e3145899f1b4a142b9d6e9fd39508d690fcd9"
+    },
+    {
+      "file": "20261121000300_latest_connection_requests.sql",
+      "sha256": "8161b8b94a90fa63bdadcfe422e6102e8e0a5fd325207a8e81efbc3b9475b268"
+    },
+    {
+      "file": "20261121000400_reconnected_request_history.sql",
+      "sha256": "db7c9fa88ebebc62a50c11ae27bef9244128306e2bff1f92d2498146881b52c3"
+    },
+    {
+      "file": "20261127000100_unified_coach_athletes.sql",
+      "sha256": "7a8965e33c4896b772c8a3adb2aabb2b7380c58450a51436386f0e196b705b23"
+    },
+    {
+      "file": "20261127000200_athlete_coach_roster.sql",
+      "sha256": "52d799cd8c623586c0309227ae0c4f1f8de0759f3367054cef21aa4a0b5b8082"
+    },
+    {
+      "file": "20261127000300_athlete_coaches_all_requests.sql",
+      "sha256": "a90b7e1d32707c52f390051f5eb9af955220408c56fe83e562b5af966c600288"
+    },
+    {
+      "file": "20261128000100_premium_ai_access.sql",
+      "sha256": "74fa14d63812a12d236afbc3208633747281060c191a2c9759c1e802d6537047"
+    },
+    {
+      "file": "20261128000200_ai_budget.sql",
+      "sha256": "f7d169926d55797f028d2027cce0b7f35870cb9d01cc479c95c22698d155fe78"
+    },
+    {
+      "file": "20261128000300_ai_budget_terms.sql",
+      "sha256": "7337ca2798b834ebc9ebb0d23129ac0bec8abd51107c0073b8d4638e2a2432d9"
+    },
+    {
+      "file": "20261128000400_coach_location_commands.sql",
+      "sha256": "4832abc1a36ad872afaacc9635c029526c0b03e1173d43d4305b3bd6dd8279a7"
+    },
+    {
+      "file": "20261129000100_assistant_coach_commands.sql",
+      "sha256": "21d7c6ba2e66e4cdbc84de0479e3a55bfa201792ff623ca4889968515fa1689f"
+    },
+    {
+      "file": "20261130000100_owner_availability_visibility.sql",
+      "sha256": "a28d4bc93bbf396ca55f147e86f11af9d85bf4b43a54a8a14f0fb653b901978d"
+    },
+    {
+      "file": "20261130000200_coach_marketplace_listing.sql",
+      "sha256": "6bdcc00b2c66e6a205972af9a7d8ff93d4e2b9b045070151953347e03f5e5d75"
+    },
+    {
+      "file": "20261201000100_ai_budget_policy_validity.sql",
+      "sha256": "8c63ebe39087739d195ef8c7e65101f9e2ccb5488c9681d3c448fd8e788c96c3"
+    },
+    {
+      "file": "20261205000100_ai_audio_budget.sql",
+      "sha256": "abaff8af62e1f805f620986a185f51bd386486d6e6557f4d8f14372fa7f4602b"
+    },
+    {
+      "file": "20261206000100_ai_speech_budget.sql",
+      "sha256": "aec35de3bc1914d0eb8a8cba02e22d7ba0aa162694151a7ce9be6e034dc5f065"
+    },
+    {
+      "file": "20261210000100_ai_shared_authority.sql",
+      "sha256": "27f18de9ebeec8c876dcb9d50a93f104c59c9995da9a9d5b73d239cfcc851b2b"
+    },
+    {
+      "file": "20261212000100_ai_usd_budget.sql",
+      "sha256": "1914d2ece85f1988f26eef7e7576cd3e101b6e39bf38ce5d33ea2f58f3567c82"
+    },
+    {
+      "file": "20261220000100_release_previous_coach_usernames.sql",
+      "sha256": "da65e23a3d36eb121ba4913de0ca2dc0a4d69e0d49f9708eb3bf6b0ce09a5455"
+    },
+    {
+      "file": "20261220000200_assistant_account_access.sql",
+      "sha256": "ccbf5cdf8b0cf2604fe3bf01aedc2c253484b5073ae6bce6eb242fa8916d4430"
+    },
+    {
+      "file": "20261221000100_coach_community_memberships.sql",
+      "sha256": "26be6ef51b4af8b23e25aec62c67af0026fe85e6914e50303ed7d9c532f552bd"
+    },
+    {
+      "file": "20261221000150_group_session_audience.sql",
+      "sha256": "b162e519cf509307bf3d14cd9b1bb713aedd5313d3ccd0e8d54183cb73bb99e7"
+    },
+    {
+      "file": "20261221000200_recurring_group_classes.sql",
+      "sha256": "58b411a0367046fe6d9bb9a59e759ff92726029db585da36e6d80d7b540d7dd1"
+    },
+    {
+      "file": "20261221000300_grouped_public_class_dates.sql",
+      "sha256": "25e7dcc42da7dcf534aae3ab476424dd6edd53da222fa6db89a0183d9846b291"
+    },
+    {
+      "file": "20261221000400_community_membership_directories.sql",
+      "sha256": "69be84a1ac58b8c3456ac56ffdd82cb7dc028124240a865cfe1955bba4bf992e"
+    },
+    {
+      "file": "20261221000500_community_approval_and_following.sql",
+      "sha256": "e3a02b5e3d74fc07b7c545f35909844f9d17738842a8f7b773ab545dcd48e226"
+    },
+    {
+      "file": "20261221000600_public_coach_community_member_count.sql",
+      "sha256": "14dd613377b7a7d94ce56c892611d77993cc9a17d80df60acc5d2d8a9a500ae0"
+    },
+    {
+      "file": "20261221000700_gym_community_applications.sql",
+      "sha256": "b12d97ef74dff7b75853f977e4563a3b5129c523eec36d1ee2eb51f95931ba55"
+    },
+    {
+      "file": "20261221000800_coach_customer_roster.sql",
+      "sha256": "9c9d7e53645992628bf5f90613472d1842555ec1f4a04c12b289e7c265a7784d"
+    },
+    {
+      "file": "20261221000900_gym_workspace.sql",
+      "sha256": "66a0cb80d9f9d08434067d4abd163dc3d5aaa1a9c32a0c1a599cef7823681700"
+    },
+    {
+      "file": "20261221001000_portable_community_member_count.sql",
+      "sha256": "0e6f175be1258899b0d62fd807f437b1d9115c4302eebe93725fd0ea5dc5f0c8"
+    },
+    {
+      "file": "20261222000100_gym_class_reservations.sql",
+      "sha256": "8273f3b2b323c6647adbaf4adf12b9b1ac1531152e086b62d01efae50d3013d9"
+    },
+    {
+      "file": "20261222000200_public_gym_classes.sql",
+      "sha256": "fcfc8656782812bf35f4eabb5009d0cf4a65a9fc5a47aec190fd5ec77c5641a2"
+    },
+    {
+      "file": "20261222000300_public_gym_class_coaches.sql",
+      "sha256": "cc88c2847462049c9344b4d4c4e99cb48c9c3c2a6c7bda92c177c6a96d341b97"
+    },
+    {
+      "file": "20261222000400_public_group_series_dates.sql",
+      "sha256": "c01bfcb28beb01f790ab4170346837db2065e3afaf3217f6a0e61d71947ae4a3"
+    },
+    {
+      "file": "20261222000500_gym_community_engagement.sql",
+      "sha256": "097e6ef645a88dff6e2f18ba12f3efa536ec2a1ff168632428349b748defc312"
+    },
+    {
+      "file": "20261222000600_gym_chat_contacts.sql",
+      "sha256": "22bf642417594329678fbc6435a62e58ebea0b82dd1e75b1c606938c05c0d497"
+    },
+    {
+      "file": "20261223000100_gym_events_and_coach_gym_schedule.sql",
+      "sha256": "fb03acb8744272a3530618c098641279c14bea0dc2a9ee028ca86dc9cab7ea6c"
+    },
+    {
+      "file": "20261223000200_retire_training_and_shared_note_access.sql",
+      "sha256": "7ccd58d06050b078acfa718b15af1ad5d55fca6ce840b2204dc3282931f42ac4"
+    }
+  ],
+  "baselineSha256": "395b70bcc2dc60e27c5d001bcbc494e82f0eaec70597134973af1b89adbbbbf0"
+}

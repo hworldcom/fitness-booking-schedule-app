@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import {
   COACH_DISCIPLINES,
   normalizeCoachDirectoryFilters,
@@ -13,7 +11,6 @@ import {
   DISCIPLINE_SEARCH_PATTERN,
 } from "@/domain/coach-discipline-search";
 import { legacyHomeDestination } from "@/features/coaches/home-marketplace-contract";
-import { PublicMarketplaceSearch } from "@/features/coaches/public-marketplace-search";
 import { fitnessDemoCoachSeedSql } from "../scripts/lib/demo-coach-fixtures";
 import { seedBeforeFitness } from "../scripts/lib/seed-compatibility.mjs";
 
@@ -26,25 +23,13 @@ test("Fitness works across canonical filtering, shortcut selection and owner val
   assert.equal(pattern.test("Yoga"), false);
   assert.equal(
     legacyHomeDestination({ discipline: "fitness" }),
-    "/explore?discipline=Fitness",
+    "/explore/communities?category=Fitness&host=coach",
   );
   assert.equal(
     normalizeCoachDirectoryFilters({ discipline: "Fitness" }).discipline,
     "Fitness",
   );
   assert.equal(normalizeCoachDirectoryFilters({}).discipline, null);
-  const html = renderToStaticMarkup(
-    createElement(PublicMarketplaceSearch, {
-      filters: normalizeCoachDirectoryFilters({ discipline: "Fitness" }),
-    }),
-  );
-  assert.match(html, /type="checkbox"[^>]*name="discipline"/);
-  assert.ok(
-    [...html.matchAll(/<input[^>]*>/g)].some(
-      ([input]) =>
-        input.includes('value="Fitness"') && input.includes('checked=""'),
-    ),
-  );
   const input = {
     displayName: "Fitness Coach",
     bio: "Approachable strength and conditioning with practical feedback and steady progress.",

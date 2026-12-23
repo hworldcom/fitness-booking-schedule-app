@@ -233,7 +233,11 @@ function ScopedCanvas({
     !!website?.content.editing ||
     !!website?.rate.editing ||
     mediaPending ||
-    !!(bookingSiteDraft?.cover || bookingSiteDraft?.logo || bookingSiteDraft?.address);
+    !!(
+      bookingSiteDraft?.cover ||
+      bookingSiteDraft?.logo ||
+      bookingSiteDraft?.address
+    );
   useEffect(() => {
     const refresh = () => router.refresh();
     window.addEventListener("focus", refresh);
@@ -293,7 +297,9 @@ function ScopedCanvas({
   const previewCoach = {
     ...savedCoach,
     ...(!savedOnly && details.editing ? details.draft : details.saved),
-    ...(!savedOnly && bookingSiteDraft?.logo ? { portraitUrl: bookingSiteDraft.logo } : {}),
+    ...(!savedOnly && bookingSiteDraft?.logo
+      ? { portraitUrl: bookingSiteDraft.logo }
+      : {}),
   };
   const previewWebsite = profilePreviewWebsite(
     website,
@@ -451,17 +457,29 @@ function ScopedCanvas({
         </div>
         <div className="profile-canvas-actions">
           {!savedOnly && bookingSiteDraft?.cover && (
-            <button type="button" className="button secondary" onClick={() => open("banner")}>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => open("banner")}
+            >
               Edit cover draft
             </button>
           )}
           {!savedOnly && bookingSiteDraft?.logo && (
-            <button type="button" className="button secondary" onClick={() => open("portrait")}>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => open("portrait")}
+            >
               Edit logo draft
             </button>
           )}
           {!savedOnly && bookingSiteDraft?.address && (
-            <button type="button" className="button secondary" onClick={() => open("locations")}>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => open("locations")}
+            >
               Review suggested address
             </button>
           )}
@@ -530,7 +548,7 @@ function ScopedCanvas({
                   "/coach/session-types",
                   "Manage session types",
                 ),
-                groups: handoff("/coach/events", "Manage group sessions"),
+                events: handoff("/coach/events", "Manage events"),
                 locations: (
                   <button
                     type="button"

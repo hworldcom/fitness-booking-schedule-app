@@ -16,6 +16,7 @@ import {
   gymWorkspaceRecord,
   mutateGymWorkspaceRecord,
   publicGymActivitiesRecord,
+  publicCoachGymClassRecords,
   respondToGymInvitationRecord,
 } from "@/server/db/communities/gym-workspace-repository";
 
@@ -134,6 +135,15 @@ export async function publicGymActivities(id: string) {
     return activities
       ? { status: "ready" as const, activities }
       : { status: "not-found" as const };
+  } catch {
+    return { status: "unavailable" as const };
+  }
+}
+
+export async function publicCoachGymSchedule(profileId: string) {
+  try {
+    const classes = await publicCoachGymClassRecords(profileId);
+    return { status: "ready" as const, classes };
   } catch {
     return { status: "unavailable" as const };
   }

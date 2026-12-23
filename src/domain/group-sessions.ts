@@ -83,6 +83,16 @@ export type GroupSession = Readonly<{
   canCancel: boolean;
   canEdit: boolean;
 }>;
+
+export function isCoachGroupClass(
+  session: Pick<GroupSession, "seriesId" | "recurrence" | "sessionType">,
+) {
+  return Boolean(
+    session.seriesId ||
+    session.recurrence ||
+    session.sessionType?.format === "group",
+  );
+}
 export type GroupRegistration = Readonly<{
   id: string;
   status: GroupRegistrationStatus;

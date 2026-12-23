@@ -3,7 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CoachProjection } from "@/domain/coaches";
-import { CoachProfileView } from "@/features/coaches/coach-discovery";
+import { PublicCoachWebsite } from "@/features/coaches/website/public-coach-website";
 
 function coach(
   trustKind: CoachProjection["trustKind"],
@@ -67,7 +67,7 @@ function renderCoach(trustKind: CoachProjection["trustKind"]) {
 
 function renderCoachProjection(projection: CoachProjection) {
   return renderToStaticMarkup(
-    createElement(CoachProfileView, {
+    createElement(PublicCoachWebsite, {
       state: {
         status: "ready",
         coach: projection,
@@ -92,7 +92,7 @@ test("fictional fixtures render a demo label instead of verification", () => {
 
 test("a coach portrait renders when present and initials remain the fallback", () => {
   const withPortrait = renderToStaticMarkup(
-    createElement(CoachProfileView, {
+    createElement(PublicCoachWebsite, {
       state: {
         status: "ready",
         coach: coach("demo", "/images/coaches/daniel-park.webp"),

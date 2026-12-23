@@ -100,7 +100,7 @@ try {
     path.join(scratch, "src/app/layout.tsx"),
     `${styles.join("\n")}\nimport Fixture from "../../tests/fixtures/assistant-chat-ui";export default function Layout({children}:{children:React.ReactNode}){return <html lang="en"><body><Fixture>{children}</Fixture></body></html>}`,
   );
-  const page = `import Link from "next/link";export default function Page(){return <div style={{minHeight:1200,padding:24}}><h1>Owned assistant fixture</h1><p>Fictional coach setup. No real data is loaded.</p><Link href="/coach/session-types">Session types fixture</Link><br/><Link href="/profile/coach">Coach profile fixture</Link><br/><Link href="/account">Account fixture</Link><br/><Link href="/sessions/calendar">Athlete view fixture</Link></div>}`;
+  const page = `import Link from "next/link";export default function Page(){return <div style={{minHeight:1200,padding:24}}><h1>Owned assistant fixture</h1><p>Fictional coach setup. No real data is loaded.</p><Link href="/coach/session-types">Session types fixture</Link><br/><Link href="/profile/coach">Coach profile fixture</Link><br/><Link href="/account">Account fixture</Link><br/><Link href="/sessions">Athlete view fixture</Link></div>}`;
   for (const route of [
     "",
     "messages",
@@ -109,7 +109,7 @@ try {
     "coach/session-types",
     "profile/coach",
     "account",
-    "sessions/calendar",
+    "sessions",
   ]) {
     await mkdir(path.join(scratch, "src/app", route), { recursive: true });
     await writeFile(path.join(scratch, "src/app", route, "page.tsx"), page);
@@ -558,7 +558,7 @@ try {
   actor.coachAccessStatus = "not-applied";
   for (const width of [1440, 375, 320]) {
     await pageObject.setViewportSize({ width, height: 852 });
-    await pageObject.goto(base + "/sessions/calendar", {
+    await pageObject.goto(base + "/sessions", {
       waitUntil: "domcontentloaded",
       timeout: 90000,
     });
@@ -1174,7 +1174,7 @@ try {
   await pageObject
     .getByRole("link", { name: "Athlete view fixture", exact: true })
     .click();
-  await expect(pageObject).toHaveURL(base + "/sessions/calendar", {
+  await expect(pageObject).toHaveURL(base + "/sessions", {
     timeout: 20000,
   });
   await expect(entry()).toHaveCount(1);
@@ -1190,7 +1190,7 @@ try {
   await expect(composer()).toHaveValue("");
   await expect(
     athleteDialog().getByRole("link", { name: "Find events" }),
-  ).toHaveAttribute("href", "/events");
+  ).toHaveAttribute("href", "/explore?format=group&format=event");
   await pageObject.keyboard.press("Escape");
   await pageObject.goto(base + "/coach");
   await entry().click();

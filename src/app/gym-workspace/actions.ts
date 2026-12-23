@@ -35,6 +35,7 @@ export async function saveGymWorkspaceAction(
     case "authorized":
       revalidatePath(GYM_WORKSPACE_PATH);
       revalidatePath(gymCommunityPath(gymId));
+      revalidatePath("/explore");
       if (
         validated.command.action === "class" ||
         validated.command.action === "cancel-class"
@@ -47,14 +48,14 @@ export async function saveGymWorkspaceAction(
       return {
         error:
           validated.command.action === "class"
-            ? "Reload the class to check its latest details. Times, fees, and instructors can’t change while there are confirmed reservations."
+            ? "Reload the activity to check its latest details. Confirmed reservations protect times, prices, instructors and event descriptions."
             : "This item changed. Reload the page before trying again.",
       };
     case "invalid":
       return {
         error:
           validated.command.action === "class"
-            ? "Review the class details. Choose a future start time in Berlin that occurs only once."
+            ? "Review the activity details. Choose a future start time in Berlin that occurs only once."
             : "Review these details and try again.",
       };
     case "signed-out":

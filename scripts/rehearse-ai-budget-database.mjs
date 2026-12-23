@@ -83,10 +83,10 @@ const retained = snapshot("postgres"),
 const target = thirtyDays
   ? "20261201000100_ai_budget_policy_validity.sql"
   : "20261128000200_ai_budget.sql";
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f < target)
   .sort();
-const migration = readFileSync("supabase/migrations/" + target, "utf8");
+const migration = readFileSync("supabase/migration-history/20261223000200/" + target, "utf8");
 function lintSchema(name, phase) {
   assert.ok(created.includes(name));
   const lintUrl = new URL(
@@ -189,7 +189,7 @@ try {
     docker(["createdb", "-U", "supabase_admin", "-O", "postgres", name]);
     query(name, infrastructure + "\nDROP SCHEMA app CASCADE;");
     for (const file of files)
-      query(name, readFileSync("supabase/migrations/" + file, "utf8"));
+      query(name, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
     if (mode === "upgrade") {
       query(name, readFileSync("supabase/seed.sql", "utf8"));
       const auth = randomUUID();

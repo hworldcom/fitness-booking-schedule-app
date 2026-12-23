@@ -1,5 +1,6 @@
 "use client";
 
+import { exploreGroupActivitiesHref } from "@/explore/contracts";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -789,7 +790,7 @@ function Conversation({
                 <Link href="/explore" onClick={onClose}>
                   Explore training
                 </Link>
-                <Link href="/events" onClick={onClose}>
+                <Link href={exploreGroupActivitiesHref} onClick={onClose}>
                   Find events
                 </Link>
                 <Link href="/sessions" onClick={onClose}>

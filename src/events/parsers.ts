@@ -1,19 +1,10 @@
 import {
   parseGroupSessionCommand,
-  parseGroupSessionResult,
   parsePublicGroupQuery,
   type GroupCursor,
-  type GroupSession,
 } from "@/domain/group-sessions";
-import type { EventCardPresentation } from "@/domain/event-banners";
-import { isPublicCoachPortraitUrl } from "@/domain/profile-images";
-import type {
-  EventDirectory,
-  EventDirectoryPage,
-  EventFilters,
-  EventSearch,
-} from "./contracts";
-import { eventQueryKey, parseEventFilters } from "./queries";
+import type { EventDirectory, EventSearch } from "./contracts";
+import { parseEventFilters } from "./queries";
 
 export function eventIdFromSlug(slug: string): string | null {
   if (!parsePublicGroupQuery({ action: "detail", args: { slug } })) return null;
@@ -60,57 +51,6 @@ export function parseEventDirectory(
     : null;
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value));
-}
-
-function presentation(
-  value: unknown,
-  session: GroupSession,
-): value is EventCardPresentation {
-  if (
-    !record(value) ||
-    Object.keys(value).sort().join() !==
-      "coachBanner,coachHref,eventBanner,portraitUrl"
-  )
-    return false;
-  const coachPath = `/coaches/${session.coach.slug}`;
-  if (
-    value.coachHref !== coachPath &&
-    !(
-      typeof value.coachHref === "string" &&
-      /^\/@[a-z][a-z0-9_]{2,29}$/.test(value.coachHref)
-    )
-  )
-    return false;
-  if (
-    value.portraitUrl !== null &&
-    !isPublicCoachPortraitUrl(value.portraitUrl)
-  )
-    return false;
-  return (["eventBanner", "coachBanner"] as const).every((key) => {
-    const image = value[key];
-    if (image === null) return true;
-    if (
-      !record(image) ||
-      Object.keys(image).sort().join() !== "height,url,width" ||
-      image.width !== 800 ||
-      image.height !== 300 ||
-      typeof image.url !== "string"
-    )
-      return false;
-    const prefix =
-      key === "eventBanner"
-        ? `/api/events/${session.slug}/banner/card?v=`
-        : `/api/coaches/${session.coach.slug}/website/banner/card?v=`;
-    return (
-      image.url.startsWith(prefix) &&
-      /^(0|[1-9]\d{0,9})$/.test(image.url.slice(prefix.length)) &&
-      Number(image.url.slice(prefix.length)) <= 2147483647
-    );
-  });
-}
-
 // Keep database microseconds when comparing cursor positions, including offsets.
 function instantMicros(at: string) {
   const fraction = at.match(/\.(\d{1,6})/)?.[1] ?? "";
@@ -124,61 +64,4 @@ export function compareEventCursors(a: GroupCursor, b: GroupCursor) {
   const timeA = instantMicros(a.at),
     timeB = instantMicros(b.at);
   return timeA < timeB ? -1 : timeA > timeB ? 1 : a.id.localeCompare(b.id);
-}
-
-export function parseEventDirectoryPage(
-  value: unknown,
-  filters: EventFilters,
-  after: GroupCursor | null,
-): EventDirectoryPage | null {
-  try {
-    if (
-      !record(value) ||
-      Object.keys(value).sort().join() !==
-        "page,presentations,queryKey,status" ||
-      value.status !== "ready" ||
-      value.queryKey !== eventQueryKey(filters) ||
-      !record(value.presentations)
-    )
-      return null;
-    const page = parseGroupSessionResult("public-list", value.page);
-    const ids = new Set<string>();
-    // GroupSession's established display projection rounds times to milliseconds;
-    // the separate authoritative cursor retains all six database fractional digits.
-    // Do not invent an ID order within a rounded millisecond.
-    let previousAt = after ? Date.parse(after.at) : -Infinity;
-    for (const session of page.items) {
-      if (
-        ids.has(session.id) ||
-        Date.parse(session.startsAt) < previousAt ||
-        !presentation(value.presentations[session.id], session)
-      )
-        return null;
-      if (session.status !== "open" && session.status !== "confirmed")
-        return null;
-      ids.add(session.id);
-      previousAt = Date.parse(session.startsAt);
-    }
-    if (Object.keys(value.presentations).some((id) => !ids.has(id)))
-      return null;
-    if (
-      page.nextCursor &&
-      (!page.items.length ||
-        page.nextCursor.id !== page.items.at(-1)!.id ||
-        Date.parse(page.nextCursor.at) !== previousAt ||
-        (after && compareEventCursors(page.nextCursor, after) <= 0))
-    )
-      return null;
-    return {
-      status: "ready",
-      queryKey: value.queryKey,
-      page,
-      presentations: value.presentations as Record<
-        string,
-        EventCardPresentation
-      >,
-    };
-  } catch {
-    return null;
-  }
 }

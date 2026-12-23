@@ -20,10 +20,10 @@ test("privacy notice is readable without JavaScript or an account", async ({
       "2026-12-22",
     );
     await expect(page.locator("#privacy-storage")).toContainText(
-      "optional Home and Work locations",
+      "coach favorites, a view preference and Home and Work locations",
     );
     await expect(page.locator("#privacy-storage")).toContainText(
-      "They do not sync across devices",
+      "MovX has retired those preferences",
     );
     await expect(
       page.getByText(/saved map pin’s coordinates to Geoapify/),

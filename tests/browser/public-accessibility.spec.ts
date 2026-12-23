@@ -79,15 +79,9 @@ test("public landmarks, headings, skip focus and touch controls fit every breakp
       );
       await expectTouchTargets(
         page.locator(
-          ".public-header a, .demo-strip button, .footer-contact, main input, main select, main button, main summary, main .button, .marketplace-discipline-chip, .compact-coach-link, main .text-link",
+          ".public-header a, .demo-strip button, .footer-contact, main input, main select, main button, main summary, main .button, .marketplace-discipline-chip, .explore-card-title, main .text-link",
         ),
       );
-      if (route === "/explore") {
-        const categories = page.locator(".explore-category-filter");
-        await categories.locator("summary").click();
-        await expectTouchTargets(categories.locator("input, button, summary"));
-        await categories.locator("summary").click();
-      }
       await expectNoOverflow(page);
     }
   }
@@ -116,97 +110,6 @@ test("the public preview dialog traps focus and restores its trigger", async ({
   await expect(trigger).toBeFocused();
 });
 
-test("reduced motion uses instant map-selection scrolling and keeps profile access", async ({
-  page,
-}, testInfo) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(() => {
-    const original = Element.prototype.scrollIntoView;
-    const behaviors: (ScrollBehavior | undefined)[] = [];
-    Object.assign(window, { selectionScrollBehaviors: behaviors });
-    Element.prototype.scrollIntoView = function (options) {
-      if (typeof options === "object") behaviors.push(options.behavior);
-      return original.call(this, options);
-    };
-  });
-  await page.route("https://tiles.openfreemap.org/**", (route) =>
-    route.fulfill({
-      json: {
-        version: 8,
-        sources: {},
-        layers: [
-          {
-            id: "background",
-            type: "background",
-            paint: { "background-color": "#edf2e8" },
-          },
-        ],
-      },
-    }),
-  );
-  await page.goto("/explore?view=list");
-  const cards = page.locator(".compact-coach-card.result");
-  test.skip(
-    (await cards.count()) === 0,
-    "Map selection requires a configured directory; covered by the isolated public fixtures.",
-  );
-  const card = cards.first();
-  const name = await card.locator("h3").innerText();
-  await card.getByRole("button", { name: `Show ${name} on the map` }).click();
-  if (testInfo.project.name === "mobile") {
-    await expect(page).toHaveURL(/view=map/);
-    await expect(page.locator(".explore-map-sheet > section")).toBeFocused();
-  }
-  const marker = page.locator(".location-map-marker").first();
-  await expect(marker).toBeVisible();
-  await marker.focus();
-  await page.keyboard.press("Enter");
-  if (testInfo.project.name === "desktop")
-    await expect(
-      page
-        .locator(".explore-map-list article")
-        .filter({ has: page.getByRole("heading", { name, exact: true }) }),
-    ).toBeFocused();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (window as unknown as { selectionScrollBehaviors: string[] })
-            .selectionScrollBehaviors.length,
-      ),
-    )
-    .toBeGreaterThan(0);
-  const behaviors = await page.evaluate(
-    () =>
-      (window as unknown as { selectionScrollBehaviors: string[] })
-        .selectionScrollBehaviors,
-  );
-  expect(behaviors).not.toContain("smooth");
-  expect(behaviors).toContain("instant");
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          document.activeElement!.getBoundingClientRect().top >=
-          document.querySelector(".public-header")!.getBoundingClientRect()
-            .bottom,
-      ),
-    )
-    .toBe(true);
-  const profileLink =
-    testInfo.project.name === "mobile"
-      ? page
-          .locator(".explore-map-sheet > section")
-          .getByRole("link", { name: "View profile", exact: true })
-      : page
-          .locator(".explore-map-list article")
-          .filter({ has: page.getByRole("heading", { name, exact: true }) })
-          .locator(".compact-coach-link");
-  await expect(profileLink).toBeVisible();
-  await expect(profileLink).toHaveAttribute("href", /^\/coaches\/[a-z0-9-]+$/);
-  await expectNoOverflow(page);
-});
-
 test("portraits failing before hydration retain initials and profile navigation", async ({
   page,
 }) => {
@@ -217,8 +120,10 @@ test("portraits failing before hydration retain initials and profile navigation"
     }
     await route.continue();
   });
-  await page.goto("/explore?view=list", { waitUntil: "domcontentloaded" });
-  const cards = page.locator(".coach-card-grid article");
+  await page.goto("/explore/communities?host=coach", {
+    waitUntil: "domcontentloaded",
+  });
+  const cards = page.locator(".explore-grid article");
   test.skip(
     (await cards.count()) === 0,
     "Portrait failure requires a configured directory; covered by the isolated public fixtures.",
@@ -226,7 +131,7 @@ test("portraits failing before hydration retain initials and profile navigation"
   const avatar = cards.first().locator(".avatar");
   await expect(avatar.locator("img")).toHaveCount(0);
   await expect(avatar).not.toBeEmpty();
-  const profile = cards.first().locator(".compact-coach-link");
+  const profile = cards.first().locator(".explore-card-title");
   const destination = await profile.getAttribute("href");
   await profile.focus();
   await page.keyboard.press("Enter");

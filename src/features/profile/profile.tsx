@@ -60,8 +60,8 @@ export function Profile({
           >
             {profileRequired ? "Complete profile" : "Go to sign-in"}
           </Link>
-          <Link href="/coming-soon" className="button secondary">
-            View early access
+          <Link href="/explore" className="button secondary">
+            Explore training
           </Link>
         </div>
       </section>
@@ -247,8 +247,8 @@ function ProfileAccessUnavailable() {
         <Link href="/sign-in" className="button dark">
           Check sign-in
         </Link>
-        <Link href="/coming-soon" className="button secondary">
-          View early access
+        <Link href="/explore" className="button secondary">
+          Explore training
         </Link>
       </div>
     </section>

@@ -10,7 +10,7 @@ import {
 } from "./lib/local-supabase-project.mjs";
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const migration = "20261027000400_coach_personal_website.sql";
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= migration)
   .sort();
 assert.equal(files.at(-1), migration);
@@ -67,7 +67,7 @@ try {
     created.push(db);
     query(db, infrastructure + "\nDROP SCHEMA app CASCADE;");
     for (const file of files.filter((f) => f < migration))
-      query(db, readFileSync("supabase/migrations/" + file, "utf8"));
+      query(db, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
     if (mode === "upgrade") {
       query(db, readFileSync("supabase/seed.sql", "utf8"));
       query(
@@ -82,7 +82,7 @@ try {
       );
     const before = verifiedDatabaseFingerprints(query(db, hashes));
     const authority = query(db, attrs);
-    query(db, readFileSync("supabase/migrations/" + migration, "utf8"));
+    query(db, readFileSync("supabase/migration-history/20261223000200/" + migration, "utf8"));
     assert.equal(
       verifiedDatabaseFingerprints(query(db, hashes)),
       before,

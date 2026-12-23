@@ -28,7 +28,6 @@ import {
   parseRegistrationEmail,
   type RegistrationEmailPayload,
 } from "./registration";
-import { trainingEmail, type TrainingEmailPayload } from "./training";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 import {
   parseCoachApplicationEmail,
@@ -50,7 +49,6 @@ export type EmailClaim = {
     | "booking"
     | "group"
     | "coach-application"
-    | "training"
     | "coach-approval"
     | "coach-invitation"
     | "registration"
@@ -64,7 +62,6 @@ export type MessageEmailPayload = {
 export type EmailPayload =
   | MessageEmailPayload
   | InvitationEmailPayload
-  | TrainingEmailPayload
   | CoachApprovalEmailPayload
   | CoachApplicationEmailPayload
   | RegistrationEmailPayload
@@ -394,7 +391,6 @@ export function createEmailTransport(
       "kind" in payload && payload.kind === "coach-application";
     const isGroup = "kind" in payload && payload.kind === "group";
     const isBooking = "kind" in payload && payload.kind === "booking";
-    const isTraining = "kind" in payload && payload.kind === "training";
     const email = isVerification
       ? verificationEmail(payload, config.siteUrl)
       : isRegistration
@@ -403,23 +399,21 @@ export function createEmailTransport(
           ? invitationEmail(payload, config.siteUrl)
           : isApproval
             ? coachApprovalEmail(payload, config.siteUrl)
-            : isTraining
-              ? trainingEmail(payload, config.siteUrl)
-              : isApplication
-                ? coachApplicationEmail(
-                    payload,
-                    config.siteUrl,
-                    config.reviewOrigin,
-                  )
-                : isGroup
-                  ? groupEmail(payload, config.siteUrl)
-                  : isBooking
-                    ? bookingEmail(payload, config.siteUrl)
-                    : messageEmail(
-                        payload as MessageEmailPayload,
-                        config.siteUrl,
-                      );
-    const key = `${isVerification ? "verification" : isRegistration ? "registration" : isInvitation ? "coach-invitation" : isApproval ? "coach-approval" : isTraining ? "training" : isApplication ? "coach-application" : isGroup ? "group" : isBooking ? "booking" : "message"}-notice/${payload.id}`;
+            : isApplication
+              ? coachApplicationEmail(
+                  payload,
+                  config.siteUrl,
+                  config.reviewOrigin,
+                )
+              : isGroup
+                ? groupEmail(payload, config.siteUrl)
+                : isBooking
+                  ? bookingEmail(payload, config.siteUrl)
+                  : messageEmail(
+                      payload as MessageEmailPayload,
+                      config.siteUrl,
+                    );
+    const key = `${isVerification ? "verification" : isRegistration ? "registration" : isInvitation ? "coach-invitation" : isApproval ? "coach-approval" : isApplication ? "coach-application" : isGroup ? "group" : isBooking ? "booking" : "message"}-notice/${payload.id}`;
     const local = config.transport === "mailpit";
     const body = local
       ? {

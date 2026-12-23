@@ -542,20 +542,14 @@
   font-weight: 700;
 }
 
-.gym-community-command,
-.gym-message-composer {
+.gym-community-command {
   display: grid;
   gap: 7px;
   min-width: 0;
   justify-items: start;
 }
 
-.gym-message-composer .coach-field {
-  width: 100%;
-}
-
-.gym-engagement-list,
-.gym-private-messages {
+.gym-engagement-list {
   display: grid;
   gap: 10px;
   margin: 0;
@@ -571,25 +565,6 @@
   gap: 10px;
   padding-block: 9px;
   border-bottom: 1px solid var(--gym-line);
-}
-
-.gym-private-messages li {
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--gym-wash);
-  overflow-wrap: anywhere;
-}
-
-.gym-private-messages li[data-own="true"] {
-  background: #f0f8d8;
-}
-.gym-private-messages p {
-  white-space: pre-wrap;
-}
-.gym-private-messages time,
-.gym-engagement-list time {
-  font-size: 0.78rem;
-  color: var(--gym-muted);
 }
 
 @media (max-width: 550px) {

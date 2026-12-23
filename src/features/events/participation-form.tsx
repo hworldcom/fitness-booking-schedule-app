@@ -1,7 +1,11 @@
 "use client";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
-import type { GroupRegistration, GroupSession } from "@/domain/group-sessions";
+import {
+  isCoachGroupClass,
+  type GroupRegistration,
+  type GroupSession,
+} from "@/domain/group-sessions";
 import { submitGroupParticipationAction } from "@/app/events/actions";
 import { registrationStatus, unavailableJoinReason } from "./event-contract";
 
@@ -21,7 +25,8 @@ export function ParticipationForm({
   const active =
     registration?.status === "active" || registration?.status === "pending";
   const mayWithdraw = active && registration.canWithdraw;
-  const mayJoin = !history && !active && session.canJoin;
+  const mayJoin =
+    !history && !active && session.canJoin && !isCoachGroupClass(session);
   return (
     <div className="event-participation">
       {!history && <h2>Your place</h2>}

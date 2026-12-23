@@ -320,7 +320,7 @@ test("cancellation propagates and ignores a response completed after its request
 
 test("location providers stay isolated behind the location module", () => {
   const explore = readFileSync(
-    path.join(root, "src/features/coaches/coach-explore-results.tsx"),
+    path.join(root, "src/features/public-explore/explore.tsx"),
     "utf8",
   );
   const picker = readFileSync(

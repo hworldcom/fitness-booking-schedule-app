@@ -21,6 +21,7 @@ import {
 } from "@/auth/return-to";
 import { AssistantEntry } from "@/assistant/client/assistant-provider";
 import { isPublicCoachProfilePath } from "@/domain/coach-public-url";
+import { GUIDE_PATHS, HOW_IT_WORKS_PATH } from "@/domain/public-guides";
 import { isNavigationHrefActive } from "@/domain/workspace-navigation";
 import { HeaderAccountControl } from "./header-account-control";
 import { NotificationBell } from "./notification-bell";
@@ -29,6 +30,7 @@ import { Brand } from "./ui";
 const browseLinks = [
   { href: "/explore", label: "Explore" },
   { href: "/create-community", label: "Create a community" },
+  { href: HOW_IT_WORKS_PATH, label: "How it works", exact: true },
 ];
 
 type PublicHeaderProps = {
@@ -53,42 +55,52 @@ function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
 function PublicNavigation({ pathname }: { pathname: string }) {
   return (
     <nav className="public-navigation" aria-label="Public navigation">
-      {browseLinks.map(({ href, label }) => (
-        <Link
-          key={href}
-          href={href}
-          prefetch={false}
-          aria-current={
-            isNavigationHrefActive(pathname, href) ? "page" : undefined
-          }
-        >
-          {label}
-        </Link>
-      ))}
+      {browseLinks.map(({ href, label, exact }) => {
+        const active = exact
+          ? pathname === href
+          : isNavigationHrefActive(pathname, href);
+        return (
+          <Link
+            key={href}
+            href={href}
+            prefetch={false}
+            aria-current={active ? "page" : undefined}
+          >
+            {label}
+          </Link>
+        );
+      })}
       <details className="public-partner-menu" onKeyDown={closeOnEscape}>
         <summary>
           For gyms &amp; coaches <ChevronDown size={16} aria-hidden="true" />
         </summary>
         <div className="public-partner-options">
-          {/* Native fragment navigation focuses the guide section. */}
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/how-it-works#gyms">
+          <Link
+            href={GUIDE_PATHS.gyms}
+            aria-current={pathname === GUIDE_PATHS.gyms ? "page" : undefined}
+          >
             <Building2 size={22} aria-hidden="true" />
             <span>
               <strong>Gyms &amp; studios</strong>
-              <small>Learn how to list your gym in Communities.</small>
+              <small>
+                Manage your class schedule, events and reservations.
+              </small>
             </span>
             <ArrowRight size={17} aria-hidden="true" />
-          </a>
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/how-it-works#coaches">
+          </Link>
+          <Link
+            href={GUIDE_PATHS.coaches}
+            aria-current={pathname === GUIDE_PATHS.coaches ? "page" : undefined}
+          >
             <UserRound size={22} aria-hidden="true" />
             <span>
-              <strong>Private coaches</strong>
-              <small>Offer private training and manage session requests.</small>
+              <strong>Coaches</strong>
+              <small>
+                Share a booking page for private training and events.
+              </small>
             </span>
             <ArrowRight size={17} aria-hidden="true" />
-          </a>
+          </Link>
         </div>
       </details>
     </nav>

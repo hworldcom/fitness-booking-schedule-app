@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { gymChatHref } from "@/domain/gym-chat";
 import { signInHref } from "@/auth/return-to";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 import { GYM_APPLICATION_PATH, gymCommunityPath } from "@/domain/gym-community";
@@ -12,6 +14,7 @@ import {
 } from "@/domain/gym-workspace";
 import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
 import { GymClassRow } from "@/features/communities/gym-listing";
+import { CampaignOverview } from "@/features/marketing/campaign-overview";
 import { GymEngagementWorkspace } from "@/app/gym-workspace/engagement-ui";
 import {
   CopyGymInvitation,
@@ -43,7 +46,7 @@ type WorkspaceProps = {
   edit: string | null;
   roster: readonly { id: string; name: string }[] | null;
   create: boolean;
-  member: string | null;
+  createEvent: boolean;
 };
 
 function gymWorkspaceSection({
@@ -53,13 +56,13 @@ function gymWorkspaceSection({
   edit,
   roster,
   create,
-  member,
+  createEvent,
 }: WorkspaceProps) {
   const save = () =>
     saveGymWorkspaceAction.bind(null, scope, gym.id, randomUUID(), view);
   switch (view) {
     case "community":
-      return <GymEngagementWorkspace id={gym.id} member={member} />;
+      return <GymEngagementWorkspace id={gym.id} />;
     case "team": {
       const newMemberId = randomUUID();
       return (
@@ -134,11 +137,17 @@ function gymWorkspaceSection({
     case "activities": {
       const current = gym.classes.find((item) => item.id === edit);
       const classId = current?.id ?? randomUUID();
+      const kind = current
+        ? (current.kind ?? "class")
+        : createEvent
+          ? "event"
+          : "class";
+      const activities = gymWorkspacePath("activities");
       return (
         <div className="gym-workspace-stack">
           {gym.team.length === 0 ? (
             <section className="gym-workspace-card">
-              <p>Add an instructor in Team before creating a gym class.</p>
+              <p>Add an instructor in Team before creating a class or event.</p>
               <Link
                 className="gym-action primary"
                 href={gymWorkspacePath("team")}
@@ -149,19 +158,46 @@ function gymWorkspaceSection({
           ) : current?.cancelledAt ? (
             <section className="gym-workspace-card">
               <h2>{current.name}</h2>
-              <p>This class has been cancelled.</p>
+              <p>This {kind} has been cancelled.</p>
             </section>
           ) : (
             <section className="gym-workspace-card">
+              {!current && (
+                <nav aria-label="Create gym activity" className="gym-actions">
+                  <Link
+                    className="gym-action"
+                    href={activities}
+                    aria-current={kind === "class" ? "page" : undefined}
+                  >
+                    Class
+                  </Link>
+                  <Link
+                    className="gym-action"
+                    href={`${activities}&kind=event`}
+                    aria-current={kind === "event" ? "page" : undefined}
+                  >
+                    Event
+                  </Link>
+                </nav>
+              )}
               <h2>
-                {current ? `Edit ${current.name}` : "Create a group class"}
+                {current
+                  ? `Edit ${current.name}`
+                  : kind === "event"
+                    ? "Create an event"
+                    : "Create a group class"}
               </h2>
               <GymClassForm
-                key={current ? `${current.id}:${current.revision}` : classId}
+                key={
+                  current
+                    ? `${current.id}:${current.revision}`
+                    : `${kind}:${classId}`
+                }
                 save={save()}
                 id={classId}
                 item={current}
                 team={gym.team}
+                kind={kind}
               />
             </section>
           )}
@@ -170,7 +206,8 @@ function gymWorkspaceSection({
               <h2>Confirmed attendees</h2>
               {roster === null ? (
                 <p role="status">
-                  We couldn’t verify the roster. Reload this class to try again.
+                  We couldn’t verify the roster. Reload this {kind} to try
+                  again.
                 </p>
               ) : roster.length ? (
                 <ul>
@@ -184,14 +221,14 @@ function gymWorkspaceSection({
               {roster && roster.length > 0 && (
                 <p>
                   To change the booked time, instructor or price, cancel this
-                  class and create a new one.
+                  {kind} and create a new one.
                 </p>
               )}
               <details>
-                <summary>Cancel class</summary>
+                <summary>Cancel {kind}</summary>
                 <p>
-                  Confirmed spots will be cancelled and the class will disappear
-                  from your public schedule.
+                  Confirmed spots will be cancelled and the {kind} will be
+                  removed from your public profile.
                 </p>
                 <GymSaveForm
                   save={save()}
@@ -200,33 +237,41 @@ function gymWorkspaceSection({
                   revision={current.revision}
                 >
                   <button className="gym-action" type="submit">
-                    Confirm class cancellation
+                    Confirm {kind} cancellation
                   </button>
                 </GymSaveForm>
               </details>
             </section>
           )}
-          <section className="gym-workspace-card">
-            <h2>Upcoming classes</h2>
-            {gym.classes.length === 0 && <p>No classes scheduled.</p>}
-            <ul className="gym-listing-rows">
-              {gym.classes.map((item) => (
-                <li className="gym-listing-row" key={item.id}>
-                  <GymClassRow item={item} />
-                  <Link
-                    className="gym-action"
-                    href={`${gymWorkspacePath("activities")}&edit=${item.id}`}
-                  >
-                    {item.cancelledAt
-                      ? "View cancelled class"
-                      : item.published
-                        ? "Manage class"
-                        : "Edit draft"}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
+          {(["class", "event"] as const).map((listingKind) => {
+            const listings = gym.classes.filter(
+              (item) => (item.kind ?? "class") === listingKind,
+            );
+            const plural = listingKind === "event" ? "events" : "classes";
+            return (
+              <section className="gym-workspace-card" key={listingKind}>
+                <h2>Upcoming {plural}</h2>
+                {listings.length === 0 && <p>No {plural} scheduled.</p>}
+                <ul className="gym-listing-rows">
+                  {listings.map((item) => (
+                    <li className="gym-listing-row" key={item.id}>
+                      <GymClassRow item={item} />
+                      <Link
+                        className="gym-action"
+                        href={`${gymWorkspacePath("activities")}&edit=${item.id}`}
+                      >
+                        {item.cancelledAt
+                          ? `View cancelled ${listingKind}`
+                          : item.published
+                            ? `Manage ${listingKind}`
+                            : "Edit draft"}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
         </div>
       );
     }
@@ -349,20 +394,7 @@ function gymWorkspaceSection({
         </div>
       );
     case "marketing":
-      return (
-        <section className="gym-workspace-card">
-          <h2>Share your gym</h2>
-          {gym.published ? (
-            <Link className="gym-action" href={gymCommunityPath(gym.id)}>
-              Open public gym
-            </Link>
-          ) : (
-            <Link className="gym-action" href={GYM_APPLICATION_PATH}>
-              Manage publication
-            </Link>
-          )}
-        </section>
-      );
+      return <CampaignOverview host="gym" />;
   }
 }
 
@@ -374,11 +406,22 @@ export default async function Page({
     edit?: string | string[];
     create?: string | string[];
     member?: string | string[];
+    kind?: string | string[];
   }>;
 }) {
   const query = await searchParams;
   const view = GYM_VIEWS.find((item) => item === query.view) ?? "activities";
   const edit = typeof query.edit === "string" ? query.edit : null;
+  const createEvent = view === "activities" && query.kind === "event";
+  const member =
+    view === "community" &&
+    typeof query.member === "string" &&
+    isCanonicalUuid(query.member)
+      ? query.member.toLowerCase()
+      : null;
+  const workspaceHref = member
+    ? `${gymWorkspacePath(view)}&member=${member}`
+    : `${gymWorkspacePath(view)}${createEvent ? "&kind=event" : ""}`;
   const result = await currentGymWorkspace(
     view === "activities" ? (edit ?? undefined) : undefined,
   );
@@ -399,9 +442,9 @@ export default async function Page({
           className="button secondary"
           href={
             signedOut
-              ? signInHref(gymWorkspacePath(view))
+              ? signInHref(workspaceHref)
               : unavailable
-                ? gymWorkspacePath(view)
+                ? workspaceHref
                 : GYM_APPLICATION_PATH
           }
         >
@@ -415,6 +458,7 @@ export default async function Page({
     );
   }
   const { workspace: gym, actorIdentity, scope, roster } = result.value;
+  if (member) redirect(gymChatHref(gym.id, member));
   return (
     <MembershipDirectoryAccess
       subject={result.actor.authUserId}
@@ -454,10 +498,7 @@ export default async function Page({
             edit,
             roster,
             create: query.create === "1",
-            member:
-              typeof query.member === "string" && isCanonicalUuid(query.member)
-                ? query.member
-                : null,
+            createEvent,
           })}
         </div>
       </section>

@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { CalendarDays, Clock, CreditCard } from "lucide-react";
 import { supabasePublicConfig } from "@/auth/config";
 import { gymCommunityPath } from "@/domain/gym-community";
+import { gymClassPath } from "@/domain/gym-workspace";
+import "@/features/activities/public-activity-list.css";
+import { PublicActivityList } from "@/features/activities/public-activity-list";
 import { PublicWebsiteShare } from "@/features/coaches/website/public-website-controls";
 import { GymClassSchedule } from "@/features/communities/gym-class-schedule";
 import { GymProfileEngagement } from "@/app/gym-workspace/engagement-ui";
@@ -79,7 +82,7 @@ export default async function Page({
       </nav>
       {schedule.status === "unavailable" ? (
         <p id="gym-classes" role="status" tabIndex={-1}>
-          We couldn’t verify the class schedule and private appointments.{" "}
+          We couldn’t verify this gym’s schedule, events or appointments.{" "}
           <Link href={gymCommunityPath(gym.id)}>Try again</Link>.
         </p>
       ) : (
@@ -109,6 +112,21 @@ export default async function Page({
               </div>
             ) : (
               <p>No private appointments listed.</p>
+            )}
+          </section>
+          <section aria-labelledby="gym-events">
+            <h2 id="gym-events">Events</h2>
+            {schedule.activities.events?.length ? (
+              <PublicActivityList
+                items={schedule.activities.events.map((event) => ({
+                  href: gymClassPath(gym.id, event.id),
+                  title: event.name,
+                  startsAt: event.startsAt,
+                  priceCents: event.amountCents,
+                }))}
+              />
+            ) : (
+              <p>No upcoming events.</p>
             )}
           </section>
         </>

@@ -212,13 +212,13 @@ try {
     .click();
   report("bounded owner inventory, canonical cursor and first-page recovery");
   const create = page.locator(".coach-activities-heading summary");
-  const classOption = page.getByRole("link", { name: /^Class\b/ });
+  const privateOption = page.getByRole("link", { name: /^Private session\b/ });
   const eventOption = page.getByRole("link", { name: /^Event\b/ });
   const sidebar = page.getByRole("navigation", {
     name: "Main navigation",
     exact: true,
   });
-  const sidebarCreate = sidebar.getByLabel("Create a class or event");
+  const sidebarCreate = sidebar.getByLabel("Create an activity");
   assert.equal(
     await sidebar.getByRole("link").first().innerText(),
     "Activities",
@@ -233,7 +233,7 @@ try {
   await page.keyboard.press("Tab");
   assert.equal(
     await sidebar
-      .getByRole("link", { name: "Class", exact: true })
+      .getByRole("link", { name: /^Private session\b/ })
       .evaluate((link) => link === document.activeElement),
     true,
   );
@@ -286,11 +286,11 @@ try {
   );
   await create.waitFor();
   assert.equal(await create.locator(".lucide-plus").count(), 1);
-  assert.equal(await classOption.isVisible(), false);
+  assert.equal(await privateOption.isVisible(), false);
   await create.press("Enter");
   await page.keyboard.press("Tab");
   assert.equal(
-    await classOption.evaluate((link) => link === document.activeElement),
+    await privateOption.evaluate((link) => link === document.activeElement),
     true,
   );
   assert.equal(
@@ -298,7 +298,7 @@ try {
     "/coach/events/new?kind=event",
   );
   await page.keyboard.press("Escape");
-  assert.equal(await classOption.isVisible(), false);
+  assert.equal(await privateOption.isVisible(), false);
   assert.equal(
     await create.evaluate((summary) => summary === document.activeElement),
     true,
@@ -306,13 +306,13 @@ try {
   await create.press("Enter");
   await page.screenshot({ path: path.join(output, "activities-desktop.png") });
   await sidebarCreate.press("Enter");
-  await sidebar.getByRole("link", { name: "Class", exact: true }).click();
-  await page.waitForURL(/draftId=.*&kind=class$/);
+  await sidebar.getByRole("link", { name: "Event", exact: true }).click();
+  await page.waitForURL(/draftId=.*&kind=event$/);
   const newPath = new URL(page.url()).pathname + new URL(page.url()).search;
-  await page.getByRole("heading", { name: "Create a group class" }).waitFor();
+  await page.getByRole("heading", { name: "Create an event" }).waitFor();
   await expectFullScreenEditor();
   const className = page.getByLabel("Session title", { exact: true });
-  assert.equal(await className.getAttribute("placeholder"), "Enter class name");
+  assert.equal(await className.getAttribute("placeholder"), "Enter event name");
   const cover = page.locator(".session-creation-preview-cover");
   const [nameBox, coverBox] = await Promise.all([
     className.boundingBox(),
@@ -324,7 +324,7 @@ try {
     .getByText("Save a draft to add your photo.", { exact: true })
     .waitFor();
   await page.screenshot({
-    path: path.join(output, "create-class-desktop.png"),
+    path: path.join(output, "create-event-desktop.png"),
     fullPage: true,
   });
   await page
@@ -438,7 +438,7 @@ try {
     "Practice the basics at your own pace.",
   );
   report(
-    "Class AI choices work by keyboard, leave the parent form intact, require experience, and preview/apply/undo the exact fixture response",
+    "Event AI choices work by keyboard, leave the parent form intact, require experience, and preview/apply/undo the exact fixture response",
   );
   await page
     .getByLabel("Description", { exact: true })
@@ -754,7 +754,9 @@ try {
   );
   await page.setViewportSize({ width: 375, height: 900 });
   await open("/coach/events/new?kind=class");
-  await page.getByRole("heading", { name: "Create a group class" }).waitFor();
+  await page.waitForURL(base + "/coach/events");
+  await open("/coach/events/new?kind=event");
+  await page.getByRole("heading", { name: "Create an event" }).waitFor();
   await page
     .getByRole("button", { name: "Edit session", exact: true })
     .waitFor();
@@ -774,14 +776,10 @@ try {
   );
   await page
     .getByLabel("Session title", { exact: true })
-    .fill("Mobile fixture class");
+    .fill("Mobile fixture event");
   await expand("Date & time");
-  await page.locator('select[name="recurrenceMode"]').selectOption("weekly");
-  await page.getByLabel("Last date in the series").fill("2027-08-20");
-  const tuesday = page.getByRole("checkbox", { name: "Tue" });
-  await tuesday.check();
-  const weekdayBox = await tuesday.boundingBox();
-  assert.ok(weekdayBox && weekdayBox.height <= 20);
+  assert.equal(await page.locator('select[name="recurrenceMode"]').count(), 0);
+  await page.getByLabel("Starts at", { exact: true }).fill("2027-08-20T19:00");
   const previewButton = page.getByRole("button", {
     name: "Booking preview",
     exact: true,
@@ -792,14 +790,14 @@ try {
     name: "Booking page preview",
   });
   await mobilePreview
-    .getByRole("heading", { name: "Mobile fixture class" })
+    .getByRole("heading", { name: "Mobile fixture event" })
     .waitFor();
   assert.equal(
     await page.getByLabel("Session title", { exact: true }).isVisible(),
     false,
   );
   await page.screenshot({
-    path: path.join(output, "create-class-mobile-preview.png"),
+    path: path.join(output, "create-event-mobile-preview.png"),
     fullPage: true,
   });
   await page
@@ -807,19 +805,15 @@ try {
     .press("Enter");
   assert.equal(
     await page.getByLabel("Session title", { exact: true }).inputValue(),
-    "Mobile fixture class",
+    "Mobile fixture event",
   );
   assert.equal(
-    await page.getByLabel("Last date in the series").inputValue(),
-    "2027-08-20",
-  );
-  assert.equal(
-    await page.getByRole("checkbox", { name: "Tue" }).isChecked(),
-    true,
+    await page.locator('input[name="startsAt"]').inputValue(),
+    "2027-08-20T19:00",
   );
   assert.equal(await mobilePreview.isVisible(), false);
   await page.screenshot({
-    path: path.join(output, "create-class-mobile-edit.png"),
+    path: path.join(output, "create-event-mobile-edit.png"),
     fullPage: true,
   });
   await open();

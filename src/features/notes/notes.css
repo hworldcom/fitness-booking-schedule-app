@@ -37,12 +37,6 @@
 .notes-tabs {
   margin: 0 0 1.5rem;
 }
-.notes-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  gap: 1.3rem;
-  align-items: start;
-}
 .note-panel,
 .note-card,
 .note-compose {
@@ -297,9 +291,6 @@
   color: #516744;
 }
 @media (max-width: 760px) {
-  .notes-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .notes-heading {
     flex-direction: column;
   }

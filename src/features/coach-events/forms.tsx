@@ -4,7 +4,6 @@ import {
   AlignLeft,
   CalendarDays,
   ImageIcon,
-  Layers,
   MapPin,
   Tag,
   UsersRound,
@@ -27,7 +26,6 @@ import {
   type DraftFormState,
   type DraftValues,
   berlinLocalInstant,
-  berlinLocalInput,
   submittedDraftValues,
 } from "./contract";
 import type { CoachEventContext } from "@/events/contracts";
@@ -41,7 +39,6 @@ import {
 } from "@/features/session-types/session-creation-layout";
 import { EventBannerEditor } from "./banner-editor";
 import { SessionDescriptionTools } from "@/features/session-types/session-description-tools";
-import { GROUP_DEADLINE_HOURS } from "@/domain/group-recurrence";
 
 const subscribeToHydration = () => () => {};
 
@@ -75,23 +72,15 @@ export function CoachEventDraftForm({
   context,
   initial,
   permalink,
-  sessionType,
-  kind,
   banner,
 }: {
   id: string;
-  sessionType?: import("@/domain/session-types").SessionType | null;
-  kind?: "class" | "event";
   banner?: EventBannerResult;
   revision: number | null;
   context: CoachEventContext;
   initial: DraftValues;
   permalink: string;
 }) {
-  const [selectedType, setSelectedType] = useState(sessionType?.id ?? "");
-  const type =
-    context.sessionTypes?.find((t) => t.id === selectedType) ??
-    (sessionType?.id === selectedType ? sessionType : null);
   const [state, action, submitting] = useActionState<DraftFormState, FormData>(
     saveCoachEventDraftAction,
     { issue: null },
@@ -111,10 +100,6 @@ export function CoachEventDraftForm({
       ? ("community" as const)
       : ("everyone" as const),
   );
-  const [weekly, setWeekly] = useState(initial.recurrenceMode === "weekly");
-  const [weekdays, setWeekdays] = useState(
-    () => initial.recurrenceWeekdays?.split(",") ?? [],
-  );
   const descriptionField = useRef<HTMLTextAreaElement>(null);
   const [changed, setChanged] = useState<DraftValues | null>(null);
   const preview = changed ?? values;
@@ -130,12 +115,6 @@ export function CoachEventDraftForm({
       timeStyle: "short",
     }).format(new Date(startsAt));
   const creating = revision === null;
-  const label = kind === "event" ? "Event" : "Class";
-  const noun = label.toLowerCase();
-  const savedTypes =
-    context.sessionTypes?.filter(
-      (item) => item.format === "group" && !item.archived,
-    ) ?? [];
   const booking = preview.maximumParticipants
     ? `${preview.minimumParticipants}–${preview.maximumParticipants} participants · ${Number(preview.price) === 0 ? "Free" : `€${preview.price} per person`}`
     : undefined;
@@ -190,7 +169,6 @@ export function CoachEventDraftForm({
       >
         <SessionCreationControls
           format="group"
-          groupLabel={label}
           locked={!!state.pending}
           hasChanges={!!changed}
           showFormats={creating}
@@ -241,7 +219,7 @@ export function CoachEventDraftForm({
               required
               minLength={3}
               maxLength={120}
-              placeholder={`Enter ${noun} name`}
+              placeholder="Enter event name"
               defaultValue={values.title}
             />
           </label>
@@ -320,79 +298,10 @@ export function CoachEventDraftForm({
           </label>
           <SessionCreationDisclosure
             title="Date & time"
-            summary={
-              timing
-                ? weekly
-                  ? `Weekly from ${timing}`
-                  : timing
-                : "Set the schedule and registration deadline"
-            }
+            summary={timing ?? "Set the schedule and registration deadline"}
             icon={CalendarDays}
             open={sectionsOpen}
           >
-            {context.supportsRecurring && kind !== "event" && (
-              <label>
-                Schedule
-                <select
-                  name="recurrenceMode"
-                  value={weekly ? "weekly" : "once"}
-                  onChange={(event) =>
-                    setWeekly(event.target.value === "weekly")
-                  }
-                >
-                  <option value="once">One-time</option>
-                  <option value="weekly">Recurring</option>
-                </select>
-              </label>
-            )}
-            {weekly && (
-              <>
-                <fieldset className="session-creation-weekdays">
-                  <legend>Repeat weekly on</legend>
-                  <input
-                    type="hidden"
-                    name="recurrenceWeekdays"
-                    value={weekdays.join(",")}
-                  />
-                  {[
-                    ["1", "Mon"],
-                    ["2", "Tue"],
-                    ["3", "Wed"],
-                    ["4", "Thu"],
-                    ["5", "Fri"],
-                    ["6", "Sat"],
-                    ["7", "Sun"],
-                  ].map(([day, label]) => (
-                    <label key={day}>
-                      <input
-                        type="checkbox"
-                        checked={weekdays.includes(day)}
-                        onChange={(event) => {
-                          setWeekdays(
-                            event.target.checked
-                              ? [...weekdays, day].sort()
-                              : weekdays.filter((value) => value !== day),
-                          );
-                        }}
-                      />{" "}
-                      {label}
-                    </label>
-                  ))}
-                </fieldset>
-                <label>
-                  Last date in the series
-                  <input
-                    name="recurrenceUntil"
-                    type="date"
-                    required
-                    defaultValue={values.recurrenceUntil ?? ""}
-                  />
-                  <small>
-                    Choose an end date within 12 weeks of the first class.
-                  </small>
-                </label>
-              </>
-            )}
             <p className="coach-event-hint">
               All times use Europe/Berlin. Choose a decision deadline before the
               session starts. Times skipped or repeated when clocks change
@@ -418,42 +327,21 @@ export function CoachEventDraftForm({
                 />
               </label>
             </div>
-            {weekly ? (
-              <label>
-                Registration closes before each class
-                <input type="hidden" name="decisionDeadlineAt" value="" />
-                <select
-                  name="recurrenceLead"
-                  defaultValue={values.recurrenceLead ?? "6"}
-                >
-                  {GROUP_DEADLINE_HOURS.map((hours) => (
-                    <option key={hours} value={hours}>
-                      {hours === 1 ? "1 hour before" : `${hours} hours before`}
-                    </option>
-                  ))}
-                </select>
-                <small>
-                  Athletes choose a date. You approve requests and confirm each
-                  class separately.
-                </small>
-              </label>
-            ) : (
-              <label>
-                Coach decision deadline
-                <input
-                  type="datetime-local"
-                  name="decisionDeadlineAt"
-                  aria-label="Coach decision deadline"
-                  aria-describedby="coach-event-deadline-help"
-                  required
-                  defaultValue={values.decisionDeadlineAt}
-                />
-                <small id="coach-event-deadline-help">
-                  Without your explicit confirmation before this time, the
-                  session becomes Not confirmed.
-                </small>
-              </label>
-            )}
+            <label>
+              Coach decision deadline
+              <input
+                type="datetime-local"
+                name="decisionDeadlineAt"
+                aria-label="Coach decision deadline"
+                aria-describedby="coach-event-deadline-help"
+                required
+                defaultValue={values.decisionDeadlineAt}
+              />
+              <small id="coach-event-deadline-help">
+                Without your explicit confirmation before this time, the session
+                becomes Not confirmed.
+              </small>
+            </label>
           </SessionCreationDisclosure>
           <SessionCreationDisclosure
             title="Participants & price"
@@ -505,93 +393,10 @@ export function CoachEventDraftForm({
               </small>
             </label>
           </SessionCreationDisclosure>
-          {(savedTypes.length > 0 || sessionType) && (
-            <SessionCreationDisclosure
-              title="Reusable session type"
-              summary={type?.name ?? "Optional · start from a saved type"}
-              icon={Layers}
-              open={sectionsOpen}
-            >
-              <label>
-                Session type
-                <select
-                  name="sessionTypeId"
-                  value={selectedType}
-                  onChange={(e) => setSelectedType(e.target.value)}
-                >
-                  <option value="">Custom group · no type</option>
-                  {savedTypes.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} · {t.durationMinutes} min
-                      {!t.bookable ? " · Coach draft only" : ""}
-                    </option>
-                  ))}
-                  {sessionType?.archived && (
-                    <option value={sessionType.id}>
-                      {sessionType.name} · Removed
-                    </option>
-                  )}
-                </select>
-              </label>
-              <input
-                type="hidden"
-                name="sessionTypeRevision"
-                value={type?.revision ?? ""}
-              />
-              {type && (
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={(e) => {
-                    const form = e.currentTarget.form;
-                    if (!form) return;
-                    const set = (name: string, value: string) => {
-                      const field = form.elements.namedItem(name);
-                      if (
-                        field instanceof HTMLInputElement ||
-                        field instanceof HTMLTextAreaElement ||
-                        field instanceof HTMLSelectElement
-                      )
-                        field.value = value;
-                    };
-                    set("title", type.name);
-                    set("description", type.description);
-                    if (type.defaultLocationId)
-                      set("locationId", type.defaultLocationId);
-                    const start = form.elements.namedItem("startsAt");
-                    if (start instanceof HTMLInputElement) {
-                      const instant = berlinLocalInstant(start.value);
-                      if (instant)
-                        set(
-                          "endsAt",
-                          berlinLocalInput(
-                            new Date(
-                              Date.parse(instant) +
-                                type.durationMinutes * 60000,
-                            ).toISOString(),
-                          ),
-                        );
-                    }
-                    setChanged(submittedDraftValues(new FormData(form)));
-                  }}
-                >
-                  Use type defaults
-                </button>
-              )}
-              {type && (
-                <p>
-                  Prefills title, description and default venue. Choose a start
-                  first to prefill the {type.durationMinutes}-minute end.
-                  Capacity, deadline and publication remain subject to
-                  validation.
-                </p>
-              )}
-            </SessionCreationDisclosure>
-          )}
         </fieldset>
         <footer
           className="coach-event-editor-footer session-creation-submit"
-          aria-label={`${label} actions`}
+          aria-label="Event actions"
         >
           <div className="coach-event-actions coach-event-editor-actions">
             {state.pending ? (
@@ -603,13 +408,7 @@ export function CoachEventDraftForm({
                 <Submit value="draft" secondary>
                   Save draft
                 </Submit>
-                <Submit
-                  value="submit"
-                  disabled={
-                    !context.canPublish ||
-                    Boolean(type && (!type.bookable || type.archived))
-                  }
-                >
+                <Submit value="submit" disabled={!context.canPublish}>
                   Publish
                 </Submit>
               </>
@@ -618,13 +417,13 @@ export function CoachEventDraftForm({
           </div>
         </footer>
         <p className="coach-event-editor-note">
-          Publishing opens registration and reserves the time. Confirm each{" "}
-          {weekly ? "date" : "session"} separately.
+          Publishing opens registration and reserves the time. Confirm the
+          event separately after reviewing requests.
         </p>
       </div>
       <SessionCreationPreview
         id={previewId}
-        kind={label}
+        kind="Event"
         title={preview.title}
         description={preview.description}
         venue={venue?.name}

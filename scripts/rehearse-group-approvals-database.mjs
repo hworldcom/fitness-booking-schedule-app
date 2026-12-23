@@ -9,7 +9,7 @@ import {
 
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const migration = "20261024000100_group_registration_approvals.sql";
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= migration)
   .sort();
 assert.equal(files.at(-1), migration);
@@ -66,7 +66,7 @@ try {
     created.push(database);
     query(database, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
     for (const file of files.filter((f) => f < migration))
-      query(database, readFileSync(`supabase/migrations/${file}`, "utf8"));
+      query(database, readFileSync(`supabase/migration-history/20261223000200/${file}`, "utf8"));
     query(database, readFileSync("supabase/seed.sql", "utf8"));
     if (mode === "upgrade") {
       const historical = `insert into app.coach_group_sessions(id,run_id,coach_profile_id,slug,title,description,discipline,intended_level,training_location_id,venue_snapshot,starts_at,ends_at,decision_deadline_at,minimum_participants,maximum_participants,price_cents,status,published_at,created_at)
@@ -97,7 +97,7 @@ try {
         () =>
           query(
             database,
-            readFileSync(`supabase/migrations/${migration}`, "utf8"),
+            readFileSync(`supabase/migration-history/20261223000200/${migration}`, "utf8"),
           ),
         /MOV-77 requires reviewed empty registration history/,
       );
@@ -115,7 +115,7 @@ try {
         () =>
           query(
             database,
-            readFileSync(`supabase/migrations/${migration}`, "utf8"),
+            readFileSync(`supabase/migration-history/20261223000200/${migration}`, "utf8"),
           ),
         /MOV-77 requires reviewed empty registration history/,
       );
@@ -135,7 +135,7 @@ try {
       );
     }
     const before = query(database, fingerprints);
-    query(database, readFileSync(`supabase/migrations/${migration}`, "utf8"));
+    query(database, readFileSync(`supabase/migration-history/20261223000200/${migration}`, "utf8"));
     assert.equal(
       query(database, fingerprints),
       before,
@@ -145,7 +145,7 @@ try {
     query(
       database,
       readFileSync(
-        "supabase/migrations/20261024000200_group_notifications.sql",
+        "supabase/migration-history/20261223000200/20261024000200_group_notifications.sql",
         "utf8",
       ),
     );

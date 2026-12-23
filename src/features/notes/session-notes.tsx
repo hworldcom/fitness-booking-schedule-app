@@ -18,7 +18,7 @@ import { VideoLinkEditor, VideoLinks } from "./video-links";
 import { videoReferenceErrors } from "@/domain/video-references";
 import "./notes.css";
 
-type Draft = { kind: NoteKind | "plan"; entry?: NoteEntry };
+type Draft = { kind: NoteKind; entry?: NoteEntry };
 const noteDate = (value: string) =>
   new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
@@ -58,7 +58,7 @@ function NotesWorkspace({
   const [pages, setPages] = useState<
     Partial<Record<NoteKind, SessionNotesPage>>
   >({});
-  const [kind, setKind] = useState<NoteKind>("shared");
+  const [kind, setKind] = useState<NoteKind>("plan");
   const [editor, setEditor] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(true);
   const running = useRef(false);
@@ -83,7 +83,7 @@ function NotesWorkspace({
     wasEditing.current = false;
   }, [editor, busy, pending]);
   const page = pages[kind];
-  const shared = pages.shared;
+  const planPage = pages.plan;
   const paused = busy || !!pending || needsRefresh;
   async function request(command: NotesCommand): Promise<NotesResult> {
     const r = await fetch("/api/session-notes", {
@@ -110,26 +110,33 @@ function NotesWorkspace({
       args: {
         bookingId,
         kind: target,
-        ...(earlier && pages[target]?.next
-          ? { before: pages[target]!.next! }
+        ...(earlier && pages.private?.kind === "private" && pages.private.next
+          ? { before: pages.private.next }
           : {}),
       },
     });
     if (result.status === "ready") {
-      setPages((old) => ({
-        ...old,
-        [target]: {
-          ...result.value,
-          entries: earlier
-            ? [
-                ...result.value.entries,
-                ...(old[target]?.entries ?? []).filter(
-                  (e) => !result.value.entries.some((n) => n.id === e.id),
+      const value = result.value;
+      setPages((old) => {
+        if (earlier && value.kind === "private") {
+          const previous = old.private;
+          const entries = previous?.kind === "private" ? previous.entries : [];
+          return {
+            ...old,
+            private: {
+              ...value,
+              entries: [
+                ...value.entries,
+                ...entries.filter(
+                  (entry) =>
+                    !value.entries.some((item) => item.id === entry.id),
                 ),
-              ]
-            : result.value.entries,
-        },
-      }));
+              ],
+            },
+          };
+        }
+        return { ...old, [value.kind]: value };
+      });
       setNeedsRefresh(false);
       return true;
     }
@@ -146,10 +153,10 @@ function NotesWorkspace({
     running.current = true;
     // An effect owns only its initial read. Unmounting makes its result private
     // to the old workspace and cannot retarget a new actor/booking draft.
-    void request({ action: "read", args: { bookingId, kind: "shared" } })
+    void request({ action: "read", args: { bookingId, kind: "plan" } })
       .then((r) => {
         if (!active) return;
-        if (r.status === "ready") setPages({ shared: r.value });
+        if (r.status === "ready") setPages({ plan: r.value });
         else if (
           ["forbidden", "signed-out", "actor-changed"].includes(r.status)
         )
@@ -203,13 +210,17 @@ function NotesWorkspace({
       if (r.status === "saved") {
         setPending(null);
         setEditor(null);
-        setMessage("Your note is saved.");
+        setMessage(
+          command.args.kind === "plan"
+            ? "Your plan is saved."
+            : "Your note is saved.",
+        );
         setNeedsRefresh(true);
         try {
-          await load(command.args.kind === "private" ? "private" : "shared");
+          await load(command.args.kind);
         } catch {
           try {
-            await load(command.args.kind === "private" ? "private" : "shared");
+            await load(command.args.kind);
           } catch {
             setError(
               "Your note was saved, but the session could not refresh. Reload saved notes before another change.",
@@ -274,28 +285,27 @@ function NotesWorkspace({
         <div>
           <span className="eyebrow">THE SESSION RECORD</span>
           <h2>Notes & videos</h2>
-          <p>A place for the plan, the practice, and what comes next.</p>
         </div>
         <span className="note-visibility">
           {kind === "private" ? <LockKeyhole size={13} /> : <Users size={14} />}
           {kind === "private" ? "Only you" : "Shared with your session partner"}
         </span>
       </header>
-      {shared?.viewerIsCoach && (
+      {planPage?.viewerIsCoach && (
         <nav
           className="workspace-section-navigation notes-tabs"
           aria-label="Note visibility"
         >
           <button
             disabled={paused || !!editor}
-            aria-pressed={kind === "shared"}
+            aria-pressed={kind === "plan"}
             onClick={() => {
-              setKind("shared");
+              setKind("plan");
               setEditor(null);
               setConflict(null);
             }}
           >
-            Shared session
+            Training plan
           </button>
           <button
             disabled={paused || !!editor}
@@ -340,20 +350,21 @@ function NotesWorkspace({
       {!page && !error && <p role="status">Loading session notes…</p>}
       {page && (
         <>
-          {!page.canWrite && (
-            <p className="note-help">
-              These notes are read-only. The session status or contact
-              permissions currently prevent new changes.
-            </p>
-          )}
+          {!page.canWrite &&
+            (page.viewerIsCoach || page.status === "cancelled") && (
+              <p className="note-help">
+                These notes are read-only. The session status or contact
+                permissions currently prevent new changes.
+              </p>
+            )}
           {kind === "private" && (
             <p className="note-help">
               For your own preparation and reflections. Your athlete cannot see
               this section or its contents.
             </p>
           )}
-          <div className={kind === "shared" ? "notes-grid" : "notes-feed"}>
-            {kind === "shared" && (
+          <div className="notes-feed">
+            {page.kind === "plan" ? (
               <aside
                 className="note-panel note-plan"
                 aria-label="Shared training plan"
@@ -396,89 +407,82 @@ function NotesWorkspace({
                   </Link>
                 )}
               </aside>
-            )}
-            <div className="notes-feed">
-              <div className="note-panel-head">
-                <h3>
-                  {kind === "private" ? "My private notes" : "Session notes"}
-                </h3>
-                <button
-                  disabled={paused || !page.canWrite || page.total >= 100}
-                  onClick={() => begin({ kind })}
-                >
-                  Add a note
-                </button>
-              </div>
-              {page.next && (
-                <button
-                  className="note-reload"
-                  disabled={paused}
-                  onClick={() => void refresh(kind, true)}
-                >
-                  Load earlier notes
-                </button>
-              )}
-              {page.entries.map((entry) => (
-                <article className="note-card" key={entry.id}>
-                  <div className="note-author">
-                    <div>
-                      <strong>
-                        {entry.authorName}
-                        {entry.authorId === page.viewerId ? " · You" : ""}
-                      </strong>
-                      <small>
-                        {noteDate(entry.createdAt)}
-                        {entry.revision > 1 ? " · Edited" : ""}
-                      </small>
-                    </div>
-                    {entry.authorId === page.viewerId && (
-                      <button
-                        disabled={paused || !page.canWrite}
-                        onClick={() => begin({ kind, entry })}
-                      >
-                        Edit note
-                      </button>
-                    )}
-                  </div>
-                  <p className="note-body">{entry.body}</p>
-                  <VideoLinks videos={entry.videos} />
-                </article>
-              ))}
-              {!page.entries.length && (
-                <div className="note-panel note-empty">
-                  <NotebookPen size={25} aria-hidden="true" />
-                  <strong>
-                    {kind === "private"
-                      ? "Space for your own thoughts"
-                      : "Keep the useful things"}
-                  </strong>
-                  <p>
-                    {kind === "private"
-                      ? "Prepare, reflect and keep video references just for you."
-                      : "What worked? What needs another try? Add a note and any videos worth returning to."}
-                  </p>
+            ) : (
+              <>
+                <div className="note-panel-head">
+                  <h3>My private notes</h3>
+                  <button
+                    disabled={paused || !page.canWrite || page.total >= 100}
+                    onClick={() => begin({ kind: "private" })}
+                  >
+                    Add a note
+                  </button>
                 </div>
-              )}
-              {editor && (
-                <NoteForm
-                  key={`${editor.kind}:${editor.entry?.id ?? "new"}`}
-                  draft={editor}
-                  bookingId={bookingId}
-                  disabled={busy || !!pending || !page.canWrite || needsRefresh}
-                  conflict={conflict}
-                  onUseSaved={(entry) => {
-                    setEditor({ kind: editor.kind, entry: entry ?? undefined });
-                    setConflict(null);
-                    setError("");
-                  }}
-                  onSave={(command) => void save(command)}
-                  onCancel={() => {
-                    setEditor(null);
-                    setConflict(null);
-                  }}
-                />
-              )}
-            </div>
+                {page.next && (
+                  <button
+                    className="note-reload"
+                    disabled={paused}
+                    onClick={() => void refresh("private", true)}
+                  >
+                    Load earlier notes
+                  </button>
+                )}
+                {page.entries.map((entry) => (
+                  <article className="note-card" key={entry.id}>
+                    <div className="note-author">
+                      <div>
+                        <strong>
+                          {entry.authorName}
+                          {entry.authorId === page.viewerId ? " · You" : ""}
+                        </strong>
+                        <small>
+                          {noteDate(entry.createdAt)}
+                          {entry.revision > 1 ? " · Edited" : ""}
+                        </small>
+                      </div>
+                      {entry.authorId === page.viewerId && (
+                        <button
+                          disabled={paused || !page.canWrite}
+                          onClick={() => begin({ kind: "private", entry })}
+                        >
+                          Edit note
+                        </button>
+                      )}
+                    </div>
+                    <p className="note-body">{entry.body}</p>
+                    <VideoLinks videos={entry.videos} />
+                  </article>
+                ))}
+                {!page.entries.length && (
+                  <div className="note-panel note-empty">
+                    <NotebookPen size={25} aria-hidden="true" />
+                    <strong>Space for your own thoughts</strong>
+                    <p>
+                      Prepare, reflect and keep video references just for you.
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
+            {editor && (
+              <NoteForm
+                key={`${editor.kind}:${editor.entry?.id ?? "new"}`}
+                draft={editor}
+                bookingId={bookingId}
+                disabled={busy || !!pending || !page.canWrite || needsRefresh}
+                conflict={conflict}
+                onUseSaved={(entry) => {
+                  setEditor({ kind: editor.kind, entry: entry ?? undefined });
+                  setConflict(null);
+                  setError("");
+                }}
+                onSave={(command) => void save(command)}
+                onCancel={() => {
+                  setEditor(null);
+                  setConflict(null);
+                }}
+              />
+            )}
           </div>
         </>
       )}
@@ -561,13 +565,7 @@ function NoteForm({
       ref={form}
       noValidate
       className="note-compose"
-      aria-label={
-        plan
-          ? "Edit training plan"
-          : draft.kind === "private"
-            ? "Edit private note"
-            : "Edit shared note"
-      }
+      aria-label={plan ? "Edit training plan" : "Edit private note"}
       onSubmit={(event) => {
         event.preventDefault();
         if (disabled || conflict) return;
@@ -598,17 +596,11 @@ function NoteForm({
         onSave(command);
       }}
     >
-      <h3>
-        {plan
-          ? "The session plan"
-          : draft.kind === "private"
-            ? "Just for you"
-            : "Add to the session record"}
-      </h3>
+      <h3>{plan ? "The session plan" : "Just for you"}</h3>
       <p className="note-help">
         {draft.kind === "private"
           ? "Only you can read this note and its videos."
-          : "Your session partner can read this note and its videos."}
+          : "Your session partner can read this plan and its videos."}
       </p>
       {submitted && invalidFields.length > 0 && (
         <div role="alert" className="note-error">

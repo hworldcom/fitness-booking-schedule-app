@@ -316,17 +316,12 @@
   background: #fff;
 }
 .coach-website-services a,
-.coach-website-external-links a,
-.coach-website-browse-events {
+.coach-website-external-links a {
   font-size: 13px;
   font-weight: 800;
   color: #61417b;
   text-decoration: underline;
   text-underline-offset: 4px;
-}
-.coach-website-browse-events {
-  display: inline-block;
-  margin-top: 18px;
 }
 .coach-public-review {
   padding: 20px 0;
@@ -451,57 +446,18 @@
   line-height: 1.1;
   letter-spacing: -0.04em;
 }
-.coach-booking-formats {
-  display: flex;
-  gap: 4px;
-  max-width: 100%;
-  padding: 4px;
-  border: 1px solid var(--website-line);
-  border-radius: 15px;
-  background: #eee8f0;
-}
-.coach-booking-formats a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 4px 10px;
-  border-radius: 11px;
-  color: #554560;
-  font-size: 12px;
-  font-weight: 780;
-  text-decoration: none;
-}
-.coach-website-booking:not(:has(#groups:target))
-  .coach-booking-formats
-  a[href="#private-schedule"],
-.coach-website-booking:has(#groups:target)
-  .coach-booking-formats
-  a[href="#groups"] {
-  color: #fffaf7;
-  background: #39254d;
-}
-.coach-website-group-panel,
-.coach-website-booking:has(#groups:target) .coach-website-private-panel {
-  display: none;
-}
-.coach-website-group-panel:target {
-  display: block;
-}
-.coach-website-group-panel {
-  padding: clamp(13px, 2vw, 22px);
-  border: 1px solid var(--website-line);
-  border-radius: 18px;
-  background: #fffcfa;
-}
-.coach-website-group-panel > h3 {
-  font-family: var(--font-display);
-  font-size: 22px;
-  margin: 0 0 10px;
+.coach-website-activities {
+  margin-top: 28px;
 }
 .coach-personal-website
-  :is(#private-schedule, #groups, #locations, #membership) {
+  :is(
+    #private-schedule,
+    #groups,
+    #events,
+    #gym-schedule,
+    #locations,
+    #membership
+  ) {
   scroll-margin-top: 124px;
 }
 .coach-website-booking :is(.public-schedule, .typed-public-booking) {
@@ -665,14 +621,6 @@
   }
   .coach-website-name h1 {
     font-size: 34px;
-  }
-  .coach-booking-formats {
-    width: 100%;
-  }
-  .coach-booking-formats a {
-    min-width: 0;
-    flex: 1;
-    padding-inline: 5px;
   }
   .coach-website-section {
     padding-bottom: 24px;

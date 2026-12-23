@@ -88,7 +88,9 @@ export async function rehearseExternalClients({
     }
     await route.continue();
   });
-  await form.getByRole("button", { name: "Save customer", exact: true }).click();
+  await form
+    .getByRole("button", { name: "Save customer", exact: true })
+    .click();
   await expect(
     form.getByRole("button", { name: "Retry exact save", exact: true }),
   ).toBeVisible();
@@ -164,7 +166,9 @@ export async function rehearseExternalClients({
     }
     await route.continue();
   });
-  await page.getByRole("button", { name: "Save customer", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Save customer", exact: true })
+    .click();
   await expect(
     page.getByRole("button", { name: "Retry exact save", exact: true }),
   ).toBeVisible();
@@ -211,14 +215,6 @@ export async function rehearseExternalClients({
   await page.getByRole("button", { name: "Save plan", exact: true }).click();
   await expect(
     notes.getByText("Original external-client plan", { exact: true }),
-  ).toBeVisible();
-  await notes.getByRole("button", { name: "Add a note", exact: true }).click();
-  await page
-    .getByLabel("Your note", { exact: true })
-    .fill("Shared before joining");
-  await page.getByRole("button", { name: "Save note", exact: true }).click();
-  await expect(
-    notes.getByText("Shared before joining", { exact: true }),
   ).toBeVisible();
   await notes
     .getByRole("button", { name: "My private notes", exact: true })
@@ -341,7 +337,7 @@ export async function rehearseExternalClients({
   assert.equal(message.To[0].Address, athlete.email);
   assert.ok(
     !message.Text.includes("Jamie External") &&
-      !message.Text.includes("Shared before joining") &&
+      !message.Text.includes("Original external-client plan") &&
       !message.Text.includes("Coach secret"),
   );
   const link = message.Text.match(
@@ -436,9 +432,6 @@ export async function rehearseExternalClients({
     athleteNotes.getByText("Original external-client plan", { exact: true }),
   ).toBeVisible();
   await expect(
-    athleteNotes.getByText("Shared before joining", { exact: true }),
-  ).toBeVisible();
-  await expect(
     athleteNotes.getByRole("link", { name: /Practice reference/ }),
   ).toBeVisible();
   assert.ok(
@@ -472,7 +465,7 @@ export async function rehearseExternalClients({
     await athlete.page.setViewportSize({ width, height: 1000 });
     await athlete.page.reload();
     await expect(
-      athleteNotes.getByText("Shared before joining", { exact: true }),
+      athleteNotes.getByText("Original external-client plan", { exact: true }),
     ).toBeVisible();
     assert.ok(
       await athlete.page.evaluate(
@@ -487,7 +480,7 @@ export async function rehearseExternalClients({
   assert.equal(stillOwned.status(), 200);
   assert.equal((await stillOwned.json()).detail.sessions[0].id, bookingId);
   pass(
-    "explicit verified acceptance preserves original session/plan/video/shared notes and excludes private notes; desktop/mobile/keyboard checks at 1440/430/375/320",
+    "explicit verified acceptance preserves original session, plan and video links and excludes private notes; desktop/mobile/keyboard checks at 1440/430/375/320",
   );
   const freshEmail = `external-new-${randomUUID()}@users.movx.test`,
     freshPassword = randomUUID();

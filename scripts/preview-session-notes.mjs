@@ -64,11 +64,10 @@ try {
   await mkdir(path.join(scratch, "src/app/notes-preview"), { recursive: true });
   await writeFile(
     path.join(scratch, "src/app/notes-preview/page.tsx"),
-    `import {cookies} from "next/headers";import Preview from "../../../tests/fixtures/session-notes-preview";export const dynamic="force-dynamic";export default async function Page(){const mode=(await cookies()).get("notes_preview_mode")?.value;return <Preview initialMode={mode==="personal"||mode==="athlete"?mode:"coach"}/>;}`,
+    `import {cookies} from "next/headers";import Preview from "../../../tests/fixtures/session-notes-preview";export const dynamic="force-dynamic";export default async function Page(){const mode=(await cookies()).get("notes_preview_mode")?.value;return <Preview initialMode={mode==="athlete"?mode:"coach"}/>;}`,
   );
   for (const [route, handler, methods] of [
     ["session-notes", "notesResponse", ["POST"]],
-    ["training", "trainingResponse", ["POST"]],
     ["auth/actor", "actorResponse", ["GET"]],
   ]) {
     const dir = path.join(scratch, "src/app/api", route);
@@ -157,9 +156,9 @@ try {
           viewport: { width, height: width === 1440 ? 1000 : 850 },
         }),
         page = await context.newPage();
+      page.setDefaultNavigationTimeout(60000);
       page.on("pageerror", (e) => errors.push(e.message));
-      const submittedSaves = [],
-        submittedTraining = [];
+      const submittedSaves = [];
       page.on("request", (request) => {
         if (
           request.url() === base + "/api/session-notes" &&
@@ -167,13 +166,6 @@ try {
         ) {
           const { command } = request.postDataJSON();
           if (command.action === "save") submittedSaves.push(command);
-        }
-        if (
-          request.url() === base + "/api/training" &&
-          request.method() === "POST"
-        ) {
-          const { command } = request.postDataJSON();
-          if (command.action !== "list") submittedTraining.push(command);
         }
       });
       await page.route("**/api/session-notes", async (route) => {
@@ -200,10 +192,13 @@ try {
         .getByRole("button", { name: "Reload saved notes", exact: true })
         .click();
       await notes
+        .getByRole("button", { name: "My private notes", exact: true })
+        .click();
+      await notes
         .getByRole("button", { name: "Add a note", exact: true })
         .click();
       await expect(page.getByLabel("Your note", { exact: true })).toBeFocused();
-      const form = page.getByRole("form", { name: "Edit shared note" }),
+      const form = page.getByRole("form", { name: "Edit private note" }),
         body = page.getByLabel("Your note", { exact: true }),
         saveNote = page.getByRole("button", { name: "Save note", exact: true });
       await saveNote.click();
@@ -257,7 +252,9 @@ try {
         .getByRole("button", { name: "Save note", exact: true })
         .click();
       await expect(
-        page.getByRole("form", { name: "Edit shared note" }).getByRole("alert"),
+        page
+          .getByRole("form", { name: "Edit private note" })
+          .getByRole("alert"),
       ).toContainText(
         "Video 1 URL: Use a YouTube video/Shorts or Instagram post/Reel URL. Other websites are not supported.",
       );
@@ -341,6 +338,9 @@ try {
       ]);
       const beforePlan = submittedSaves.length;
       await notes
+        .getByRole("button", { name: "Training plan", exact: true })
+        .click();
+      await notes
         .getByRole("button", { name: "Edit plan", exact: true })
         .click();
       const planForm = page.getByRole("form", { name: "Edit training plan" }),
@@ -396,12 +396,36 @@ try {
       await privateForm
         .getByLabel("Your note", { exact: true })
         .fill(`Private validation ${width}`);
+      let lost = false;
+      const attempts = [];
+      await page.route("**/api/session-notes", async (route) => {
+        const { command } = route.request().postDataJSON();
+        if (command.action === "save") {
+          attempts.push(command);
+          if (!lost) {
+            lost = true;
+            await route.fetch();
+            await route.abort("failed");
+            return;
+          }
+        }
+        await route.continue();
+      });
       await privateForm
         .getByRole("button", { name: "Save note", exact: true })
+        .click();
+      await expect(notes.getByRole("alert")).toContainText(
+        "Retry the same save",
+      );
+      await notes
+        .getByRole("button", { name: "Retry same save", exact: true })
         .click();
       await expect(
         notes.getByText(`Private validation ${width}`, { exact: true }),
       ).toBeVisible();
+      assert.equal(attempts.length, 2);
+      assert.deepEqual(attempts[0], attempts[1]);
+      await page.unroute("**/api/session-notes");
       await page.screenshot({
         path: path.join(output, `coach-private-${width}.png`),
         fullPage: true,
@@ -420,80 +444,26 @@ try {
       await expect(
         page.getByText(`Private validation ${width}`, { exact: true }),
       ).toHaveCount(0);
-      await page
-        .getByRole("button", { name: "Add a note", exact: true })
-        .click();
-      await page
-        .getByLabel("Your note", { exact: true })
-        .fill(`Athlete reflection ${width}`);
-      let lost = false;
-      const attempts = [];
-      await page.route("**/api/session-notes", async (route) => {
-        const { command } = route.request().postDataJSON();
-        if (command.action === "save") {
-          attempts.push(command);
-          if (!lost) {
-            lost = true;
-            await route.fetch();
-            await route.abort("failed");
-            return;
-          }
-        }
-        await route.continue();
-      });
-      await page
-        .getByRole("button", { name: "Save note", exact: true })
-        .click();
-      await expect(notes.getByRole("alert")).toContainText(
-        "Retry the same save",
-      );
-      await page
-        .getByRole("button", { name: "Retry same save", exact: true })
-        .click();
       await expect(
-        page.getByText(`Athlete reflection ${width}`, { exact: true }),
-      ).toBeVisible();
-      assert.deepEqual(attempts[0], attempts[1]);
-      await page.unroute("**/api/session-notes");
+        notes.getByRole("button", { name: "Add a note", exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        notes.getByRole("button", { name: "Edit plan", exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        notes.getByRole("link", { name: /Discuss in Messages/ }),
+      ).toHaveAttribute(
+        "href",
+        "/messages?booking=15000000-0000-4000-8000-000000000001",
+      );
       await page.reload();
       await expect(
-        page.getByText(`Athlete reflection ${width}`, { exact: true }),
+        notes.getByRole("heading", { name: "The session plan", exact: true }),
       ).toBeVisible();
       await page.screenshot({
-        path: path.join(output, `athlete-shared-${width}.png`),
+        path: path.join(output, `athlete-plan-${width}.png`),
         fullPage: true,
       });
-      await page
-        .getByRole("button", { name: "Personal workout", exact: true })
-        .click();
-      await page
-        .getByRole("button", { name: "Edit workout", exact: true })
-        .click();
-      await expect(
-        page
-          .getByRole("dialog")
-          .getByRole("heading", { name: "Notes & videos", exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole("textbox", { name: "Personal notes", exact: true }),
-      ).toBeVisible();
-      await page
-        .getByRole("textbox", { name: "Personal notes", exact: true })
-        .fill(`My private workout note ${width}`);
-      await page
-        .getByLabel("YouTube or Instagram URL", { exact: true })
-        .fill("https://www.instagram.com/reels/ABC_123/?igsh=tracking");
-      await page
-        .getByRole("button", { name: "Save training", exact: true })
-        .click();
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-      assert.equal(
-        submittedTraining.at(-1).args.videos[0].url,
-        "https://www.instagram.com/reel/ABC_123/",
-      );
-      await expect(
-        page.getByText(`My private workout note ${width}`, { exact: true }),
-      ).toBeVisible();
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth > innerWidth + 1,
@@ -501,10 +471,6 @@ try {
         false,
         `Overflow at ${width}`,
       );
-      await page.screenshot({
-        path: path.join(output, `personal-${width}.png`),
-        fullPage: true,
-      });
       await page.goto(base + "/qa-notes-navigation?coach=false");
       await expect(
         page.getByRole("link", { name: "← Bookings", exact: true }),
@@ -514,7 +480,7 @@ try {
         page.getByRole("link", { name: "← Bookings", exact: true }),
       ).toHaveAttribute("href", "/coach?view=bookings");
       checks.push(
-        `${width}px exact field errors, Unicode counters, numbered video title/URL, first-error focus/aria/keyboard links, correction and no invalid save; coach/shared/private and athlete privacy, canonical video saves, committed-response-loss exact retry, personal editor notes, reload and overflow`,
+        `${width}px exact field errors, Unicode counters, numbered video title/URL, first-error focus/aria/keyboard links, correction and no invalid save; training plan visibility, private notes and athlete privacy, canonical video saves, committed-response-loss exact retry, reload and overflow`,
       );
       await context.close();
     }
@@ -554,6 +520,9 @@ try {
     );
     await page.unroute("**/api/session-notes");
     await page.reload();
+    await page
+      .getByRole("button", { name: "My private notes", exact: true })
+      .click();
     await page.getByRole("button", { name: "Add a note", exact: true }).click();
     await page
       .getByLabel("Your note", { exact: true })

@@ -10,7 +10,7 @@ import {
 
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const migration = "20261023000200_private_booking_notifications.sql";
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= migration)
   .sort();
 assert.equal(files.at(-1), migration);
@@ -72,12 +72,12 @@ try {
     for (const file of files.filter(
       (f) => f < "20261023000100_message_notifications.sql",
     ))
-      query(database, readFileSync(`supabase/migrations/${file}`, "utf8"));
+      query(database, readFileSync(`supabase/migration-history/20261223000200/${file}`, "utf8"));
     query(database, readFileSync("supabase/seed.sql", "utf8"));
     query(
       database,
       readFileSync(
-        "supabase/migrations/20261023000100_message_notifications.sql",
+        "supabase/migration-history/20261223000200/20261023000100_message_notifications.sql",
         "utf8",
       ),
     );
@@ -107,7 +107,7 @@ try {
     `,
       );
     const before = verifiedDatabaseFingerprints(query(database, fingerprints));
-    query(database, readFileSync(`supabase/migrations/${migration}`, "utf8"));
+    query(database, readFileSync(`supabase/migration-history/20261223000200/${migration}`, "utf8"));
     assert.equal(
       verifiedDatabaseFingerprints(query(database, fingerprints)),
       before,
@@ -126,7 +126,7 @@ try {
       "20261024000100_group_registration_approvals.sql",
       "20261024000200_group_notifications.sql",
     ])
-      query(database, readFileSync(`supabase/migrations/${file}`, "utf8"));
+      query(database, readFileSync(`supabase/migration-history/20261223000200/${file}`, "utf8"));
     const login = `mov85_worker_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
     const password = randomUUID();
     query(

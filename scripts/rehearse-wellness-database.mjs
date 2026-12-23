@@ -11,7 +11,7 @@ import {
 
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const target = "20261107000400_wellness_discipline.sql";
-const migrations = readdirSync("supabase/migrations")
+const migrations = readdirSync("supabase/migration-history/20261223000200")
   .filter((file) => file.endsWith(".sql") && file <= target)
   .sort();
 assert.equal(migrations.at(-1), target);
@@ -74,12 +74,12 @@ try {
     console.log(`Created owned scratch database ${database}`);
     query(database, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
     for (const file of migrations.filter((file) => file !== target))
-      query(database, readFileSync("supabase/migrations/" + file, "utf8"));
+      query(database, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
     if (mode === "upgrade")
       query(database, readFileSync("supabase/seed.sql", "utf8"));
     const before = verifiedDatabaseFingerprints(query(database, fingerprints));
     const security = query(database, authority);
-    query(database, readFileSync("supabase/migrations/" + target, "utf8"));
+    query(database, readFileSync("supabase/migration-history/20261223000200/" + target, "utf8"));
     assert.equal(
       verifiedDatabaseFingerprints(query(database, fingerprints)),
       before,

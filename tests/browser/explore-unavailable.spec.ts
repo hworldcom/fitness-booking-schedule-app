@@ -1,52 +1,40 @@
 import { expect, test } from "@playwright/test";
 
-test("unavailable Explore retains compact search, view and retry without substitute inventory", async ({
+test("unavailable Communities retains search and retry without substitute coaches", async ({
   page,
 }, testInfo) => {
-  await page.goto("/explore?discipline=Boxing&discipline=Fitness&view=map");
-  const unavailable = page.getByRole("heading", {
-    name: "Coach discovery is temporarily unavailable.",
-  });
+  await page.goto("/explore?discipline=Boxing&discipline=Fitness&view=list");
+  const unavailable = page.getByText("Results unavailable", { exact: true });
   test.skip(
     !(await unavailable.isVisible()),
-    "Requires the configuration-free production preview; actual directory behavior is checked separately.",
+    "Requires the configuration-free production preview.",
   );
   await page.setViewportSize({
     width: testInfo.project.name === "mobile" ? 375 : 1440,
     height: 1040,
   });
-  await expect(
-    page.getByRole("heading", {
-      name: "Explore",
-      exact: true,
-      level: 1,
-    }),
-  ).toBeVisible();
-  const search = page.getByRole("form", { name: "Search coaches" });
+  const search = page.getByRole("searchbox", { name: "Search communities" });
   await expect(search).toBeVisible();
-  await expect(search.locator('input[name="discipline"]:checked')).toHaveCount(
-    2,
-  );
-  await search.getByLabel("Search coach or focus").fill("patient footwork");
-  await search.getByRole("button", { name: "Search coaches" }).click();
+  await search.fill("patient footwork");
+  await search.press("Enter");
+  const target =
+    "/explore/communities?query=patient+footwork&category=Boxing&category=Fitness&host=coach";
   await expect(page).toHaveURL(
-    /q=patient\+footwork&discipline=Boxing&discipline=Fitness&view=list$/,
+    (url) =>
+      url.pathname === "/explore/communities" &&
+      url.searchParams.get("query") === "patient footwork" &&
+      url.searchParams.getAll("category").join(",") === "Boxing,Fitness" &&
+      url.searchParams.get("host") === "coach",
   );
   await expect(unavailable).toBeVisible();
-  await expect(page.locator(".compact-coach-card")).toHaveCount(0);
-  await expect(page.locator(".coach-map-panel")).toHaveCount(0);
+  await expect(page.locator(".explore-card")).toHaveCount(0);
   const retry = page.getByRole("link", { name: "Try again", exact: true });
-  await expect(retry).toHaveAttribute(
-    "href",
-    "/explore?q=patient+footwork&discipline=Boxing&discipline=Fitness&view=list",
-  );
-  await retry.click();
+  await expect(retry).toHaveAttribute("href", target);
+  await retry.press("Enter");
   await expect(unavailable).toBeVisible();
-  await page.getByRole("link", { name: "Clear search" }).click();
-  await expect(page).toHaveURL(/\/explore\?view=list$/);
   expect(
     await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
+      () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
   await page.screenshot({

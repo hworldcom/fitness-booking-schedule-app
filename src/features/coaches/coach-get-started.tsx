@@ -116,7 +116,7 @@ export function CoachGetStarted({
     },
     {
       title: "Create your first session",
-      description: "Set up a private session, group class or event.",
+      description: "Set up a private session or event.",
       complete: firstSession === "complete",
       unavailable: firstSession === "unavailable",
       showSessionChooser: bookingSiteCreated,
@@ -166,16 +166,15 @@ export function CoachGetStarted({
   if (coach) {
     recommendations.push({
       title: "Session types",
-      description:
-        "Define the sessions you offer, with their own durations and prices.",
+      description: "Set up your private training options and durations.",
       href: "/coach/session-types",
       Icon: Layers,
     });
     if (activeLocations.size && coach.disciplines.length) {
       recommendations.push({
-        title: "Group sessions",
-        description: "Create a class or workshop that athletes can join.",
-        href: "/coach/events/new",
+        title: "Events",
+        description: "Create a workshop or meetup that athletes can join.",
+        href: "/coach/events/new?kind=event",
         Icon: CalendarDays,
       });
     }
@@ -247,7 +246,9 @@ export function CoachGetStarted({
                     {step.action} <ArrowUpRight size={16} aria-hidden="true" />
                   </Link>
                 ) : (
-                  <p className="coach-guide-prerequisite">{step.prerequisite}</p>
+                  <p className="coach-guide-prerequisite">
+                    {step.prerequisite}
+                  </p>
                 )}
               </li>
             );

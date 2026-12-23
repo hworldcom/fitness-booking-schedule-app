@@ -10,7 +10,7 @@ import {
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const database = "mov473_" + randomUUID().replaceAll("-", "");
 const migration = readFileSync(
-  "supabase/migrations/20261222000200_public_gym_classes.sql",
+  "supabase/migration-history/20261223000200/20261222000200_public_gym_classes.sql",
   "utf8",
 );
 const signature =

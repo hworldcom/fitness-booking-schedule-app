@@ -298,7 +298,7 @@ function CoachMarketplaceContent(props: CoachMarketplaceProps) {
             </div>
           )}
           {result.status === "saved" && (
-            <Link href="/sessions#booking-requests">View my training</Link>
+            <Link href="/sessions#booking-requests">View my bookings</Link>
           )}
         </div>
       )}

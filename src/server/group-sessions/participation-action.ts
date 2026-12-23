@@ -13,7 +13,7 @@ export async function changeGroupParticipation(form: FormData) {
         result.status === "preview" ? ("signed-out" as const) : result.status,
     };
   }
-  revalidatePath("/events");
+  revalidatePath("/explore");
   revalidatePath("/events/[slug]", "page");
   revalidatePath("/sessions/groups");
   const outcome = result.value.outcome;

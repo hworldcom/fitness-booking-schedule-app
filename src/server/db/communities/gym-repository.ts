@@ -56,18 +56,20 @@ export async function publicGymRecords(
   });
 }
 
-export async function publicGymClassRecords({
+export async function publicGymActivityRecords({
   dates,
   categories,
   minimumCents,
   maximumCents,
   after,
+  kind,
 }: {
   dates: readonly string[];
   categories: readonly string[];
   minimumCents: number;
   maximumCents: number | null;
   after: { startsAt: string; id: string } | null;
+  kind: "class" | "event" | null;
 }) {
   return withDatabaseConnection(async ({ db }) => {
     const dateValues = sql.join(
@@ -83,13 +85,15 @@ export async function publicGymClassRecords({
         id: string;
         name: string;
         instructor: string;
+        kind: "class" | "event";
+        description: string;
         startsAt: string;
         amountCents: number;
         gym: unknown;
       };
-    }>(sql`select value from app.public_gym_classes(
+    }>(sql`select value from app.public_gym_activities(
       array[${dateValues}]::date[], array[${categoryValues}]::text[],
-      ${minimumCents}, ${maximumCents}, ${after?.startsAt ?? null}::timestamptz, ${after?.id ?? null}::uuid
+      ${minimumCents}, ${maximumCents}, ${after?.startsAt ?? null}::timestamptz, ${after?.id ?? null}::uuid, ${kind}::text
     ) value`);
     return rows.map(({ value }) => {
       if (

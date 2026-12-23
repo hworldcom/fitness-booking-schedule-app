@@ -1,32 +1,21 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { MessageSquare, Plus, UsersRound } from "lucide-react";
-import {
-  gymCommunityAction,
-  gymMessageAction,
-} from "@/app/gym-workspace/engagement-actions";
+import { gymCommunityAction } from "@/app/gym-workspace/engagement-actions";
 import { signInHref } from "@/auth/return-to";
 import { gymCommunityPath } from "@/domain/gym-community";
-import { gymWorkspacePath, gymMessagePath } from "@/domain/gym-workspace";
+import { gymWorkspacePath } from "@/domain/gym-workspace";
+import { gymChatHref } from "@/domain/gym-chat";
 import {
   gymCommunityRoster,
   gymCommunityStatus,
-  gymMessageInbox,
-  gymMessageThread,
   type GymCommunityIntent,
 } from "@/server/communities/gym-engagement";
 import { GymEngagementForm } from "@/features/communities/gym-engagement-forms";
 
-type Thread = NonNullable<
-  Extract<
-    Awaited<ReturnType<typeof gymMessageThread>>,
-    { status: "authorized" }
-  >["value"]["data"]
->;
-
 export async function GymProfileEngagement({ id }: { id: string }) {
   const result = await gymCommunityStatus(id);
-  const contact = gymMessagePath(id);
+  const contact = gymChatHref(id);
   const returnTo = signInHref(gymCommunityPath(id));
   if (result.status === "signed-out" || result.status === "preview") {
     return (
@@ -103,78 +92,9 @@ export async function GymProfileEngagement({ id }: { id: string }) {
   );
 }
 
-const timestamp = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Europe/Berlin",
-});
-
-export function GymThreadPanel({
-  id,
-  member,
-  scope,
-  thread,
-}: {
-  id: string;
-  member: string | null;
-  scope: string;
-  thread: Thread;
-}) {
-  return (
-    <section
-      className="gym-workspace-card"
-      aria-label={`Conversation with ${thread.name}`}
-    >
-      <h2>{thread.owner ? thread.name : `Message ${thread.name}`}</h2>
-      {thread.messages.length ? (
-        <ol className="gym-private-messages">
-          {thread.messages.map((entry) => (
-            <li key={entry.id} data-own={entry.fromOwner === thread.owner}>
-              <strong>
-                {entry.fromOwner === thread.owner ? "You" : thread.name}
-              </strong>
-              <p>{entry.body}</p>
-              <time dateTime={entry.createdAt}>
-                {timestamp.format(new Date(entry.createdAt))}
-              </time>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p>Ask the gym a question.</p>
-      )}
-      <GymEngagementForm
-        key={thread.messages.at(-1)?.id ?? "first"}
-        save={gymMessageAction.bind(null, {
-          id,
-          member,
-          scope,
-          request: randomUUID(),
-        })}
-        label="Send message"
-        message
-      />
-    </section>
-  );
-}
-
-export async function GymEngagementWorkspace({
-  id,
-  member,
-}: {
-  id: string;
-  member: string | null;
-}) {
-  const [roster, inbox, selected] = await Promise.all([
-    gymCommunityRoster(id),
-    gymMessageInbox(id),
-    member ? gymMessageThread(id, member) : null,
-  ]);
+export async function GymEngagementWorkspace({ id }: { id: string }) {
+  const roster = await gymCommunityRoster(id);
   const members = roster.status === "authorized" ? roster.value.data : null;
-  const contacts = inbox.status === "authorized" ? inbox.value.data : null;
-  const selectedThread =
-    selected?.status === "authorized" ? selected.value.data : null;
-  const base = gymWorkspacePath("community");
   return (
     <div className="gym-workspace-stack">
       <section className="gym-workspace-card">
@@ -214,44 +134,6 @@ export async function GymEngagementWorkspace({
           <p>No community requests yet.</p>
         )}
       </section>
-      <section className="gym-workspace-card">
-        <h2>Messages</h2>
-        {contacts === null ? (
-          <p role="status">The gym inbox is temporarily unavailable.</p>
-        ) : contacts.length ? (
-          <ul className="gym-engagement-list">
-            {contacts.map((contact) => (
-              <li key={contact.id}>
-                <Link
-                  href={`${base}&member=${contact.id}#gym-thread`}
-                  aria-current={contact.id === member ? "page" : undefined}
-                >
-                  {contact.name}
-                </Link>
-                <time dateTime={contact.lastAt}>
-                  {timestamp.format(new Date(contact.lastAt))}
-                </time>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No messages yet.</p>
-        )}
-      </section>
-      {member && (
-        <div id="gym-thread">
-          {selectedThread && selected?.status === "authorized" ? (
-            <GymThreadPanel
-              id={id}
-              member={member}
-              scope={selected.value.scope}
-              thread={selectedThread}
-            />
-          ) : (
-            <p role="status">This conversation is unavailable.</p>
-          )}
-        </div>
-      )}
     </div>
   );
 }

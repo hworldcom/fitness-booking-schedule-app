@@ -2,6 +2,7 @@ export const ACCOUNT_SECTIONS = [
   "personal-details",
   "login-security",
   "connected-calendars",
+  "scheduling-access",
   "language",
 ] as const;
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];

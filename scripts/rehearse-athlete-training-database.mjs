@@ -10,7 +10,7 @@ import {
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const target = "20261027000100_stop_athlete_routines.sql",
   created = [];
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= target)
   .sort();
 assert.equal(files.at(-1), target);
@@ -65,12 +65,12 @@ try {
     created.push(name);
     query(name, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
     for (const f of files.filter((f) => f < "20261026000500"))
-      query(name, readFileSync("supabase/migrations/" + f, "utf8"));
+      query(name, readFileSync("supabase/migration-history/20261223000200/" + f, "utf8"));
     if (mode !== "fresh")
       query(name, readFileSync("supabase/seed.sql", "utf8"));
     if (mode === "routine_upgrade") {
       for (const f of files.filter((f) => f >= "20261026000500" && f < target))
-        query(name, readFileSync("supabase/migrations/" + f, "utf8"));
+        query(name, readFileSync("supabase/migration-history/20261223000200/" + f, "utf8"));
       query(
         name,
         `do $$ declare a uuid:=gen_random_uuid(); p record; r uuid:=gen_random_uuid(); begin
@@ -87,13 +87,13 @@ try {
     for (const f of files.filter(
       (f) => f >= (mode === "routine_upgrade" ? target : "20261026000500"),
     ))
-      query(name, readFileSync("supabase/migrations/" + f, "utf8"));
+      query(name, readFileSync("supabase/migration-history/20261223000200/" + f, "utf8"));
     // Forward replacement is repeatable and retains the command function's
     // identity and privileges in the populated training upgrade.
     const authority =
       "select jsonb_build_object('oid',oid::text,'owner',proowner::text,'acl',proacl::text,'security',prosecdef,'config',proconfig,'volatility',provolatile) from pg_proc where oid='app.athlete_training_command(text,jsonb)'::regprocedure";
     const beforeRepeat = query(name, authority);
-    query(name, readFileSync("supabase/migrations/" + target, "utf8"));
+    query(name, readFileSync("supabase/migration-history/20261223000200/" + target, "utf8"));
     assert.equal(query(name, authority), beforeRepeat);
     const after = JSON.parse(snapshot(name));
     for (const [table, hash] of Object.entries(before))

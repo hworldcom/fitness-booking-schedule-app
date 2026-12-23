@@ -1,15 +1,12 @@
 import type { Metadata } from "next";
-import { HowItWorksStory } from "@/features/public/how-it-works";
-
-import "@/features/public/how-it-works.css";
-import "@/features/public/training-calendar-intro.css";
+import { AthleteGuide } from "@/features/public/how-it-works";
 
 export const metadata: Metadata = {
   title: "How it works",
   description:
-    "Find private coaching, join a group or plan your own routine. Learn how MovX brings sessions, workouts and private activity logs into one calendar.",
+    "Find a class or event to try, or discover a gym or coach that suits how you like to train. Book a session and follow their community on MovX.",
 };
 
 export default function Page() {
-  return <HowItWorksStory />;
+  return <AthleteGuide />;
 }

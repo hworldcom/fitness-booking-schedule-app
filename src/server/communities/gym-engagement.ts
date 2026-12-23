@@ -1,5 +1,6 @@
 import "server-only";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
+import type { GymChatTarget } from "@/domain/gym-chat";
 import { validMessageBody } from "@/domain/private-messages";
 import { authorizedActorScope } from "@/server/authorization/contracts";
 import { withAuthorizedActor } from "@/server/authorization/service";
@@ -55,12 +56,16 @@ export function myGymCommunities() {
   return read(gymEngagement.communities);
 }
 
-export function gymMessageInbox(id: string) {
-  return read((tx) => gymEngagement.inbox(tx, id));
-}
-
-export function gymMessageThread(id: string, member: string | null) {
-  return read((tx) => gymEngagement.thread(tx, id, member), true);
+export function currentGymChats(target: GymChatTarget | null) {
+  return read(
+    async (tx) => ({
+      contacts: await gymEngagement.chatContacts(tx),
+      thread: target
+        ? await gymEngagement.thread(tx, target.gymId, target.memberId)
+        : null,
+    }),
+    true,
+  );
 }
 
 export function changeGymCommunity({

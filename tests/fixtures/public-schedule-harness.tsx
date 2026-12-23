@@ -2,10 +2,8 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { AuthSessionProvider } from "@/auth/client/session-provider";
 import { ActorProvider } from "@/auth/client/actor-provider";
-import {
-  CoachProfileUnavailable,
-  CoachProfileView,
-} from "@/features/coaches/coach-discovery";
+import { CoachProfileUnavailable } from "@/features/coaches/coach-profile-unavailable";
+import { PublicCoachWebsite } from "@/features/coaches/website/public-coach-website";
 import { CoachMarketplace } from "@/features/coaches/coach-marketplace";
 import type { CoachMarketplaceActionResult } from "@/app/coach-marketplace-actions";
 import {
@@ -149,7 +147,7 @@ export function PublicScheduleHarness({
           {params.unavailable === "1" ? (
             <CoachProfileUnavailable />
           ) : (
-            <CoachProfileView
+            <PublicCoachWebsite
               state={{ status: "ready", coach: PUBLIC_SCHEDULE_COACH, slots }}
               marketplace={
                 <CoachMarketplace

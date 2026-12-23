@@ -34,7 +34,7 @@ test("credential-fence migration rehearses without retaining schema changes", as
         await tx
           .unsafe(
             readFileSync(
-              "supabase/migrations/20261017000800_auth_credential_fences.sql",
+              "supabase/migration-history/20261223000200/20261017000800_auth_credential_fences.sql",
               "utf8",
             ),
           )

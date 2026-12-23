@@ -152,9 +152,6 @@ try {
   }
   await open();
   await expect(cards()).toHaveCount(7);
-  const formats = page.getByRole("navigation", { name: "Training format" });
-  const privateLink = formats.getByRole("link", { name: "Private training" });
-  await expect(privateLink).toHaveAttribute("aria-current", "true");
   const heroScheduleLink = page.getByRole("link", {
     name: "View schedule",
     exact: true,
@@ -163,24 +160,13 @@ try {
   await expect(page).toHaveURL(/#private-schedule$/);
   await expect(area()).toBeFocused();
   await expect(activeTimes().first()).toBeVisible();
-  const groupLink = formats.getByRole("link", { name: "Group sessions" });
-  await groupLink.press("Enter");
-  await expect(groupLink).toHaveAttribute("aria-current", "true");
-  await expect(area()).toBeHidden();
-  const group = page.locator("#groups");
-  await expect(group).toBeFocused();
-  await expect(
-    group.getByRole("link", { name: /Evening boxing class/ }),
-  ).toHaveAttribute("href", "/events/public-schedule-group");
-  await group
-    .getByRole("button", { name: /Tuesday.*20 October/ })
-    .press("Enter");
-  await expect(
-    group.getByText("No group sessions listed for this day."),
-  ).toBeVisible();
-  await heroScheduleLink.press("Enter");
-  await expect(area()).toBeFocused();
-  await expect(privateLink).toHaveAttribute("aria-current", "true");
+  const gymSchedule = page.locator("#gym-schedule");
+  await expect(gymSchedule.getByRole("heading")).toHaveText("You can find me here");
+  await expect(gymSchedule.getByRole("link", { name: /Evening boxing class.*Fixture Gym/ }))
+    .toHaveAttribute("href", "/gyms/b0399000-0000-4000-8000-000000000034/classes/b0399000-0000-4000-8000-000000000033");
+  await expect(page.locator("#events")).toHaveText("Events");
+  await expect(page.getByRole("link", { name: /Boxing seminar/ })).toHaveAttribute("href", "/events/public-schedule-event");
+  await expect(area()).toBeVisible();
   const days = area().getByRole("group", { name: "Choose a day" });
   const emptyDay = days.getByRole("button", { name: /Sunday.*18 October/ });
   await emptyDay.press("Enter");
@@ -191,7 +177,7 @@ try {
   await days.getByRole("button", { name: /Friday.*16 October/ }).press("Enter");
   await expect(activeTimes().first()).toBeVisible();
   record(
-    "private-first header and format navigation, keyboard calendar focus, published group rows and day selection",
+    "private booking, keyboard calendar focus, exact instructor class and event links, and private day selection",
   );
   await expect(area().locator('input[type="date"]')).toHaveCount(0);
   await expect(

@@ -43,7 +43,6 @@ export type CoachDirectoryFilters = Readonly<{
   /** Explore-only filters; omitted by legacy and Home callers. */
   disciplines?: readonly CoachDiscipline[];
   sessionFormat?: "private" | "group";
-  savedOnly?: boolean;
 }>;
 
 export type CoachProfileInput = Readonly<{

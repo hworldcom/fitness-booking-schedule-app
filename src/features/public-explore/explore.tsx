@@ -30,10 +30,7 @@ import { profileInitials } from "@/auth/profile-presentation";
 import { addCalendarDays } from "@/domain/coach-calendar";
 import { COACH_DIRECTORY_QUERY_LIMIT } from "@/domain/coaches";
 import { CREATE_COMMUNITY_PATH } from "@/domain/gym-community";
-import {
-  BERLIN_SEARCH_ORIGIN,
-  distanceInKm,
-} from "@/features/coaches/explore-discovery-model";
+import { BERLIN_SEARCH_ORIGIN, distanceInKm } from "@/explore/location";
 import type { LocationDevicePosition } from "@/location/contracts";
 import { ExploreDatePicker, ExploreDialog, ExploreFilterForm } from "./dialogs";
 import { ExploreLocationPicker, useExploreLocation } from "./location-picker";
@@ -333,6 +330,7 @@ export function PublicExplore({
     dates: [],
     categories: [],
     formats: [],
+    sessionTypeId: null,
     host: "all" as const,
     min: 0,
     max: explorePriceCap,
@@ -679,6 +677,20 @@ export function PublicExplore({
             ))
           )}
           <span className="explore-filter-divider" aria-hidden="true" />
+          {filters.sessionTypeId && (
+            <Link
+              className="explore-chip"
+              href={exploreHref(section, {
+                ...activeFilters,
+                sessionTypeId: null,
+                formats: ["group", "event"],
+                limit: exploreListPageSize,
+              })}
+              prefetch={false}
+            >
+              Show all class types
+            </Link>
+          )}
           <button
             className="explore-chip explore-filters-button"
             type="button"

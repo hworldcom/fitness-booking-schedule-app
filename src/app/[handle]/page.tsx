@@ -7,7 +7,7 @@ import {
   type PublicCoachQuery,
 } from "@/domain/coach-public-url";
 import { publicCoachHandleRecord } from "@/server/db/coaches/public-url-repository";
-import { CoachProfileUnavailable } from "@/features/coaches/coach-discovery";
+import { CoachProfileUnavailable } from "@/features/coaches/coach-profile-unavailable";
 import { PublicCoachPage } from "@/app/_coaches/public-coach-page";
 export const dynamic = "force-dynamic";
 export async function generateMetadata({

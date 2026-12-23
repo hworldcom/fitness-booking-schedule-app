@@ -1,5 +1,8 @@
 import "server-only";
-import { parseGroupSessionResult } from "@/domain/group-sessions";
+import {
+  isCoachGroupClass,
+  parseGroupSessionResult,
+} from "@/domain/group-sessions";
 import type { EventCardPresentation } from "@/domain/event-banners";
 import { eventListQuery, eventQueryKey } from "@/events/queries";
 import type { EventFilters, EventDirectoryPage } from "@/events/contracts";
@@ -8,7 +11,13 @@ import { publicEventPresentations } from "./banner-service";
 
 export async function publicEventDirectory(
   filters: EventFilters,
-  { includeCommunity = true }: { includeCommunity?: boolean } = {},
+  {
+    includeCommunity = true,
+    eventsOnly = false,
+  }: {
+    includeCommunity?: boolean;
+    eventsOnly?: boolean;
+  } = {},
 ): Promise<EventDirectoryPage | { status: "unavailable" }> {
   try {
     const result = await publicGroupSessions(
@@ -16,7 +25,13 @@ export async function publicEventDirectory(
       includeCommunity,
     );
     if (result.status !== "ready") return { status: "unavailable" };
-    const page = parseGroupSessionResult("public-list", result.value);
+    const rawPage = parseGroupSessionResult("public-list", result.value);
+    const page = eventsOnly
+      ? {
+          ...rawPage,
+          items: rawPage.items.filter((item) => !isCoachGroupClass(item)),
+        }
+      : rawPage;
     const publicItems = page.items.filter(
       (item) => item.audience !== "community",
     );

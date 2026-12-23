@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LOCAL_SUPABASE_DATABASE_CONTAINER } from "./lib/local-supabase-project.mjs";
@@ -10,7 +10,7 @@ const archive = resolve(root, "supabase/migration-history/20261016000100");
 const manifestPath = resolve(archive, "manifest.json");
 const baselinePath = resolve(
   root,
-  "supabase/migrations/20261016000100_baseline.sql",
+  "supabase/migration-history/20261223000200/20261016000100_baseline.sql",
 );
 const container =
   process.env.BASELINE_DATABASE_CONTAINER ?? LOCAL_SUPABASE_DATABASE_CONTAINER;
@@ -146,11 +146,13 @@ on conflict(id) do update set name=excluded.name,public=excluded.public,
   file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
 SET check_function_bodies = true;
 `;
-  writeFileSync(baselinePath, sql);
-  manifest.baselineSha256 = digest(sql);
-  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+  if (
+    digest(sql) !== manifest.baselineSha256 ||
+    digest(readFileSync(baselinePath)) !== manifest.baselineSha256
+  )
+    throw new Error("Generated SQL differs from the frozen DEV0265 baseline.");
   console.log(
-    `Generated baseline from ${database}; preserved 53 archived originals.`,
+    `Reproduced the frozen baseline from ${database} and its 53 archived originals.`,
   );
 }
 

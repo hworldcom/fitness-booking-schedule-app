@@ -7,10 +7,6 @@ import { AuthSessionProvider } from "@/auth/client/session-provider";
 import { ActorProvider } from "@/auth/client/actor-provider";
 import { coachAthletesSection } from "@/domain/coach-athletes-navigation";
 import { CoachAthletesWorkspace } from "@/features/coaches/coach-athletes-workspace";
-import {
-  connectionSectionsForView,
-  isConnectionListView,
-} from "@/features/connections/connection-model";
 
 function renderWorkspace(props: Parameters<typeof CoachAthletesWorkspace>[0]) {
   return renderToStaticMarkup(
@@ -43,22 +39,6 @@ test("Customers keeps the default and legacy request keys and maps all directory
     ["requests", "requests"],
   ])
     assert.equal(coachAthletesSection(value), "connected");
-  for (const view of ["all", "connected", "requests"])
-    assert.equal(isConnectionListView(view), true);
-  for (const view of [undefined, "external", ["requests"], null, {}])
-    assert.equal(isConnectionListView(view), false);
-  assert.deepEqual(connectionSectionsForView("connected"), ["accepted"]);
-  assert.deepEqual(connectionSectionsForView("requests"), [
-    "incoming",
-    "outgoing",
-    "history",
-  ]);
-  assert.deepEqual(connectionSectionsForView(), [
-    "accepted",
-    "incoming",
-    "outgoing",
-    "history",
-  ]);
 });
 
 test("Customers preserves community review, section selection and pending-save navigation fences", () => {

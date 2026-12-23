@@ -10,7 +10,7 @@ assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const suffix = randomUUID().replaceAll("-", "").slice(0, 12),
   created = [];
 const target = "20261018001000_group_session_banners.sql";
-const migrations = readdirSync("supabase/migrations")
+const migrations = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= target)
   .sort();
 assert.equal(migrations.at(-1), target);
@@ -65,7 +65,7 @@ try {
     created.push(db);
     psql(db, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
     for (const f of migrations.filter((f) => f !== target))
-      psql(db, readFileSync("supabase/migrations/" + f, "utf8"));
+      psql(db, readFileSync("supabase/migration-history/20261223000200/" + f, "utf8"));
     psql(db, readFileSync("supabase/seed.sql", "utf8"));
     if (mode === "upgrade") {
       psql(
@@ -74,7 +74,7 @@ try {
       );
     }
     const before = psql(db, fingerprint);
-    psql(db, readFileSync("supabase/migrations/" + target, "utf8"));
+    psql(db, readFileSync("supabase/migration-history/20261223000200/" + target, "utf8"));
     assert.equal(
       psql(db, fingerprint),
       before,

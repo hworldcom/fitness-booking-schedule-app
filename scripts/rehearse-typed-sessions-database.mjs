@@ -10,7 +10,7 @@ assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
 const created = [];
 const target = "20261018000900_group_and_calendar_session_types.sql";
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= target)
   .sort();
 assert.equal(files.at(-1), target);
@@ -67,7 +67,7 @@ try {
     created.push(db);
     psql(db, infra + "\nDROP SCHEMA app CASCADE;\n");
     for (const f of files.filter((f) => f < "20261018000700"))
-      psql(db, readFileSync(`supabase/migrations/${f}`, "utf8"));
+      psql(db, readFileSync(`supabase/migration-history/20261223000200/${f}`, "utf8"));
     if (mode === "upgrade") psql(db, readFileSync("supabase/seed.sql", "utf8"));
     if (mode === "upgrade" && !process.env.SESSION_TYPES_UI_ONLY) {
       const proof = execFileSync(
@@ -93,7 +93,7 @@ try {
     }
     const before = mode === "upgrade" ? psql(db, preservation) : null;
     for (const f of files.filter((f) => f >= "20261018000700"))
-      psql(db, readFileSync(`supabase/migrations/${f}`, "utf8"));
+      psql(db, readFileSync(`supabase/migration-history/20261223000200/${f}`, "utf8"));
     if (mode === "upgrade") {
       assert.equal(
         psql(db, "select count(*) from app.session_booking_commands;"),

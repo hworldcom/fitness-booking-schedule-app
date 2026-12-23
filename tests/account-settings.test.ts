@@ -204,6 +204,11 @@ test("exactly the selected settings panel renders, with active query navigation 
           null,
           "Sign-in security controls",
         ),
+        schedulingAccess: createElement(
+          "section",
+          { id: "scheduling-access" },
+          "Scheduling access controls",
+        ),
       }),
     );
     for (const target of ACCOUNT_SECTIONS)
@@ -231,6 +236,10 @@ test("exactly the selected settings panel renders, with active query navigation 
     assert.equal(
       html.includes("Username reserved for future use"),
       section === "login-security",
+    );
+    assert.equal(
+      html.includes("Scheduling access controls"),
+      section === "scheduling-access",
     );
     assert.equal(html.includes("Coming soon"), section === "language");
     if (section === "language") assert.match(html, /lang="de">Deutsch<\/dt>/);

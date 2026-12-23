@@ -13,8 +13,16 @@ export async function notesRecord(
   command: NotesCommand,
 ) {
   try {
+    // The existing SQL read projects the plan alongside historical shared
+    // notes. Keep the notes and their pagination metadata inside PostgreSQL.
+    const planRead = command.action === "read" && command.args.kind === "plan";
+    const args = planRead ? { ...command.args, kind: "shared" } : command.args;
+    const result = sql`app.session_notes_command(${command.action},${JSON.stringify(args)}::jsonb)`;
+    const projection = planRead
+      ? sql`(${result} - array['entries', 'next', 'total']) || '{"kind":"plan"}'::jsonb`
+      : result;
     const [row] = await tx.execute<{ value: unknown }>(
-      sql`select app.session_notes_command(${command.action},${JSON.stringify(command.args)}::jsonb) value`,
+      sql`select ${projection} value`,
     );
     if (!row) throw Error("Session notes unavailable");
     return row.value;

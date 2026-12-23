@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
 import { MessageShell } from "@/components/shell";
 import type { CoachAccessStatus } from "@/domain/coaches";
+import { gymChatHref, gymChatTarget } from "@/domain/gym-chat";
+import { ChatUnavailable } from "@/features/messages/chat-unavailable";
 
 function actor(coachAccessStatus: CoachAccessStatus): ActorSnapshot {
   return {
@@ -74,4 +76,23 @@ test("unauthorized message shells expose sign-in and Home without fabricated pri
       /href="\/sessions"|href="\/coach"|href="\/account"|Message Athlete/,
     );
   }
+});
+
+test("chat recovery retries the same gym and visitor and preserves both through sign-in", () => {
+  const gym = "09c3ef33-7854-40a3-ae7d-5f8a8cf80677";
+  const member = "1658be39-7f66-4775-9808-e00899d32104";
+  const target = gymChatTarget(gym.toUpperCase(), member);
+  assert.deepEqual(target, { gymId: gym, memberId: member });
+  assert.equal(gymChatTarget(gym, [member, member]), null);
+  assert.equal(gymChatTarget(gym, "garbage"), null);
+  const href = gymChatHref(target!.gymId, target!.memberId);
+  const html = renderToStaticMarkup(createElement(ChatUnavailable, { href }));
+  const destinations = Array.from(html.matchAll(/href="([^"]+)"/g), (match) =>
+    match[1].replaceAll("&amp;", "&"),
+  );
+  assert.match(html, /Chat is temporarily unavailable/);
+  assert.deepEqual(destinations, [
+    href,
+    `/sign-in?returnTo=${encodeURIComponent(href)}`,
+  ]);
 });

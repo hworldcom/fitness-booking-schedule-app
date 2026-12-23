@@ -10,7 +10,7 @@ import {
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const target = "20261026000400_member_avatar_download_only.sql",
   created = [];
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= target)
   .sort();
 assert.equal(files.at(-1), target);
@@ -70,7 +70,7 @@ try {
     created.push(name);
     query(name, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
     for (const f of files.filter((f) => f !== target))
-      query(name, readFileSync("supabase/migrations/" + f, "utf8"));
+      query(name, readFileSync("supabase/migration-history/20261223000200/" + f, "utf8"));
     if (mode === "upgrade") {
       query(name, readFileSync("supabase/seed.sql", "utf8"));
       query(
@@ -81,7 +81,7 @@ try {
     const before = snapshot(name),
       meta = query(name, attributes),
       priorProjection = query(name, legacyProjection);
-    query(name, readFileSync("supabase/migrations/" + target, "utf8"));
+    query(name, readFileSync("supabase/migration-history/20261223000200/" + target, "utf8"));
     assert.equal(snapshot(name), before, "Migration changed retained rows");
     assert.equal(query(name, attributes), meta, "Function authority changed");
     assert.equal(
@@ -89,7 +89,7 @@ try {
       priorProjection,
       "Migration changed an existing conversation projection field",
     );
-    query(name, readFileSync("supabase/migrations/" + target, "utf8"));
+    query(name, readFileSync("supabase/migration-history/20261223000200/" + target, "utf8"));
     assert.equal(snapshot(name), before, "Repeat migration changed rows");
     if (mode === "fresh")
       query(name, readFileSync("supabase/seed.sql", "utf8"));

@@ -46,8 +46,7 @@ export async function gymMessageAction(
 ) {
   const status = await sendGymMessage({ ...input, body: form.get("message") });
   if (status === "saved") {
-    revalidatePath(GYM_WORKSPACE_PATH);
-    revalidatePath(`${gymCommunityPath(input.id)}/messages`);
+    revalidatePath("/messages");
   }
   return feedback(status);
 }

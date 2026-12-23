@@ -383,7 +383,7 @@ function Workspace({
           >
             <h2>Sessions & notes</h2>
             <p>
-              Open any session to read its plan, shared notes, videos and your
+              Open any session to read its training plan, videos and your
               private notes.
             </p>
             {detail.sessions.length === 0 ? (

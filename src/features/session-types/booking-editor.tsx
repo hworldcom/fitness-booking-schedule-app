@@ -62,14 +62,12 @@ function berlinInput(s: string) {
 export function BookingEditor({
   bookingId,
   coachView = !bookingId,
-  returnHref,
   initialExternalClientId,
   embedded = false,
   initialBooking,
 }: {
   bookingId?: string;
   coachView?: boolean;
-  returnHref?: string;
   initialExternalClientId?: string;
   embedded?: boolean;
   initialBooking?: InitialSessionBooking;
@@ -80,11 +78,7 @@ export function BookingEditor({
       className={`session-types-page${embedded ? " schedule-tab-content" : ""}`}
     >
       {!embedded && (
-        <Link
-          href={
-            returnHref ?? (coachView ? "/coach?view=bookings" : "/sessions")
-          }
-        >
+        <Link href={coachView ? "/coach?view=bookings" : "/sessions"}>
           ← Bookings
         </Link>
       )}
@@ -559,8 +553,8 @@ function Editor({
         <>
           {detail.viewerIsCoach && !detail.athleteId && (
             <p>
-              Shared notes and the plan become visible to this athlete after
-              they accept an invitation. Your private notes stay private.
+              The athlete can view the training plan after they accept an
+              invitation.
             </p>
           )}
           <SessionNotes bookingId={detail.bookingId} />

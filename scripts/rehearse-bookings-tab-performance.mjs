@@ -114,10 +114,6 @@ export async function coach(){
   count("coach");const status=await access();if(status!=="authorized")return {status};
   await query("coachProjection");return {status,coachAccess:{status:"not-applied"}};
 }
-export async function connection(){
-  const status=await access();if(status!=="authorized")return {status};
-  await query("connections");return {status:"ready",value:{items:[],nextCursor:null}};
-}
 export async function history(after:unknown){
   count("history");const status=await access();if(status!=="authorized")return {status};
   if((await cookies()).get("qa-slow-group")?.value==="yes")await delay(900);
@@ -144,19 +140,12 @@ export async function withAuthorizedActor(work:any){const status=await access();
   );
   await put(
     "src/server/connections/service.ts",
-    `export {connection as currentConnectionPage} from "@/booking-performance-fixture";
-export async function currentConnectionHistory(){throw Error("Unexpected history call");}
-export async function currentBookingConnectionContext(){throw Error("Unexpected context call");}
-export async function decideCoachAthleteConnection(){throw Error("Unexpected mutation");}
-export async function sendCoachAthleteConnection(){throw Error("Unexpected mutation");}`,
+    `export async function currentSchedulingAccess(){throw Error("Unexpected consent read");}
+export async function revokeCoachAthleteSchedulingAccess(){throw Error("Unexpected mutation");}`,
   );
   await put(
     "src/features/profile/client-booking-requests.tsx",
     'export function ClientBookingRequests(){return <section id="booking-requests">Fixture booking requests</section>}',
-  );
-  await put(
-    "src/features/connections/connection-workspace.tsx",
-    'export function ConnectionWorkspace(){return <section id="my-sessions">Fixture confirmed sessions</section>}',
   );
   await put(
     "src/features/events/participation-form.tsx",

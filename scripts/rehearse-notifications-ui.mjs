@@ -1416,7 +1416,7 @@ try {
     await actorReady;
     await expect(start()).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Add a note", exact: true }),
+      page.getByRole("button", { name: "Add a plan", exact: true }),
     ).toBeEnabled();
     // Warm the actual SPA transition too: its first RSC/chunk compilation is
     // development overhead, not the controlled read waterfall being measured.
@@ -1428,7 +1428,7 @@ try {
       .click();
     await expect(start()).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Add a note", exact: true }),
+      page.getByRole("button", { name: "Add a plan", exact: true }),
     ).toBeEnabled();
     const results = [];
     for (const width of [1440, 375, 320]) {
@@ -1451,7 +1451,7 @@ try {
       await expect(page.locator("#reschedule")).toBeFocused();
       const editorMs = performance.now() - began;
       await expect(
-        page.getByRole("button", { name: "Add a note", exact: true }),
+        page.getByRole("button", { name: "Add a plan", exact: true }),
       ).toBeEnabled();
       const c = await counter();
       assert.equal(c.detail, 1);
@@ -1522,14 +1522,11 @@ try {
       await cookie("owner", "options");
       await visit(href);
       await expect(summary()).toBeVisible();
+      await expect(page.locator(".session-booking-feedback")).toContainText(
+        "Coach scheduling options are unavailable. Check your access and reload.",
+      );
       await expect(
-        page.getByText(
-          "Coach scheduling options are unavailable. Check your access and reload.",
-          { exact: true },
-        ),
-      ).toBeVisible();
-      await expect(
-        page.getByRole("button", { name: "Add a note", exact: true }),
+        page.getByRole("button", { name: "Add a plan", exact: true }),
       ).toBeEnabled();
       // Real page denial/error boundaries use the actual service and repositories.
       for (const actor of ["other", "athlete", "signed-out"]) {
@@ -1548,8 +1545,8 @@ try {
       await visit(base + "/sessions/" + id);
       await expect(summary()).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "Add a note", exact: true }),
-      ).toBeEnabled();
+        page.getByRole("heading", { name: "The session plan", exact: true }),
+      ).toBeVisible();
       await expect(start()).toHaveCount(0);
       assert.equal(
         detailGets.length,
@@ -1597,7 +1594,7 @@ try {
       await visit(href);
       await expect(start()).toContainText("18:00");
       await expect(
-        page.getByRole("button", { name: "Add a note", exact: true }),
+        page.getByRole("button", { name: "Add a plan", exact: true }),
       ).toBeEnabled();
       detailGets.length = 0;
       await start().click();

@@ -1,5 +1,6 @@
 import "server-only";
 import { sql, type SQL } from "drizzle-orm";
+import type { GymChatContact, GymChatHistory } from "@/domain/gym-chat";
 import type { ActorDatabaseTransaction } from "@/server/db/authorization/repository";
 
 export type GymMembership = "none" | "pending" | "approved" | "declined";
@@ -31,17 +32,6 @@ type GymCommunityLink = {
   following: boolean;
   membership: GymMembership;
 };
-type GymMessageContact = { id: string; name: string; lastAt: string };
-type GymThread = {
-  owner: boolean;
-  name: string;
-  messages: readonly {
-    id: string;
-    body: string;
-    fromOwner: boolean;
-    createdAt: string;
-  }[];
-};
 export type WriteOutcome = "saved" | "conflict" | "unavailable";
 
 async function value<T>(tx: ActorDatabaseTransaction, query: SQL) {
@@ -65,13 +55,13 @@ export const gymEngagement = {
       tx,
       sql`select app.current_gym_communities() value`,
     ),
-  inbox: (tx: ActorDatabaseTransaction, id: string) =>
-    value<readonly GymMessageContact[] | null>(
+  chatContacts: (tx: ActorDatabaseTransaction) =>
+    value<readonly GymChatContact[] | null>(
       tx,
-      sql`select app.gym_message_inbox(${id}::uuid) value`,
+      sql`select app.current_gym_chat_contacts() value`,
     ),
   thread: (tx: ActorDatabaseTransaction, id: string, member: string | null) =>
-    value<GymThread | null>(
+    value<GymChatHistory | null>(
       tx,
       sql`select app.gym_message_thread(${id}::uuid,${member}::uuid) value`,
     ),

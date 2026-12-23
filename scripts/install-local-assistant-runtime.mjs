@@ -402,7 +402,7 @@ async function install(sql, before, sources, credential) {
   assert.deepEqual(await state(sql), before, "Target changed since backup");
   for (const item of sources.slice(-4)) {
     assert.equal(
-      await readFile("supabase/migrations/" + item.file, "utf8"),
+      await readFile("supabase/migration-history/20261223000200/" + item.file, "utf8"),
       item.source,
       "Migration source changed",
     );
@@ -502,14 +502,14 @@ try {
     await readFile("supabase/config.toml", "utf8"),
   );
   const sources = [];
-  for (const file of (await readdir("supabase/migrations"))
+  for (const file of (await readdir("supabase/migration-history/20261223000200"))
     .filter((f) => /^\d{14}_.+\.sql$/.test(f))
     .sort()) {
-    const source = await readFile("supabase/migrations/" + file, "utf8");
+    const source = await readFile("supabase/migration-history/20261223000200/" + file, "utf8");
     assert.equal(
       installHash(source),
       installHash(
-        execFileSync("git", ["show", "HEAD:supabase/migrations/" + file]),
+        execFileSync("git", ["show", "HEAD:supabase/migration-history/20261223000200/" + file]),
       ),
       "Migration must match committed reviewed source",
     );

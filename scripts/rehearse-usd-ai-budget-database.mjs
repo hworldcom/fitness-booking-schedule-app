@@ -87,10 +87,10 @@ const usdMigration = "20261212000100_ai_usd_budget.sql";
 const target = accountAccess
   ? "20261220000200_assistant_account_access.sql"
   : usdMigration;
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= usdMigration && f < target)
   .sort();
-const migration = readFileSync("supabase/migrations/" + target, "utf8");
+const migration = readFileSync("supabase/migration-history/20261223000200/" + target, "utf8");
 const connect = (url) =>
   postgres(url, {
     max: 12,
@@ -586,7 +586,7 @@ try {
     docker(["createdb", "-U", "supabase_admin", "-O", "postgres", name]);
     query(name, infrastructure + "\nDROP SCHEMA app CASCADE;");
     for (const file of files)
-      query(name, readFileSync("supabase/migrations/" + file, "utf8"));
+      query(name, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
     if (mode === "upgrade")
       query(name, readFileSync("supabase/seed.sql", "utf8"));
     const urls = {};

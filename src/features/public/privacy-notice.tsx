@@ -7,10 +7,9 @@ const sections = [
     content: (
       <>
         <p>
-          MovX Club is a project for finding coaches, arranging training and
-          keeping a personal training calendar. The person responsible for
-          processing personal information through MovX Club (the data
-          controller) is:
+          MovX Club is a project for finding coaches and booking training and
+          classes. The person responsible for processing personal information
+          through MovX Club (the data controller) is:
         </p>
         <address className="privacy-controller">
           <strong>Hoang Luong</strong>
@@ -45,13 +44,14 @@ const sections = [
           </li>
           <li>
             <strong>Training and bookings:</strong> availability, requests,
-            sessions, group registrations, cancellations, personal routines,
-            attendance, activity logs and notification preferences.
+            sessions, group registrations, cancellations, attendance and
+            notification preferences. Some routine and reminder records remain
+            from the former My Training feature.
           </li>
           <li>
-            <strong>Communication:</strong> messages, shared session plans and
-            notes, separate coach-private notes, video links and connection or
-            invitation records.
+            <strong>Communication:</strong> messages, shared session plans,
+            coach-private notes, video links and connection or invitation
+            records.
           </li>
           <li>
             <strong>Technical information:</strong> requests to the website and
@@ -132,9 +132,9 @@ const sections = [
           to MovX. They do not include attendees, invitations, participant
           contacts, private notes or health information. MovX reads only the
           metadata needed to verify and maintain these mapped copies; Google
-          edits never change your MovX booking. Personal workouts and routines
-          are excluded. MovX does not read personal appointments or busy
-          periods. Google handles your authorization and calendar under its{" "}
+          edits never change your MovX booking. MovX does not read personal
+          appointments or busy periods. Google handles your authorization and
+          calendar under its{" "}
           <a href="https://policies.google.com/privacy">privacy policy</a>.
         </p>
         <p>
@@ -202,10 +202,10 @@ const sections = [
         </p>
         <p>
           Optional choices include publishing coach content, uploading media,
-          connecting Google Calendar, connecting with another participant and
-          enabling personal training reminders. Required fields are identified
-          in the relevant form. Without the necessary account or booking
-          information, MovX cannot provide that feature.
+          connecting Google Calendar and connecting with another participant.
+          Required fields are identified in the relevant form. Without the
+          necessary account or booking information, MovX cannot provide that
+          feature.
         </p>
         <ul>
           <li>
@@ -229,12 +229,11 @@ const sections = [
           </li>
         </ul>
         <p>
-          Optional features remain your choice. You can stop optional reminders
-          in settings and choose whether to publish coach content. We do not
-          sell personal information or use Google account data for advertising.
-          Coach application decisions are reviewed by a person; MovX does not
-          make solely automated decisions producing legal or similarly
-          significant effects about you.
+          You can choose whether to publish coach content. We do not sell
+          personal information or use Google account data for advertising. Coach
+          application decisions are reviewed by a person; MovX does not make
+          solely automated decisions producing legal or similarly significant
+          effects about you.
         </p>
         <p>
           MovX is for general fitness scheduling and activity records, not
@@ -263,17 +262,15 @@ const sections = [
         </p>
         <p>
           Published coach pages, services, locations, portraits and selected
-          media are public. Your private full name, account contact details and
-          private training logs are not part of a public coach profile. Other
-          signed-in members can view basic member identity, such as a chosen
-          display name and current photo, where the service’s access rules
-          permit.
+          media are public. Your private full name and account contact details
+          are visible only where authorized. Other signed-in members can view
+          basic member identity, such as a chosen display name and current
+          photo, where the service’s access rules permit.
         </p>
         <p>
           Booking participants can access their own session information.
-          Messages and shared notes are available to the authorized
-          participants. Coach-private notes are separate from shared notes;
-          personal workout notes remain private to their owner. Group
+          Messages and training plans are available to authorized participants.
+          Coaches can access their own private booking notes. Group
           participation and connection features disclose only the participant
           information those features permit.
         </p>
@@ -429,17 +426,14 @@ const sections = [
           a maximum thirty-day grant.
         </p>
         <p>
-          Explore can remember saved coaches, a preferred Map or Profiles view,
-          and optional Home and Work locations in this browser’s local storage.
-          Signed-in preferences are separated by account and dataset; guests use
-          separate browser preferences. They do not sync across devices or grant
-          access to private data. They remain until you remove a saved item,
-          reset Explore’s browser settings or clear this browser’s data. Your
-          device location is requested only when you choose the location
-          control. Saved and device coordinates do not enter shared URLs or
-          public coach records. Optional address lookup sends the search text to
-          Geoapify when you choose Search address; maps request the resources
-          needed to show the area you view.
+          Explore remembers each section’s search and filters in this browser
+          tab. Older copies of MovX stored coach favorites, a view preference
+          and Home and Work locations in browser storage. MovX has retired those
+          preferences. Clearing this site’s browser data removes any copies left
+          on this device. MovX requests device location only when you choose the
+          location control. Device coordinates stay out of shared URLs and
+          public coach records. Maps request the resources needed to show the
+          area you view.
         </p>
         <p>
           Browser session storage remembers the selected athlete or coach
@@ -457,6 +451,11 @@ const sections = [
     title: "How long information is kept",
     content: (
       <>
+        <p>
+          We retired personal workout logs and participant shared session notes.
+          Protected recovery backups can contain copies of records removed from
+          the live database.
+        </p>
         <p>
           Cancelling a booking, disconnecting from a coach or ending a routine
           does not automatically erase existing session, conversation or
@@ -526,9 +525,9 @@ const sections = [
         <p>
           Use the available Profile and Account settings to review or change
           your details and photos. Coaches control publication of their public
-          content. Supported connection, message-blocking and reminder settings
-          control those respective features; removing a relationship does not
-          erase independently shared session history.
+          content. Supported connection and message-blocking settings control
+          those respective features; removing a relationship does not erase
+          independently shared session history.
         </p>
         <p>
           Depending on the applicable law and circumstances, you may request
@@ -611,12 +610,12 @@ const sections = [
           coach-assistant voice recording, transcript review, local playback,
           address lookup from saved training pins and verified training-address
           changes. It retains Private, Link-only and Marketplace coach profiles.
-          It retains Explore’s browser-local saved coaches, view preference and
-          optional Home and Work locations. It retains combined Calendar
-          connection and booking sync setup, explicit Google calendar deletion
-          and test-environment naming. It includes optional Google sign-in,
-          purpose-based retention, manual privacy requests and the intended
-          audience of people aged 16 and older.
+          It explains Explore’s current tab storage and retired browser
+          preferences. It retains combined Calendar connection and booking sync
+          setup, explicit Google calendar deletion and test-environment naming.
+          It includes optional Google sign-in, purpose-based retention, manual
+          privacy requests and the intended audience of people aged 16 and
+          older.
         </p>
       </>
     ),

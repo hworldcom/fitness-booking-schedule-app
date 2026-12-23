@@ -71,21 +71,62 @@ export async function rehearseSessionNotes({
     }
     return scopes.get(a);
   }
-  async function api(a, command, endpoint = "session-notes") {
+  async function api(a, command) {
     return a.page.evaluate(
-      async ({ command, scope, endpoint }) => {
-        const r = await fetch(`/api/${endpoint}`, {
+      async ({ command, scope }) => {
+        const r = await fetch("/api/session-notes", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ command, scope }),
         });
         return { http: r.status, body: await r.json() };
       },
-      { command, scope: await scope(a), endpoint },
+      { command, scope: await scope(a) },
     );
   }
-  const read = (a = athlete, kind = "shared") =>
+  const read = (a = athlete, kind = "plan") =>
     api(a, { action: "read", args: { bookingId: id, kind } });
+  const retired = {
+    bookingId: id,
+    kind: "shared",
+    operationId: randomUUID(),
+    revision: 0,
+    body: "Retained shared note",
+    videos: [
+      {
+        label: "Retired practice reference",
+        url: "https://www.instagram.com/reel/Practice_123/",
+      },
+    ],
+  };
+  // Model rows retained from before retirement in the disposable fixture DB.
+  const retiredNote = { id: randomUUID(), revision: 1 };
+  await database.begin(async (tx) => {
+    await tx`insert into app.session_note_entries
+      (id,booking_id,kind,author_id,body,videos,revision)
+      values(${retiredNote.id}::uuid,${id}::uuid,'shared',${athlete.profileId}::uuid,
+        ${retired.body},${tx.json(retired.videos)},${retiredNote.revision})`;
+    await tx`insert into app.session_note_operations
+      (booking_id,actor_id,kind,operation_id,payload,result)
+      values(${id}::uuid,${athlete.profileId}::uuid,'shared',
+        ${retired.operationId}::uuid,${tx.json(retired)},${tx.json(retiredNote)})`;
+  });
+  for (const actor of [coach, athlete]) {
+    assert.equal((await read(actor, "shared")).http, 400);
+    assert.equal(
+      (await api(actor, { action: "save", args: retired })).http,
+      400,
+    );
+    assert.equal(
+      (
+        await api(actor, {
+          action: "save",
+          args: { ...retired, operationId: randomUUID() },
+        })
+      ).http,
+      400,
+    );
+  }
   const [messageBefore] =
     await database`select count(*)::int count from app.message_entries`;
   const page = coach.page;
@@ -110,14 +151,9 @@ export async function rehearseSessionNotes({
       exact: true,
     }),
   ).toBeVisible();
-  await notes.getByRole("button", { name: "Add a note", exact: true }).click();
-  await page
-    .getByLabel("Your note", { exact: true })
-    .fill("Coach shared observation");
-  await page.getByRole("button", { name: "Save note", exact: true }).click();
   await expect(
-    notes.getByText("Coach shared observation", { exact: true }),
-  ).toBeVisible();
+    notes.getByRole("button", { name: "Add a note", exact: true }),
+  ).toHaveCount(0);
   await notes
     .getByRole("button", { name: "My private notes", exact: true })
     .click();
@@ -125,54 +161,8 @@ export async function rehearseSessionNotes({
   await page
     .getByLabel("Your note", { exact: true })
     .fill("Private coach preparation must never reach athlete JSON");
-  await page.getByRole("button", { name: "Save note", exact: true }).click();
-  await expect(
-    notes.getByText("Private coach preparation must never reach athlete JSON", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  const privateRead = await read(coach, "private");
-  assert.equal(privateRead.http, 200);
-  assert.equal(privateRead.body.value.total, 1);
-  const privateId = privateRead.body.value.entries[0].id;
-  const publicRead = await read();
-  assert.equal(publicRead.http, 200);
-  assert.ok(!JSON.stringify(publicRead.body).includes(privateId));
-  assert.ok(
-    !JSON.stringify(publicRead.body).includes("Private coach preparation"),
-  );
-  assert.equal((await read(athlete, "private")).http, 403);
-  assert.equal((await read(stranger)).http, 403);
-  await athlete.page.goto(base + `/sessions/${id}`);
-  const athleteNotes = athlete.page.getByRole("region", {
-    name: "Session notes and videos",
-  });
-  await expect(
-    athleteNotes.getByText("Coach shared observation", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    athleteNotes.getByRole("button", { name: "My private notes", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    athleteNotes.getByRole("button", { name: "Edit plan", exact: true }),
-  ).toHaveCount(0);
-  await athleteNotes
-    .getByRole("button", { name: "Add a note", exact: true })
-    .click();
-  await athlete.page
-    .getByLabel("Your note", { exact: true })
-    .fill("Athlete training reflection");
-  await athlete.page
-    .getByRole("button", { name: "Add video link", exact: true })
-    .click();
-  await athlete.page
-    .getByLabel("Video title", { exact: true })
-    .fill("My practice reference");
-  await athlete.page
-    .getByLabel("YouTube or Instagram URL", { exact: true })
-    .fill("https://www.instagram.com/reel/Practice_123/?igsh=tracking");
   const attempts = [];
-  await athlete.page.route("**/api/session-notes", async (route) => {
+  await page.route("**/api/session-notes", async (route) => {
     const { command } = route.request().postDataJSON();
     if (command.action === "save") {
       attempts.push(command);
@@ -184,86 +174,123 @@ export async function rehearseSessionNotes({
     }
     await route.continue();
   });
-  await athlete.page
-    .getByRole("button", { name: "Save note", exact: true })
-    .click();
-  await expect(athleteNotes.getByRole("alert")).toContainText(
-    "Retry the same save",
-  );
-  await athlete.page
+  await page.getByRole("button", { name: "Save note", exact: true }).click();
+  await expect(notes.getByRole("alert")).toContainText("Retry the same save");
+  await notes
     .getByRole("button", { name: "Retry same save", exact: true })
     .click();
   await expect(
-    athleteNotes.getByText("Athlete training reflection", { exact: true }),
+    notes.getByText("Private coach preparation must never reach athlete JSON", {
+      exact: true,
+    }),
   ).toBeVisible();
-  await athlete.page.unroute("**/api/session-notes");
+  await page.unroute("**/api/session-notes");
   assert.equal(attempts.length, 2);
   assert.deepEqual(attempts[0], attempts[1]);
   const [savedCount] =
     await database`select count(*)::int count from app.session_note_operations where operation_id=${attempts[0].args.operationId}::uuid`;
   assert.equal(savedCount.count, 1);
-  const reflected = (await read()).body.value.entries.find(
-    (e) => e.body === "Athlete training reflection",
-  );
-  assert.equal(
-    reflected.videos[0].url,
-    "https://www.instagram.com/reel/Practice_123/",
-  );
-  // Open one draft, update that same author-owned note elsewhere, then submit stale.
-  await athleteNotes
-    .getByRole("button", { name: "Edit note", exact: true })
-    .click();
-  await athlete.page
+  const privateRead = await read(coach, "private");
+  assert.equal(privateRead.http, 200);
+  assert.equal(privateRead.body.value.total, 1);
+  const coachNote = privateRead.body.value.entries[0];
+  const privateId = coachNote.id;
+  for (const actor of [coach, athlete]) {
+    const response = await read(actor);
+    assert.equal(response.http, 200);
+    const plan = response.body.value;
+    assert.equal(plan.canWrite, actor === coach);
+    assert.equal(plan.plan.body, "Footwork, distance and relaxed shoulders.");
+    assert.equal(plan.plan.videos[0].label, "Footwork reference");
+    for (const key of ["entries", "total", "next"])
+      assert.equal(Object.hasOwn(plan, key), false);
+    const serialized = JSON.stringify(plan);
+    for (const content of [
+      privateId,
+      coachNote.body,
+      retiredNote.id,
+      retired.body,
+      retired.videos[0].url,
+    ])
+      assert.ok(!serialized.includes(content));
+  }
+  assert.equal((await read(athlete, "private")).http, 403);
+  assert.equal((await read(stranger)).http, 403);
+  const [retained] =
+    await database`select body, videos, revision from app.session_note_entries where id=${retiredNote.id}::uuid`;
+  assert.deepEqual(retained, {
+    body: retired.body,
+    videos: retired.videos,
+    revision: 1,
+  });
+  const [{ count: retainedCount }] =
+    await database`select count(*)::int count from app.session_note_entries where booking_id=${id}::uuid and kind='shared'`;
+  assert.equal(retainedCount, 1);
+  await athlete.page.goto(base + `/sessions/${id}`);
+  const athleteNotes = athlete.page.getByRole("region", {
+    name: "Session notes and videos",
+  });
+  await expect(
+    athleteNotes.getByText("Footwork, distance and relaxed shoulders.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    athleteNotes.getByRole("button", { name: "My private notes", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    athleteNotes.getByRole("button", { name: "Edit plan", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    athleteNotes.getByRole("button", { name: "Add a note", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    athleteNotes.getByText(retired.body, { exact: true }),
+  ).toHaveCount(0);
+  await notes.getByRole("button", { name: "Edit note", exact: true }).click();
+  await page
     .getByLabel("Your note", { exact: true })
     .fill("My retained stale draft");
   assert.equal(
     (
-      await api(athlete, {
+      await api(coach, {
         action: "save",
         args: {
           bookingId: id,
-          kind: "shared",
-          entryId: reflected.id,
+          kind: "private",
+          entryId: privateId,
           operationId: randomUUID(),
-          revision: reflected.revision,
+          revision: coachNote.revision,
           body: "Latest saved in another tab",
-          videos: reflected.videos,
+          videos: coachNote.videos,
         },
       })
     ).http,
     200,
   );
-  await athlete.page
-    .getByRole("button", { name: "Save note", exact: true })
-    .click();
-  await expect(
-    athlete.page.getByLabel("Your note", { exact: true }),
-  ).toHaveValue("My retained stale draft");
-  await expect(athlete.page.locator(".note-conflict")).toContainText(
+  await page.getByRole("button", { name: "Save note", exact: true }).click();
+  await expect(page.getByLabel("Your note", { exact: true })).toHaveValue(
+    "My retained stale draft",
+  );
+  await expect(page.locator(".note-conflict")).toContainText(
     "Latest saved in another tab",
   );
-  await athlete.page
+  await page
     .getByRole("button", {
       name: "Replace my draft with saved version",
       exact: true,
     })
     .click();
-  await expect(
-    athlete.page.getByLabel("Your note", { exact: true }),
-  ).toHaveValue("Latest saved in another tab");
-  await athlete.page
-    .getByRole("button", { name: "Cancel", exact: true })
-    .click();
-  await athlete.page.reload();
-  assert.equal(
-    (
-      await api(athlete, {
-        action: "read",
-        args: { bookingId: replacement, kind: "shared" },
-      })
-    ).body.value.total,
-    0,
+  await expect(page.getByLabel("Your note", { exact: true })).toHaveValue(
+    "Latest saved in another tab",
   );
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  const nextPlan = await api(athlete, {
+    action: "read",
+    args: { bookingId: replacement, kind: "plan" },
+  });
+  assert.equal(nextPlan.http, 200);
+  assert.equal(nextPlan.body.value.plan, null);
   const [messageAfter] =
     await database`select count(*)::int count from app.message_entries`;
   assert.equal(
@@ -272,7 +299,7 @@ export async function rehearseSessionNotes({
     "Note saves create no Messages/unread events",
   );
   pass(
-    "real booked-session plan/shared/private video notes persist with author-only edits, private-byte/ID exclusion, exact lost-response retry, stale draft reconciliation and empty rebooking; no chat entries are created",
+    "real booking plans and coach-private notes preserve their permissions, revisions and retry behavior; historical shared rows stay stored and outside the app response",
   );
   for (const width of [1440, 430, 375, 320]) {
     await athlete.page.setViewportSize({
@@ -281,7 +308,9 @@ export async function rehearseSessionNotes({
     });
     await athlete.page.goto(base + `/sessions/${id}`);
     await expect(
-      athleteNotes.getByText("Coach shared observation", { exact: true }),
+      athleteNotes.getByText("Footwork, distance and relaxed shoulders.", {
+        exact: true,
+      }),
     ).toBeVisible();
     assert.equal(
       await athlete.page.evaluate(
@@ -299,77 +328,13 @@ export async function rehearseSessionNotes({
       .getByRole("button", { name: "My private notes", exact: true })
       .click();
     await expect(
-      notes.getByText(
-        "Private coach preparation must never reach athlete JSON",
-        { exact: true },
-      ),
+      notes.getByText("Latest saved in another tab", { exact: true }),
     ).toBeVisible();
     await page.screenshot({
       path: path.join(output, `session-notes-coach-private-${width}.png`),
       fullPage: true,
     });
   }
-  const past = new Date(Date.now() - 86400000),
-    day = past.toISOString().slice(0, 10),
-    video = {
-      label: "Private workout drill",
-      url: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-    };
-  const create = {
-    action: "save",
-    args: {
-      commandId: randomUUID(),
-      title: "Notes workout",
-      date: day,
-      time: "10:00",
-      timezone: "UTC",
-      minutes: 45,
-      completed: true,
-      notes: "Private workout reflection",
-      videos: [video],
-    },
-  };
-  assert.equal((await api(athlete, create, "training")).http, 200);
-  await athlete.page.goto(base + `/sessions/calendar?date=${day}&timezone=UTC`);
-  await athlete.page
-    .getByRole("button", { name: "Edit workout: Notes workout", exact: true })
-    .click();
-  await expect(
-    athlete.page.getByRole("textbox", { name: "Personal notes", exact: true }),
-  ).toBeVisible();
-  await expect(
-    athlete.page.getByLabel("Video title", { exact: true }),
-  ).toHaveValue(video.label);
-  await athlete.page
-    .getByRole("textbox", { name: "Personal notes", exact: true })
-    .fill("Updated private workout reflection");
-  await athlete.page
-    .getByRole("button", { name: "Save training", exact: true })
-    .click();
-  await expect(athlete.page.getByRole("dialog")).toHaveCount(0);
-  await expect(
-    athlete.page.getByText("Updated private workout reflection", {
-      exact: true,
-    }),
-  ).toBeVisible();
-  const list = {
-    action: "list",
-    args: { from: day, through: day, timezone: "UTC" },
-  };
-  const own = (await api(athlete, list, "training")).body.value.items.find(
-    (i) => i.title === "Notes workout",
-  );
-  assert.equal(own.notes, "Updated private workout reflection");
-  assert.deepEqual(own.videos, [video]);
-  assert.equal(
-    JSON.stringify((await api(stranger, list, "training")).body).includes(
-      video.label,
-    ),
-    false,
-  );
-  pass(
-    "real personal workout Notes & videos are visible without expanding optional details, persist across editing/reload and remain owner-only",
-  );
   await raw(athlete, "select app.cancel_direct_private_booking($1::uuid)", [
     id,
   ]);
@@ -379,9 +344,11 @@ export async function rehearseSessionNotes({
   ).toBeVisible();
   await expect(
     athleteNotes.getByRole("button", { name: "Add a note", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   await expect(
-    athleteNotes.getByText("Coach shared observation", { exact: true }),
+    athleteNotes.getByText("Footwork, distance and relaxed shoulders.", {
+      exact: true,
+    }),
   ).toBeVisible();
   pass(
     "real original-booking notes remain readable after cancellation; desktop/430/375/320 layouts have no overflow and private sections stay coach-only",

@@ -750,31 +750,21 @@ export async function rehearseBookingRescheduling({
     await coach.page.screenshot({
       path: path.join(output, "coach-rescheduled-calendar-375.png"),
     });
-    await athlete.page.goto(
-      base +
-        "/sessions/calendar?date=" +
-        day.date +
-        "&view=week&timezone=Europe%2FBerlin",
-    );
-    const athleteEvent = athlete.page.locator(".training-agenda-item").filter({
-      has: athlete.page.getByRole("link", {
-        name: "View booking details",
-        exact: true,
-      }),
-    });
+    await athlete.page.goto(base + "/sessions");
+    const athleteEvent = athlete.page.locator("#athlete-booking-" + bookingId);
     await expect(athleteEvent).toContainText("12:00");
     await expect(
       athleteEvent.getByRole("link", {
-        name: "View booking details",
+        name: "Session details and schedule history",
         exact: true,
       }),
     ).toHaveAttribute("href", "/sessions/" + bookingId);
     await athlete.page.screenshot({
-      path: path.join(output, "athlete-rescheduled-calendar-375.png"),
+      path: path.join(output, "athlete-rescheduled-booking-375.png"),
       fullPage: true,
     });
     pass(
-      "client-side return to Bookings and both real calendar views show the new time and link the original booking",
+      "coach Bookings, coach Calendar and athlete My bookings show the new time and link the original booking",
     );
 
     await coach.page.goto(base + "/coach/sessions/" + bookingId);

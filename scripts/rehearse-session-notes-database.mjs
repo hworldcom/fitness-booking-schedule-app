@@ -10,7 +10,7 @@ import {
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const target = "20261031000100_session_notes_and_video_references.sql",
   created = [];
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= target)
   .sort();
 assert.equal(files.at(-1), target);
@@ -71,7 +71,7 @@ try {
     created.push(name);
     query(name, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
     for (const f of files.filter((f) => f < target))
-      query(name, readFileSync("supabase/migrations/" + f, "utf8"));
+      query(name, readFileSync("supabase/migration-history/20261223000200/" + f, "utf8"));
     query(name, readFileSync("supabase/seed.sql", "utf8"));
     if (mode === "upgrade")
       query(
@@ -83,7 +83,7 @@ try {
        values(p.identity_run_id,p.identity_profile_id,'manual:'||gen_random_uuid(),'personal','Retained workout',now()-interval '2 hours',now()-interval '1 hour','UTC','attended','Keep my existing private text');end $$;`,
       );
     const before = JSON.parse(snapshot(name, true));
-    query(name, readFileSync("supabase/migrations/" + target, "utf8"));
+    query(name, readFileSync("supabase/migration-history/20261223000200/" + target, "utf8"));
     const after = JSON.parse(snapshot(name, true));
     for (const [table, hash] of Object.entries(before))
       assert.equal(after[table], hash, "Changed old data " + table);

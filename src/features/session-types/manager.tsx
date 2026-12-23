@@ -67,7 +67,10 @@ export function SessionTypeManager({
           {startPrivate ? "Create a private session" : "Session types"}
         </Heading>
         {!startPrivate && (
-          <p>Create classes athletes can choose when requesting a session.</p>
+          <p>
+            Create private offerings athletes can choose when requesting a
+            session.
+          </p>
         )}
       </header>
       <SessionActorBoundary>
@@ -541,7 +544,9 @@ function Catalog({ startPrivate }: { startPrivate: boolean }) {
                   }
                 >
                   <option value="private">Private</option>
-                  <option value="group">Group</option>
+                  {draft.format === "group" && (
+                    <option value="group">Group</option>
+                  )}
                 </select>
               </label>
               <label>

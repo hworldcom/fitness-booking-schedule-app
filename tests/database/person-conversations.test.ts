@@ -158,7 +158,7 @@ test("person conversation identity, preserved history, sends, reads and block au
           assert.equal(role.rolsuper, false);
           assert.equal(role.rolbypassrls, false);
           const baseline = readFileSync(
-            "supabase/migrations/20261016000100_baseline.sql",
+            "supabase/migration-history/20261223000200/20261016000100_baseline.sql",
             "utf8",
           );
           const start = baseline.indexOf(
@@ -248,7 +248,7 @@ test("person conversation identity, preserved history, sends, reads and block au
         const [prior] =
           await db`select pg_get_functiondef('app.mail_general_allowed(app.message_conversations)'::regprocedure) body`;
         const old = readFileSync(
-          "supabase/migrations/20261017000300_retire_message_requests.sql",
+          "supabase/migration-history/20261223000200/20261017000300_retire_message_requests.sql",
           "utf8",
         ).split("-- Keep the projection")[0];
         try {

@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import postgres from "postgres";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { notesRecord } from "@/server/db/notes/repository";
+import type { ActorDatabaseTransaction } from "@/server/db/authorization/repository";
+import { parseSessionNotesPage } from "@/notes/contracts";
 const url = process.env.DATABASE_TEST_URL;
 if (
   !url ||
@@ -158,7 +163,12 @@ test("original-booking notes, private projections, boundaries, revisions and vid
             operationId: randomUUID(),
             revision: 0,
             body: "I felt more balanced.",
-            videos: [video],
+            videos: [
+              {
+                label: "Retired practice reference",
+                url: "https://www.instagram.com/reel/RetiredDrill/",
+              },
+            ],
           };
           const saved = await command(athlete, "save", payload);
           sharedId = saved.id;
@@ -191,6 +201,41 @@ test("original-booking notes, private projections, boundaries, revisions and vid
           assert.ok(!JSON.stringify(visible).includes(privateId));
           assert.ok(!Object.keys(visible).some((k) => /private/i.test(k)));
           assert.equal((await read(coach, "private")).total, 1);
+          const dialect = new PgDialect();
+          for (const actor of [coach, athlete]) {
+            const transaction = {
+              execute(statement: SQL) {
+                const query = dialect.sqlToQuery(statement);
+                const [action, serializedArgs] = query.params as [
+                  string,
+                  string,
+                ];
+                // The raw test driver encodes JSONB itself. In production
+                // Drizzle sends the repository's serialized parameter as-is.
+                return raw(actor, query.sql, [
+                  action,
+                  JSON.parse(serializedArgs),
+                ]);
+              },
+            } as unknown as ActorDatabaseTransaction;
+            const projection = await notesRecord(transaction, {
+              action: "read",
+              args: { bookingId, kind: "plan" },
+            });
+            const result = parseSessionNotesPage(projection);
+            assert.equal(result.kind, "plan");
+            assert.equal(result.plan?.body, "Work on distance");
+            assert.deepEqual(result.plan?.videos, [video]);
+            assert.equal(result.viewerIsCoach, actor === coach);
+            assert.equal(result.canWrite, actor === coach);
+            for (const key of ["entries", "total", "next"])
+              assert.equal(Object.hasOwn(result, key), false);
+            const serialized = JSON.stringify(result);
+            assert.ok(!serialized.includes(sharedId));
+            assert.ok(!serialized.includes(payload.body));
+            assert.ok(!serialized.includes(payload.videos[0].url));
+            assert.ok(!serialized.includes(privateId));
+          }
           await assert.rejects(
             save(coach, "shared", "Change other's note", {
               entryId: sharedId,

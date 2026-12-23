@@ -10,7 +10,7 @@ import {
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 const target = "20261101000200_targeted_coach_invitations.sql",
   created = [];
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= target)
   .sort();
 assert.equal(files.at(-1), target);
@@ -79,7 +79,7 @@ try {
     for (const f of files.filter(
       (f) => f < "20261101000100_external_clients.sql",
     ))
-      query(name, readFileSync("supabase/migrations/" + f, "utf8"));
+      query(name, readFileSync("supabase/migration-history/20261223000200/" + f, "utf8"));
     query(name, readFileSync("supabase/seed.sql", "utf8"));
     if (mode === "upgrade")
       query(
@@ -94,7 +94,7 @@ try {
     for (const migration of files.filter(
       (f) => f >= "20261101000100_external_clients.sql",
     ))
-      query(name, readFileSync("supabase/migrations/" + migration, "utf8"));
+      query(name, readFileSync("supabase/migration-history/20261223000200/" + migration, "utf8"));
     const after = JSON.parse(snapshot(name, true));
     for (const [table, hash] of Object.entries(before))
       assert.equal(after[table], hash, "Changed old data " + table);

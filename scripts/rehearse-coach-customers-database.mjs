@@ -31,7 +31,7 @@ const query = (input) =>
     input,
   );
 const migration = readFileSync(
-  "supabase/migrations/20261221000800_coach_customer_roster.sql",
+  "supabase/migration-history/20261223000200/20261221000800_coach_customer_roster.sql",
   "utf8",
 );
 let created = false;
@@ -50,7 +50,7 @@ try {
   // Restore the preceding function if the live local schema already has this update.
   query(
     readFileSync(
-      "supabase/migrations/20261127000100_unified_coach_athletes.sql",
+      "supabase/migration-history/20261223000200/20261127000100_unified_coach_athletes.sql",
       "utf8",
     ),
   );

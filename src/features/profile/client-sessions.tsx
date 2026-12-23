@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   cancelPrivateBookingAction,
   type CoachMarketplaceActionResult,
@@ -56,11 +56,9 @@ function statusLabel(booking: PrivateBookingProjection) {
 export function ClientSessions({
   bookings,
   referenceTime,
-  renderConnection,
 }: {
   bookings: readonly PrivateBookingProjection[] | null;
   referenceTime: string;
-  renderConnection?: (booking: PrivateBookingProjection) => ReactNode;
 }) {
   const router = useRouter();
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
@@ -140,7 +138,6 @@ export function ClientSessions({
               Session details and schedule history
             </Link>
           )}
-          {renderConnection?.(booking)}
           {reviewEntryCandidate(booking, referenceTime) && (
             <AthleteReviewEntry booking={booking} />
           )}

@@ -112,7 +112,7 @@ test("group failed, repeated-cursor and bounded-incomplete reads cannot claim no
   assert.equal(calls, 20);
 });
 
-test("coach schedules use each dated link and allow an intervening one-date session", async () => {
+test("coach events omit class series even when the coach teaches every occurrence", async () => {
   const root = group("mine", "anchor");
   const dates = [
     { slug: "anchor", startsAt: root.startsAt, endsAt: root.endsAt },
@@ -129,12 +129,11 @@ test("coach schedules use each dated link and allow an intervening one-date sess
           nextCursor: null,
         }
       : {
-          items: [{ ...root, seriesDates: dates }],
+          items: [{ ...root, seriesId: "class-series", seriesDates: dates }],
           nextCursor: { id: root.id, at: root.startsAt },
         },
   );
-  assert.deepEqual(dateSlugs(result), ["anchor", "tuesday", "wednesday"]);
+  assert.deepEqual(dateSlugs(result), ["tuesday"]);
   assert.ok(result.status === "ready");
-  assert.equal(result.sessions.at(-1)?.endsAt, dates[1].endsAt);
   assert.equal("participantCount" in result.sessions[0], false);
 });

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  CalendarDays,
   ChevronDown,
   Globe,
   UserRound,
@@ -94,7 +95,6 @@ export function SessionCreationDisclosure({
 
 export function SessionCreationControls({
   format,
-  groupLabel = "Group",
   locked = false,
   hasChanges = false,
   showFormats = true,
@@ -102,7 +102,6 @@ export function SessionCreationControls({
   onAudienceChange,
 }: {
   format: "group" | "private";
-  groupLabel?: string;
   locked?: boolean;
   hasChanges?: boolean;
   showFormats?: boolean;
@@ -134,7 +133,7 @@ export function SessionCreationControls({
         <nav className="session-creation-formats" aria-label="Session format">
           {(
             [
-              ["group", groupLabel, "/coach/events/new?kind=class", UsersRound],
+              ["group", "Event", "/coach/events/new?kind=event", CalendarDays],
               [
                 "private",
                 "Private",

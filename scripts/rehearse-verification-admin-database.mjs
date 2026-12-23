@@ -11,7 +11,7 @@ import {
 assertLocalSupabaseConfiguration(readFileSync("supabase/config.toml", "utf8"));
 assert.equal(process.argv.length, 2);
 const migration = "20261106000200_registration_verification_admin.sql";
-const files = readdirSync("supabase/migrations")
+const files = readdirSync("supabase/migration-history/20261223000200")
   .filter((f) => f.endsWith(".sql") && f <= migration)
   .sort();
 assert.equal(files.at(-1), migration);
@@ -82,7 +82,7 @@ try {
           values('17600000-0000-4000-8000-000000000002','retained-verified@example.test',statement_timestamp(),statement_timestamp(),false,false);`,
         );
       }
-      query(db, readFileSync("supabase/migrations/" + file, "utf8"));
+      query(db, readFileSync("supabase/migration-history/20261223000200/" + file, "utf8"));
     }
     const before = verifiedDatabaseFingerprints(query(db, hashes));
     const authority = query(db, attrs);
@@ -94,7 +94,7 @@ try {
       db,
       `select md5(jsonb_agg(jsonb_build_object('id',p.oid,'body',p.prosrc) order by p.oid)::text) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='app' and p.oid=any('{${oldOids}}'::oid[]);`,
     );
-    query(db, readFileSync("supabase/migrations/" + migration, "utf8"));
+    query(db, readFileSync("supabase/migration-history/20261223000200/" + migration, "utf8"));
     assert.equal(
       verifiedDatabaseFingerprints(
         query(

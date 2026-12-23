@@ -1,17 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GET } from "@/app/api/connections/[connectionId]/athlete-avatar/route";
-import {
-  loadConnectionHistoryAction,
-  loadConnectionPagesAction,
-  loadConnectionPageAction,
-  mutateConnectionAction,
-} from "@/app/connections/actions";
+import { revokeSchedulingAccess } from "@/app/account/scheduling-access-actions";
 import { connectionAthleteAvatarBytes } from "@/server/connections/avatar";
-import {
-  currentConnectionHistory,
-  sendCoachAthleteConnection,
-} from "@/server/connections/service";
+import { currentSchedulingAccess } from "@/server/connections/service";
 
 const id = "9a221000-0000-4000-8000-000000000001";
 const version = "2026-10-14T12:00:00.000Z";
@@ -90,118 +82,10 @@ test("malformed avatar routes return private non-cacheable errors", async () => 
   assert.equal(response.headers.get("vary"), "Cookie");
   assert.equal(await response.text(), "");
 });
-test("untrusted connection/action/cursor inputs fail before identity or database access", async () => {
-  const idle = { status: "idle" as const, message: "", connection: null };
-  const form = new FormData();
-  form.set("intent", "accept");
-  form.set("connectionId", "invalid");
-  form.set("actorProfileId", id);
-  assert.equal((await mutateConnectionAction(idle, form)).status, "invalid");
-  form.set("intent", "send");
-  form.set("bookingId", id);
-  form.set("operationId", id);
-  form.set("previousId", "old-invalid");
-  assert.equal((await mutateConnectionAction(idle, form)).status, "invalid");
-  assert.deepEqual(await loadConnectionPagesAction("operator"), {
-    accepted: null,
-    incoming: null,
-    outgoing: null,
-    history: null,
-  });
-  assert.deepEqual(await loadConnectionPageAction("operator", "accepted"), {
+test("malformed scheduling-access reads and revocations fail before actor work", async () => {
+  assert.deepEqual(await currentSchedulingAccess("coach", { pageSize: 51 }), {
     status: "invalid",
   });
-  assert.deepEqual(
-    await loadConnectionPageAction("athlete", "accepted", {
-      id,
-      createdAt: "invalid",
-    }),
-    { status: "invalid" },
-  );
-  assert.deepEqual(await loadConnectionHistoryAction("invalid"), {
-    status: "invalid",
-  });
-  assert.deepEqual(
-    await loadConnectionHistoryAction(
-      Symbol.for("forged-id") as unknown as string,
-    ),
-    { status: "invalid" },
-  );
-  assert.deepEqual(await sendCoachAthleteConnection("invalid", id, null), {
-    status: "invalid",
-  });
-  assert.deepEqual(await currentConnectionHistory(id, { pageSize: 51 }), {
-    status: "invalid",
-  });
-});
-
-test("connection cache versions bind actor/run/perspective and every authoritative read, even when empty data repeats", async () => {
-  const { connectionWorkspaceVersion } =
-    await import("@/server/connections/workspace-version");
-  const empty = { accepted: { items: [], nextCursor: null } };
-  const first = connectionWorkspaceVersion(
-    "auth-a:profile-a:run-a:member",
-    "athlete",
-    empty,
-    "read-one",
-  );
-  assert.equal(
-    first,
-    connectionWorkspaceVersion(
-      "auth-a:profile-a:run-a:member",
-      "athlete",
-      JSON.parse(JSON.stringify(empty)),
-      "read-one",
-    ),
-  );
-  for (const scope of [
-    "auth-b:profile-b:run-a:member",
-    "auth-a:profile-a:run-b:member",
-    "auth-a:profile-a:run-a:operator",
-  ])
-    assert.notEqual(
-      first,
-      connectionWorkspaceVersion(scope, "athlete", empty, "read-one"),
-    );
-  assert.notEqual(
-    first,
-    connectionWorkspaceVersion(
-      "auth-a:profile-a:run-a:member",
-      "coach",
-      empty,
-      "read-one",
-    ),
-  );
-  assert.notEqual(
-    first,
-    connectionWorkspaceVersion(
-      "auth-a:profile-a:run-a:member",
-      "athlete",
-      empty,
-      "read-two",
-    ),
-  );
-  assert.notEqual(
-    connectionWorkspaceVersion(
-      "auth-a:profile-a:run-a:member",
-      "athlete",
-      empty,
-    ),
-    connectionWorkspaceVersion(
-      "auth-a:profile-a:run-a:member",
-      "athlete",
-      empty,
-    ),
-  );
-});
-
-test("unknown connection list views fail before actor/database work", async () => {
-  for (const view of ["external", ["connected", "requests"], null, {}, "ALL"]) {
-    assert.deepEqual(await loadConnectionPagesAction("coach", view), {
-      accepted: null,
-      incoming: null,
-      outgoing: null,
-      history: null,
-    });
-  }
+  assert.equal(await revokeSchedulingAccess(id, ""), "invalid");
+  assert.equal(await revokeSchedulingAccess("invalid", "scope"), "invalid");
 });

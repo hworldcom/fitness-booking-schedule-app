@@ -39,8 +39,7 @@
 }
 
 /* Public directory page shells. */
-.page-content.explore-page-content,
-.page-content.events-page-content {
+.page-content.explore-page-content {
   max-width: none;
   padding: 0;
 }
@@ -250,4 +249,9 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
+}
+body:has(.public-app-main),
+.public-app-main {
+  --paper: #fff;
+  background: #fff;
 }

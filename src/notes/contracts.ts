@@ -8,7 +8,7 @@ export {
 } from "@/domain/video-references";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 
-export type NoteKind = "shared" | "private";
+export type NoteKind = "plan" | "private";
 export type NoteEntry = Readonly<{
   id: string;
   authorId: string;
@@ -30,18 +30,22 @@ export type SessionNotesPage = Readonly<{
   viewerId: string;
   viewerIsCoach: boolean;
   canWrite: boolean;
-  kind: NoteKind;
   conversationHref: string | null;
-  plan: NoteEntry | null;
-  entries: readonly NoteEntry[];
-  next: NoteCursor | null;
-  total: number;
-}>;
+}> &
+  (
+    | Readonly<{ kind: "plan"; plan: NoteEntry | null }>
+    | Readonly<{
+        kind: "private";
+        entries: readonly NoteEntry[];
+        next: NoteCursor | null;
+        total: number;
+      }>
+  );
 export type NotesCommand = Readonly<{
   action: "read" | "save";
   args: {
     bookingId: string;
-    kind: NoteKind | "plan";
+    kind: NoteKind;
     before?: NoteCursor;
     operationId?: string;
     entryId?: string;
@@ -110,12 +114,12 @@ export function parseNotesCommand(input: unknown): NotesCommand | null {
     const a = args as Record<string, unknown>;
     if (
       !isCanonicalUuid(String(a.bookingId)) ||
-      !["shared", "private", "plan"].includes(String(a.kind))
+      (a.kind !== "plan" && a.kind !== "private")
     )
       return null;
     if (action === "read") {
       if (
-        a.kind === "plan" ||
+        (a.kind === "plan" && a.before !== undefined) ||
         Object.keys(a).some((k) => !["bookingId", "kind", "before"].includes(k))
       )
         return null;
@@ -146,6 +150,7 @@ export function parseNotesCommand(input: unknown): NotesCommand | null {
           ].includes(k),
       ) ||
       !isCanonicalUuid(String(a.operationId)) ||
+      (a.kind === "plan" && a.entryId !== undefined) ||
       (a.entryId !== undefined && !isCanonicalUuid(String(a.entryId))) ||
       !Number.isInteger(a.revision) ||
       Number(a.revision) < 0 ||
@@ -166,33 +171,48 @@ export function parseSessionNotesPage(value: unknown): SessionNotesPage {
     !p ||
     !isCanonicalUuid(p.bookingId) ||
     !isCanonicalUuid(p.viewerId) ||
-    !["shared", "private"].includes(p.kind) ||
+    (p.kind !== "plan" && p.kind !== "private") ||
     typeof p.viewerIsCoach !== "boolean" ||
     typeof p.canWrite !== "boolean" ||
     (p.kind === "private" && !p.viewerIsCoach) ||
     typeof p.title !== "string" ||
     typeof p.venue !== "string" ||
     ![p.startsAt, p.endsAt].every((s) => Number.isFinite(Date.parse(s))) ||
-    !Array.isArray(p.entries) ||
-    p.entries.length > 20 ||
-    !Number.isInteger(p.total) ||
-    p.total < 0 ||
-    p.total > 100 ||
     (p.conversationHref !== null &&
       !/^\/messages\?booking=[0-9a-f-]{36}$/.test(p.conversationHref))
   )
     throw Error("Invalid notes response");
-  if (
-    p.next !== null &&
-    (!isCanonicalUuid(p.next.id) || !Number.isFinite(Date.parse(p.next.at)))
-  )
-    throw Error("Invalid notes cursor");
-  for (const e of [...p.entries, ...(p.plan ? [p.plan] : [])]) {
+  if (p.kind === "private") {
+    if (
+      !Array.isArray(p.entries) ||
+      p.entries.length > 20 ||
+      !Number.isInteger(p.total) ||
+      p.total < 0 ||
+      p.total > 100
+    )
+      throw Error("Invalid private notes page");
+    if (
+      p.next !== null &&
+      (!p.next ||
+        !isCanonicalUuid(p.next.id) ||
+        !Number.isFinite(Date.parse(p.next.at)))
+    )
+      throw Error("Invalid notes cursor");
+  } else if (
+    p.plan === undefined ||
+    "entries" in p ||
+    "total" in p ||
+    "next" in p
+  ) {
+    throw Error("Invalid training plan response");
+  }
+  const entries = p.kind === "private" ? p.entries : p.plan ? [p.plan] : [];
+  for (const e of entries) {
     if (
       !isCanonicalUuid(e.id) ||
       !isCanonicalUuid(e.authorId) ||
       typeof e.authorName !== "string" ||
-      !validNoteText(e.body, e === p.plan) ||
+      !validNoteText(e.body, p.kind === "plan") ||
       !Number.isInteger(e.revision) ||
       e.revision < 1 ||
       ![e.createdAt, e.updatedAt].every((s) => Number.isFinite(Date.parse(s)))
@@ -200,5 +220,5 @@ export function parseSessionNotesPage(value: unknown): SessionNotesPage {
       throw Error("Invalid note entry");
     normalizeVideoReferences(e.videos);
   }
-  return p;
+  return p.kind === "plan" && !p.viewerIsCoach ? { ...p, canWrite: false } : p;
 }

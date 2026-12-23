@@ -57,31 +57,31 @@ test("private message database authority, unlimited sends, retries and read isol
         );
       await tx.unsafe(
         readFileSync(
-          "supabase/migrations/20261017000100_normal_coach_conversations.sql",
+          "supabase/migration-history/20261223000200/20261017000100_normal_coach_conversations.sql",
           "utf8",
         ),
       );
       await tx.unsafe(
         readFileSync(
-          "supabase/migrations/20261017000200_unlimited_coach_messages.sql",
+          "supabase/migration-history/20261223000200/20261017000200_unlimited_coach_messages.sql",
           "utf8",
         ),
       );
       await tx.unsafe(
         readFileSync(
-          "supabase/migrations/20261017000300_retire_message_requests.sql",
+          "supabase/migration-history/20261223000200/20261017000300_retire_message_requests.sql",
           "utf8",
         ),
       );
       await tx.unsafe(
         readFileSync(
-          "supabase/migrations/20261017000400_message_counterpart_media.sql",
+          "supabase/migration-history/20261223000200/20261017000400_message_counterpart_media.sql",
           "utf8",
         ),
       );
       await tx.unsafe(
         readFileSync(
-          "supabase/migrations/20261017000400_message_counterpart_media.sql",
+          "supabase/migration-history/20261223000200/20261017000400_message_counterpart_media.sql",
           "utf8",
         ),
       );
@@ -92,12 +92,12 @@ test("private message database authority, unlimited sends, retries and read isol
       )
         await tx.unsafe(
           readFileSync(
-            "supabase/migrations/20261017000500_private_account_settings.sql",
+            "supabase/migration-history/20261223000200/20261017000500_private_account_settings.sql",
             "utf8",
           ),
         );
       const accountNames = readFileSync(
-        "supabase/migrations/20261017000600_account_names_and_usernames.sql",
+        "supabase/migration-history/20261223000200/20261017000600_account_names_and_usernames.sql",
         "utf8",
       );
       if (
@@ -329,7 +329,7 @@ test("private message database authority, unlimited sends, retries and read isol
                 await tx`select proowner,proacl,prosecdef,proconfig from pg_proc where oid='app.mail_general_allowed(app.message_conversations)'::regprocedure`;
               await tx.unsafe(
                 readFileSync(
-                  "supabase/migrations/20261017000100_normal_coach_conversations.sql",
+                  "supabase/migration-history/20261223000200/20261017000100_normal_coach_conversations.sql",
                   "utf8",
                 ),
               );
@@ -437,7 +437,7 @@ test("private message database authority, unlimited sends, retries and read isol
               );
               await tx.unsafe(
                 readFileSync(
-                  "supabase/migrations/20261017000100_normal_coach_conversations.sql",
+                  "supabase/migration-history/20261223000200/20261017000100_normal_coach_conversations.sql",
                   "utf8",
                 ),
               );
@@ -460,7 +460,7 @@ test("private message database authority, unlimited sends, retries and read isol
                 tx`select proname,proowner,proacl,prosecdef,proconfig from pg_proc where oid in ('app.mail_general_allowed(app.message_conversations)'::regprocedure,'app.mail_conversation_projection(app.message_conversations,uuid)'::regprocedure) order by proname`;
               const privileges = await functionMetadata();
               const migration = readFileSync(
-                "supabase/migrations/20261017000300_retire_message_requests.sql",
+                "supabase/migration-history/20261223000200/20261017000300_retire_message_requests.sql",
                 "utf8",
               );
               await tx.unsafe(migration);
@@ -1432,7 +1432,7 @@ test("private message database authority, unlimited sends, retries and read isol
             await tx`select proowner,proacl,prosecdef,proconfig from pg_proc where oid='app.mail_rate(app.message_conversations,uuid,boolean)'::regprocedure`;
           await tx.unsafe(
             readFileSync(
-              "supabase/migrations/20261017000200_unlimited_coach_messages.sql",
+              "supabase/migration-history/20261223000200/20261017000200_unlimited_coach_messages.sql",
               "utf8",
             ),
           );

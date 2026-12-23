@@ -158,13 +158,7 @@ test("the public profile keeps schedule, sessions and reviews in the simplified 
   assert.match(html, /rel="noopener noreferrer"/);
   assert.equal((html.match(/id="private-schedule"/g) ?? []).length, 1);
   assert.equal((html.match(/id="reviews"/g) ?? []).length, 1);
-  for (const id of [
-    "about",
-    "services",
-    "locations",
-    "groups",
-    "membership",
-  ]) {
+  for (const id of ["about", "services", "locations", "groups", "membership"]) {
     assert.ok(html.includes(`id="${id}"`), id);
   }
   assert.doesNotMatch(html, /aria-label="Coach website sections"/);
@@ -299,11 +293,11 @@ test("only actual active bookable types render with real duration; no default of
   assert.doesNotMatch(html, /HiddenTypeCanary|ArchivedTypeCanary/);
   assert.match(
     page({ catalog: { enabled: true, types: [], locations: [] } }),
-    /No publicly bookable session types/,
+    /No publicly bookable private sessions/,
   );
   assert.match(
     page({ catalog: { enabled: false, types: [], locations: [] } }),
-    /Check private availability/,
+    /Check the schedule for this coach/,
   );
   assert.match(page(), /Session types are unavailable/);
 });
@@ -323,9 +317,9 @@ test("review empty and failure anchors stay stable and self-profile never offers
   assert.match(page(), /Retry reviews/);
   assert.match(
     page({ groups: { status: "ready", sessions: [] } }),
-    /No upcoming public group sessions/,
+    /No upcoming events/,
   );
-  assert.match(page(), /couldn’t load this coach’s group sessions/);
+  assert.match(page(), /couldn’t load this coach’s events/);
 });
 test("review response parser bounds pages and strips private identity even from malformed extra fields", () => {
   const parsed = parsePublicReviewPage({
@@ -358,7 +352,9 @@ test("review response parser bounds pages and strips private identity even from 
 test("Memberships links to the Membership placeholder without opening a signup", () => {
   const html = page();
   assert.match(html, /href="#membership">Memberships<\/a>/);
-  const match = html.match(/<section id="membership"[^>]*>([\s\S]*?)<\/section>/);
+  const match = html.match(
+    /<section id="membership"[^>]*>([\s\S]*?)<\/section>/,
+  );
   assert.match(match?.[1] ?? "", /Membership.*Coming soon/);
   assert.doesNotMatch(match?.[1] ?? "", /<a |<button|<form/);
 });

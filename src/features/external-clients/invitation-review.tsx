@@ -118,8 +118,8 @@ function Review() {
         <>
           <h2>{offer.coachName} invited you to access your sessions</h2>
           <p>
-            Accept to access your original sessions, plans and shared notes.
-            Your coach can also schedule future sessions for you.
+            Accept to access your original sessions and training plans. Your
+            coach can also schedule future sessions for you.
           </p>
           <p>
             Use the verified email that received this invitation. Opening this

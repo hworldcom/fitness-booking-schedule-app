@@ -16,7 +16,7 @@ const manifest = JSON.parse(
   readFileSync(resolve(history, "manifest.json"), "utf8"),
 );
 const baseline = readFileSync(
-  resolve(root, "supabase/migrations/20261016000100_baseline.sql"),
+  resolve(root, "supabase/migration-history/20261223000200/20261016000100_baseline.sql"),
   "utf8",
 );
 const seed = seedBeforeFitness(

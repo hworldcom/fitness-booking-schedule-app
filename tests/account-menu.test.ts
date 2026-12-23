@@ -99,6 +99,10 @@ test("dropdown uses the workspace name for the selected capability-bounded view"
         view === "coach" ? />Trainings<\/span>/ : />My bookings<\/span>/,
       );
       assert.match(html, />Account settings<\/span>/);
+      assert.match(
+        html,
+        /<button type="button" class="account-menu-link" aria-disabled="false">.*>Log out<\/span><\/button>/,
+      );
       assert.doesNotMatch(html, /My training|role="menu"|role="menuitem"/);
       if (hasCoachWorkspace(value)) {
         assert.match(
