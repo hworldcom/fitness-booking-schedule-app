@@ -99,11 +99,18 @@ export async function rehearseSessionNotes({
       },
     ],
   };
-  const [{ value: retiredNote }] = await raw(
-    athlete,
-    "select app.session_notes_command('save',$1::jsonb) value",
-    [retired],
-  );
+  // Model rows retained from before retirement in the disposable fixture DB.
+  const retiredNote = { id: randomUUID(), revision: 1 };
+  await database.begin(async (tx) => {
+    await tx`insert into app.session_note_entries
+      (id,booking_id,kind,author_id,body,videos,revision)
+      values(${retiredNote.id}::uuid,${id}::uuid,'shared',${athlete.profileId}::uuid,
+        ${retired.body},${tx.json(retired.videos)},${retiredNote.revision})`;
+    await tx`insert into app.session_note_operations
+      (booking_id,actor_id,kind,operation_id,payload,result)
+      values(${id}::uuid,${athlete.profileId}::uuid,'shared',
+        ${retired.operationId}::uuid,${tx.json(retired)},${tx.json(retiredNote)})`;
+  });
   for (const actor of [coach, athlete]) {
     assert.equal((await read(actor, "shared")).http, 400);
     assert.equal(

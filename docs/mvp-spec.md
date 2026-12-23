@@ -1140,6 +1140,8 @@ The booking record contains a coach-authored **Training plan** and an owning-coa
 
 **Shared notes retirement, 22 December 2026.** The app removes the participant notes feed and rejects old shared read, save and retry commands before persistence. On the existing Notes API, plan reads return the plan and authorized booking context. The database adapter excludes historical shared entries, counts and cursors before returning the projection to the application. Historical shared note bodies, links and save receipts remain in their current protected storage for the later retention decision. The retirement uses the existing database schema and leaves Messages, booking links, plans and coach-private notes accessible with their existing authority. [MOV-264](https://linear.app/movx/issue/MOV-264)
 
+**Database retirement, 23 December 2026.** The notes command denies shared saves even when a caller retries an old operation. Its existing plan lookup still works, with an empty legacy shared list. Database policies keep historical shared entries and their operation receipts outside the application's authority. They remain in protected storage. [MOV-480](https://linear.app/movx/issue/MOV-480)
+
 ### 17.2 Original booking identity and navigation
 
 - Anchor every read and mutation to the dataset and exact original private-booking UUID, deriving its coach and athlete from server authority. No note rows or workspace exist for pending, declined, withdrawn, expired or otherwise unsuccessful requests. Accepted requests link their one original booking; group registrations and connections grant no note access.
@@ -1524,7 +1526,7 @@ Booking tabs preserve accessible pending states, keyboard focus, protected loadi
 
 ### 21.1 One-hour opt-in training reminders
 
-The application worker stops claiming and sending the separate one-hour training reminders across all supported worker versions. Message, booking, group, invitation and account emails continue through their own queues in §20. Existing personal routines, activity logs, notes, preferences, reminder rows and delivery receipts are retained under their current database permissions. This release adds no migration or backfill. The original implementation is recorded in [MOV-120](https://linear.app/movx/issue/MOV-120), [MOV-124](https://linear.app/movx/issue/MOV-124) and [MOV-152](https://linear.app/movx/issue/MOV-152).
+The application worker stops claiming and sending the separate one-hour training reminders across all supported worker versions. Message, booking, group, invitation and account emails continue through their own queues in §20. The database revokes runtime access to the retired personal-workout command and the worker’s one-hour training reminder commands. Existing personal routines, activity logs, notes, preferences, reminder rows and delivery receipts stay in protected storage. [MOV-480](https://linear.app/movx/issue/MOV-480) The original implementation is recorded in [MOV-120](https://linear.app/movx/issue/MOV-120), [MOV-124](https://linear.app/movx/issue/MOV-124) and [MOV-152](https://linear.app/movx/issue/MOV-152).
 
 ## 22. External clients and invitation-based session access
 
