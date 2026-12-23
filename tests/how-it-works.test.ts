@@ -28,7 +28,7 @@ test("audience navigation has one link per focusable, labelled section", () => {
   assert.match(text, /Find a community that fits/);
   assert.match(text, /join their communities from their profiles/);
   assert.match(text, /Private training/);
-  assert.match(text, /Classes and events/);
+  assert.match(text, /Publish training events/);
 });
 
 test("athlete and host actions reach the discovery and application routes", () => {
@@ -59,11 +59,11 @@ test("athlete and host actions reach the discovery and application routes", () =
 test("booking guidance distinguishes gym reservations from coach group approval", () => {
   assert.match(
     text,
-    /A gym class reservation confirms immediately when there’s space/,
+    /A reservation for a gym class or event confirms immediately when there’s space/,
   );
   assert.match(
     text,
-    /For a coach-led class or event, registration holds a place while the coach reviews it/,
+    /For a coach-led event, registration holds a place while the coach reviews it/,
   );
   assert.match(
     text,
@@ -75,7 +75,7 @@ test("booking guidance distinguishes gym reservations from coach group approval"
   );
   assert.match(
     text,
-    /Some coach-led classes and events are for approved community members/,
+    /Some coach-led events are for approved community members/,
   );
   assert.match(text, /Class sizes vary/);
   assert.match(text, /choose a smaller class and check its maximum group size/);
@@ -92,7 +92,7 @@ test("native FAQs expose payment, cancellation and confirmation guidance without
   assert.match(text, /pay the gym or coach directly at the venue/);
   assert.match(
     text,
-    /cancel a confirmed private session or gym class reservation/,
+    /cancel a gym reservation or confirmed private session/,
   );
-  assert.match(text, /leave a coach-led class or event/);
+  assert.match(text, /leave a coach-led event/);
 });

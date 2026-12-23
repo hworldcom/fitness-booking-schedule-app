@@ -173,7 +173,7 @@ export function HowItWorksStory() {
               </li>
               <li>
                 <Check className="icon" aria-hidden="true" />
-                Join coach-led classes and events
+                Join events hosted by coaches and gyms
               </li>
               <li>
                 <Check className="icon" aria-hidden="true" />
@@ -205,7 +205,7 @@ export function HowItWorksStory() {
             <div>
               <h4>Choose your session</h4>
               <p>
-                Reserve a gym class, register for a coach-led class or event, or
+                Reserve a gym class or event, register for a coach-led event, or
                 request a private session.
               </p>
             </div>
@@ -216,8 +216,8 @@ export function HowItWorksStory() {
               <h4>Check your confirmation</h4>
               <p>
                 Check My bookings before you head out. A gym class reservation
-                confirms right away when there’s space. For coach-led classes
-                and events, check both your participation and the session status.
+                confirms right away when there’s space. For coach-led events,
+                check both your participation and the session status.
               </p>
             </div>
           </li>
@@ -225,8 +225,8 @@ export function HowItWorksStory() {
         <div className="helpful-note">
           <CalendarCheck2 className="icon" aria-hidden="true" />
           <p>
-            Some coach-led classes and events are for approved community
-            members. Request to join the community from the coach’s profile.
+            Some coach-led events are for approved community members. Request to
+            join the community from the coach’s profile.
           </p>
         </div>
       </section>
@@ -242,8 +242,9 @@ export function HowItWorksStory() {
             <p>
               Give your gym or studio a public home on MovX. Once your
               application is approved, you can publish your profile, list group
-              classes and manage reservations and community requests. People can
-              find your gym in Explore and book a spot in an upcoming class.
+              classes and events, and manage reservations and community
+              requests. People can find your gym in Explore and book a spot in
+              an upcoming class.
             </p>
           </div>
           <div className="coach-panel-footer">
@@ -305,7 +306,7 @@ export function HowItWorksStory() {
                 <span className="mini-icon green">
                   <UsersRound className="icon" aria-hidden="true" />
                 </span>
-                <h3>Classes and events</h3>
+                <h3>Events</h3>
               </div>
               <p className="coach-service-promise">
                 Train together. Share the energy.
@@ -313,7 +314,7 @@ export function HowItWorksStory() {
               <ul className="coach-service-benefits">
                 <li>
                   <Check className="icon" aria-hidden="true" />
-                  Publish classes and training events
+                  Publish training events
                 </li>
                 <li>
                   <Check className="icon" aria-hidden="true" />
@@ -342,8 +343,8 @@ export function HowItWorksStory() {
               <div>
                 <h3>Publish your schedule</h3>
                 <p>
-                  Add your locations, private availability and group activities.
-                  Set the times, prices and group sizes.
+                  Add your locations, private availability and events. Set the
+                  times, prices and group sizes.
                 </p>
               </div>
             </li>
@@ -418,10 +419,11 @@ export function HowItWorksStory() {
               <Plus className="icon" aria-hidden="true" />
             </summary>
             <p>
-              A gym class reservation confirms immediately when there’s space. A
-              private session is confirmed when the coach accepts your request.
-              For a coach-led class or event, registration holds a place while
-              the coach reviews it. Your participation needs approval, and the coach
+              A reservation for a gym class or event confirms immediately when
+              there’s space. A private session is confirmed when the coach accepts
+              your request.
+              For a coach-led event, registration holds a place while the coach
+              reviews it. Your participation needs approval, and the coach
               confirms the session separately once it reaches the minimum number
               of approved participants. If the deadline passes without
               confirmation, the session shows as Not confirmed. Check My
@@ -456,9 +458,9 @@ export function HowItWorksStory() {
             </summary>
             <p>
               Before the session starts, you can withdraw a pending private
-              request, cancel a confirmed private session or gym class
-              reservation, or leave a coach-led class or event. Check My
-              bookings for the latest status.
+              request, cancel a gym reservation or confirmed private session,
+              or leave a coach-led event. Check My bookings for the
+              latest status.
             </p>
           </details>
         </div>

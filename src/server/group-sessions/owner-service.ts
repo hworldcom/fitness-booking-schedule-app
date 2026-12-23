@@ -1,6 +1,7 @@
 import "server-only";
 import { ownedSessionTypes } from "@/server/db/coaches/session-type-repository";
 import {
+  isCoachGroupClass,
   parseGroupSessionCommand,
   type GroupCursor,
 } from "@/domain/group-sessions";
@@ -143,6 +144,19 @@ export async function changeOwnedGroupEvent(
         !context.canPublish)
     )
       return { outcome: "forbidden" as const };
+    if (
+      mutation.action === "save-draft" &&
+      (mutation.args.recurrence || mutation.args.sessionTypeId)
+    )
+      return { outcome: "forbidden" as const };
+    if (mutation.action === "publish") {
+      const { session } = await groupSessionCommandRecord(tx, {
+        action: "detail",
+        args: { id: mutation.args.id },
+      });
+      if (!session.publishedAt && isCoachGroupClass(session))
+        return { outcome: "forbidden" as const };
+    }
     if (mutation.action === "delete-draft" && context.canDraft) {
       const banner = await ownedEventBannerRecord(tx, mutation.args.id);
       bannerPaths = [banner.card_path, banner.hero_path].filter(

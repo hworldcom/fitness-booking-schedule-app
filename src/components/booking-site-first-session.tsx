@@ -1,29 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import {
-  CalendarDays,
-  ChevronDown,
-  Plus,
-  UserRound,
-  UsersRound,
-} from "lucide-react";
+import { CalendarDays, ChevronDown, Plus, UserRound } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-const classChoice = {
-  label: "Class",
-  description: "Schedule an instructor-led class athletes can join.",
-  href: "/coach/events/new?kind=class",
-  Icon: UsersRound,
-};
 const eventChoice = {
   label: "Event",
   description: "Host a one-off workshop, meetup or group session.",
   href: "/coach/events/new?kind=event",
   Icon: CalendarDays,
 };
-const groupChoices = [classChoice, eventChoice];
-
 const firstSessionChoices = [
   {
     label: "Private session",
@@ -31,7 +17,6 @@ const firstSessionChoices = [
     href: "/coach/session-types?create=private",
     Icon: UserRound,
   },
-  { ...classChoice, label: "Group class" },
   eventChoice,
 ];
 
@@ -56,11 +41,11 @@ export function CoachActivityCreateMenu({
 }) {
   return (
     <SessionCreationMenu
-      title={iconOnly ? "Create a class or event" : "Create"}
+      title={iconOnly ? "Create an activity" : "Create"}
       summaryClassName={
         iconOnly ? "coach-activities-nav-create" : "button dark"
       }
-      choices={groupChoices}
+      choices={firstSessionChoices}
       align={iconOnly ? "side" : "end"}
       trigger={
         <>
@@ -81,7 +66,7 @@ function SessionCreationMenu({
 }: {
   title: string;
   summaryClassName: string;
-  choices: typeof groupChoices;
+  choices: typeof firstSessionChoices;
   align?: "end" | "side";
   trigger?: ReactNode;
 }) {

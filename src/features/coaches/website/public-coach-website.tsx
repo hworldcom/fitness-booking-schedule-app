@@ -1,4 +1,3 @@
-import { exploreGroupActivitiesHref } from "@/explore/contracts";
 import Link from "next/link";
 import {
   ProfileEditRegion,
@@ -13,8 +12,8 @@ import {
   EMPTY_COACH_WEBSITE_CONTENT,
   publicCoachProfileLinks,
 } from "@/domain/coach-website";
-import { CoachBookingFormatLinks } from "./coach-booking-format-links";
-import { CoachGroupSchedule } from "./coach-group-schedule";
+import { PublicActivityList } from "@/features/activities/public-activity-list";
+import { gymClassPath, type CoachGymClass } from "@/domain/gym-workspace";
 import { CoachSocialLinks } from "./website-social-links";
 import { WebsiteLinkIcon, websiteLinkPlatform } from "./website-link-icon";
 import type { ReviewPageResult } from "@/domain/coach-reviews";
@@ -45,6 +44,7 @@ export function PublicCoachWebsite({
   marketplace,
   catalog = null,
   groups = { status: "unavailable" },
+  gymSchedule,
   reviews = { status: "unavailable" },
   origin = null,
   ownProfile = false,
@@ -63,11 +63,16 @@ export function PublicCoachWebsite({
   ownerPreview?: boolean;
   draftBannerUrl?: string | null;
   sectionControls?: Partial<
-    Record<"services" | "locations" | "groups", ReactNode>
+    Record<"services" | "locations" | "events", ReactNode>
   >;
   marketplace: ReactNode;
   catalog?: SessionCatalog | null;
   groups?: CoachPublicGroups;
+  gymSchedule?:
+    | { status: "ready"; classes: readonly CoachGymClass[] }
+    | {
+        status: "unavailable";
+      };
   reviews?: ReviewPageResult;
   origin?: string | null;
   ownProfile?: boolean;
@@ -98,7 +103,9 @@ export function PublicCoachWebsite({
   const primary = locations.find((location) => location.isPrimary);
   const identity = publicWebsiteIdentity(coach, website, origin);
   const types = catalog?.enabled
-    ? catalog.types.filter((type) => type.bookable && !type.archived)
+    ? catalog.types.filter(
+        (type) => type.format === "private" && type.bookable && !type.archived,
+      )
     : [];
   const intro = onEdit
     ? content.introduction || "Add a short introduction"
@@ -224,8 +231,7 @@ export function PublicCoachWebsite({
           aria-labelledby="coach-booking-heading"
         >
           <div className="coach-booking-heading">
-            <h2 id="coach-booking-heading">Schedule</h2>
-            <CoachBookingFormatLinks />
+            <h2 id="coach-booking-heading">Private training</h2>
           </div>
           <div className="coach-website-private-panel">
             {(website?.startingRate || onEdit) &&
@@ -242,32 +248,57 @@ export function PublicCoachWebsite({
               )}
             {marketplace}
           </div>
-          <section
-            id="groups"
-            tabIndex={-1}
-            className="coach-website-group-panel"
-          >
-            <h3>Upcoming group sessions</h3>
-            {sectionControls?.groups}
-            {groups.status === "unavailable" ? (
-              <>
-                <p role="status">
-                  We couldn’t load this coach’s group sessions.
-                </p>
-                <a href={`${identity.path}#groups`}>Retry group sessions</a>
-              </>
-            ) : groups.sessions.length ? (
-              <CoachGroupSchedule sessions={groups.sessions} />
-            ) : (
-              <p>No upcoming public group sessions right now.</p>
-            )}
-            <Link
-              className="coach-website-browse-events"
-              href={exploreGroupActivitiesHref}
+        </section>
+        {gymSchedule &&
+          (gymSchedule.status === "unavailable" ||
+            gymSchedule.classes.length > 0) && (
+            <section
+              id="gym-schedule"
+              className="coach-website-section coach-website-activities"
             >
-              Browse all MovX events ↗
-            </Link>
-          </section>
+              <h2>You can find me here</h2>
+              {gymSchedule.status === "ready" ? (
+                <PublicActivityList
+                  items={gymSchedule.classes.map((item) => ({
+                    href: gymClassPath(item.gymId, item.id),
+                    title: item.name,
+                    startsAt: item.startsAt,
+                    priceCents: item.amountCents,
+                    place: item.gymName,
+                  }))}
+                />
+              ) : (
+                <p role="status">
+                  We couldn’t load the gym schedule.{" "}
+                  <a href={`${identity.path}#gym-schedule`}>Try again</a>
+                </p>
+              )}
+            </section>
+          )}
+        <section
+          id="groups"
+          className="coach-website-section coach-website-activities"
+        >
+          <h2 id="events">Events</h2>
+          {sectionControls?.events}
+          {groups.status === "unavailable" ? (
+            <p role="status">
+              We couldn’t load this coach’s events.{" "}
+              <a href={`${identity.path}#events`}>Try again</a>
+            </p>
+          ) : groups.sessions.length ? (
+            <PublicActivityList
+              items={groups.sessions.map((event) => ({
+                href: `/events/${event.slug}`,
+                title: event.title,
+                startsAt: event.startsAt,
+                priceCents: event.priceCents,
+                place: event.venue.name,
+              }))}
+            />
+          ) : (
+            <p>No upcoming events.</p>
+          )}
         </section>
         <div className="coach-website-details">
           <div className="coach-website-main">
@@ -415,35 +446,21 @@ export function PublicCoachWebsite({
                   {types.map((type) => (
                     <div key={type.id}>
                       <span className="eyebrow">
-                        {type.format === "private"
-                          ? "PRIVATE SESSION"
-                          : "GROUP SESSION TYPE"}{" "}
-                        · {type.durationMinutes} MIN
+                        PRIVATE SESSION · {type.durationMinutes} MIN
                       </span>
                       <h3>{type.name}</h3>
                       {type.description && <p>{type.description}</p>}
-                      <a
-                        href={
-                          type.format === "private"
-                            ? "#private-schedule"
-                            : "#groups"
-                        }
-                      >
-                        {type.format === "private"
-                          ? "View available times"
-                          : "View published groups"}{" "}
-                        ↗
-                      </a>
+                      <a href="#private-schedule">View available times ↗</a>
                     </div>
                   ))}
                 </div>
               ) : (
                 <p>
                   {catalog?.enabled
-                    ? "No publicly bookable session types right now. Check the schedule and published groups below."
+                    ? "No publicly bookable private sessions right now."
                     : catalog
-                      ? "Check private availability and published groups below for this coach’s current sessions."
-                      : "Session types are unavailable. You can retry the schedule below."}
+                      ? "Check the schedule for this coach’s private availability."
+                      : "Session types are unavailable."}
                 </p>
               )}
             </section>

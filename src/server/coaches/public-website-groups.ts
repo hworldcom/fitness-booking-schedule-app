@@ -8,9 +8,10 @@ import type {
   GroupPage,
   GroupSession,
 } from "@/domain/group-sessions";
+import { isCoachGroupClass } from "@/domain/group-sessions";
 
-/** Existing public authority owns eligibility. Scan bounded public pages, then match the exact coach.
- * A bounded/incomplete scan is unavailable, never a false claim that this coach has no groups. */
+/** Match events for the exact coach inside the authorized directory.
+ * A bounded, incomplete scan cannot establish that the schedule is empty. */
 export async function loadCoachPublicGroups(
   slug: string,
   read: (after: GroupCursor | null) => Promise<GroupPage<GroupSession> | null>,
@@ -23,28 +24,26 @@ export async function loadCoachPublicGroups(
       const result = await read(after);
       if (!result) return { status: "unavailable" };
       for (const session of result.items) {
-        if (session.coach.slug !== slug) continue;
-        for (const date of session.seriesDates ?? [session]) {
-          if (sessions.has(date.slug)) continue;
-          sessions.set(date.slug, {
-            slug: date.slug,
-            startsAt: date.startsAt,
-            endsAt: date.endsAt,
-            title: session.title,
-            discipline: session.discipline,
-            intendedLevel: session.intendedLevel,
-            priceCents: session.priceCents,
-            currency: session.currency,
-            venue: { name: session.venue.name, label: session.venue.label },
-          });
-        }
+        if (session.coach.slug !== slug || isCoachGroupClass(session)) continue;
+        if (sessions.has(session.slug)) continue;
+        sessions.set(session.slug, {
+          slug: session.slug,
+          startsAt: session.startsAt,
+          endsAt: session.endsAt,
+          title: session.title,
+          discipline: session.discipline,
+          intendedLevel: session.intendedLevel,
+          priceCents: session.priceCents,
+          currency: session.currency,
+          venue: { name: session.venue.name, label: session.venue.label },
+        });
       }
       const ordered = [...sessions.values()].sort(
         (a, b) =>
           Date.parse(a.startsAt) - Date.parse(b.startsAt) ||
           a.slug.localeCompare(b.slug),
       );
-      // A later series can contribute dates before the sixth current result.
+      // Finish the time slot before returning results so ties sort consistently.
       if (
         !result.nextCursor ||
         (ordered[5] &&

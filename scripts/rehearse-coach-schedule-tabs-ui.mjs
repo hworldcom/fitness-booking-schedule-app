@@ -1092,7 +1092,7 @@ rehearsal: try {
       const groupClass = dialog.getByRole("link", { name: /^Group class/ });
       const event = dialog.getByRole("link", { name: /^Event/ });
       await expect(privateSession).toHaveAttribute("href", "/coach/session-types?create=private");
-      await expect(groupClass).toHaveAttribute("href", "/coach/events/new?kind=class");
+      await expect(groupClass).toHaveCount(0);
       await expect(event).toHaveAttribute("href", "/coach/events/new?kind=event");
       await expect(dialog.getByRole("link", { name: /Retreat/ })).toHaveCount(0);
       await privateSession.focus();
@@ -1100,12 +1100,12 @@ rehearsal: try {
       await expect(privateSession).toBeHidden();
       await expect(chooser).toBeFocused();
       await chooser.click();
-      await expect(groupClass).toBeVisible();
+      await expect(event).toBeVisible();
       const optionsBox = await dialog.locator(".booking-site-session-choices").boundingBox();
       assert.ok(optionsBox && optionsBox.x >= 0 && optionsBox.x + optionsBox.width <= width + 1);
       await page.screenshot({path: path.join(output, "first-session-" + width + ".png")});
       await dialog.getByRole("heading", { name: "Your booking site is live" }).click();
-      await expect(groupClass).toBeHidden();
+      await expect(event).toBeHidden();
       const preview = dialog.locator('iframe[title="Published booking page"]');
       await expect(preview).toHaveAttribute("src", "/coaches/schedule-coach");
       await expect(preview).toHaveAttribute("tabindex", "0", { timeout: 60000 });
@@ -1155,7 +1155,7 @@ rehearsal: try {
         assert.equal(catalogCommands.length, 2);
         assert.deepEqual(catalogCommands[1], catalogCommands[0]);
         record("private creation saves through an exact retry and AI draft insertion can be undone (explicit response fixtures)");
-        for (const [kind, title] of [["class", "Create a group class"], ["event", "Create an event"]]) {
+        for (const [kind, title] of [["event", "Create an event"]]) {
           await open("/coach/events/new?kind=" + kind);
           const query = new URL(page.url()).searchParams;
           assert.equal(query.get("kind"), kind);
@@ -1384,7 +1384,6 @@ rehearsal: try {
       assert.ok(optionsBox && optionsBox.x >= 0 && optionsBox.x + optionsBox.width <= width + 1);
       for (const [label, href] of [
         ["Private session", "/coach/session-types?create=private"],
-        ["Group class", "/coach/events/new?kind=class"],
         ["Event", "/coach/events/new?kind=event"],
       ]) {
         await expect(sessionOptions.getByRole("link", { name: new RegExp(`^${label}`) })).toHaveAttribute("href", href);
@@ -1460,7 +1459,7 @@ rehearsal: try {
           firstSessionChooser,
         ).toBeVisible();
         await expect(
-          guide.getByRole("link", { name: /Schedule a client|Group sessions/ }),
+          guide.getByRole("link", { name: /Schedule a client|Events/ }),
         ).toHaveCount(0);
       }
       if (actor === "demo" && fault === "link-only") {
@@ -1489,7 +1488,7 @@ rehearsal: try {
       ["Schedule a client", "/coach/bookings/new"],
       ["Review booking requests", "/coach?view=bookings&section=requests"],
       ["Session types", "/coach/session-types"],
-      ["Group sessions", "/coach/events/new"],
+      ["Events", "/coach/events/new?kind=event"],
       ["Google Calendar", "/account?section=connected-calendars"],
     ]) {
       await expect(

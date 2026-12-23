@@ -33,11 +33,11 @@ const type60 = "b0399000-0000-4000-8000-000000000060";
 const type90 = "b0399000-0000-4000-8000-000000000090";
 const firstVenue = "b0399000-0000-4000-8000-000000000001";
 const secondVenue = "b0399000-0000-4000-8000-000000000002";
-const fixtureGroup: GroupSession = {
+const fixtureEvent: GroupSession = {
   id: "b0399000-0000-4000-8000-000000000003",
-  slug: "public-schedule-group",
-  title: "Evening boxing class",
-  description: "Published test group",
+  slug: "public-schedule-event",
+  title: "Boxing seminar",
+  description: "Published test event",
   discipline: "Boxing",
   intendedLevel: "All levels",
   venue: {
@@ -439,7 +439,20 @@ export function SevenDayBookingHarness({
                 slots: [],
               }}
               catalog={liveCatalog}
-              groups={{ status: "ready", sessions: [fixtureGroup] }}
+              groups={{ status: "ready", sessions: [fixtureEvent] }}
+              gymSchedule={{
+                status: "ready",
+                classes: [
+                  {
+                    id: "b0399000-0000-4000-8000-000000000033",
+                    name: "Evening boxing class",
+                    startsAt: fixtureEvent.startsAt,
+                    amountCents: 1500,
+                    gymId: "b0399000-0000-4000-8000-000000000034",
+                    gymName: "Fixture Gym",
+                  },
+                ],
+              }}
               ownProfile={perspective === "owner"}
               marketplace={
                 <PrivateScheduleAccess

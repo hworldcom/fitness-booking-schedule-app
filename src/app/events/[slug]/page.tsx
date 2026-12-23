@@ -4,7 +4,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { signInHref } from "@/auth/return-to";
-import { parseGroupSessionResult } from "@/domain/group-sessions";
+import {
+  isCoachGroupClass,
+  parseGroupSessionResult,
+} from "@/domain/group-sessions";
 import {
   ActivityCommunity,
   ActivityDetail,
@@ -66,9 +69,8 @@ export default async function Page({
   }
   if (session.status === "draft") notFound();
   const href = eventHref(session);
-  const isClass = Boolean(
-    session.seriesId || session.sessionType?.format === "group",
-  );
+  const isClass = isCoachGroupClass(session);
+  const canJoin = session.canJoin && !isClass;
   const [presentations, dates] = await Promise.all([
     publicSession && publicSession.audience !== "community"
       ? publicEventPresentations([session.id], "hero")
@@ -135,10 +137,8 @@ export default async function Page({
           />
         ) : viewer.status === "signed-out" || viewer.status === "preview" ? (
           <>
-            <h2>
-              {session.canJoin ? "Join the training" : "Registration closed"}
-            </h2>
-            {session.canJoin ? (
+            <h2>{canJoin ? "Join the training" : "Registration closed"}</h2>
+            {canJoin ? (
               <>
                 <p>
                   Sign in to reserve one seat. Signing in alone does not join

@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import type {
+  CoachGymClass,
   GymClass,
   GymClassBooking,
   GymClassHistory,
@@ -42,6 +43,7 @@ export async function publicGymActivitiesRecord(
     if (!row.schedule) return null;
     return {
       appointments: row.schedule.appointments,
+      events: row.schedule.events,
       classes: row.schedule.classes.map(({ coach, ...item }) => {
         if (!coach) return item;
         const portraitUrl = profileImageStorage.publicPortraitUrl(
@@ -59,6 +61,15 @@ export async function publicGymActivitiesRecord(
         };
       }),
     };
+  });
+}
+
+export async function publicCoachGymClassRecords(profileId: string) {
+  return withDatabaseConnection(async ({ db }) => {
+    const rows = await db.execute<{ value: CoachGymClass }>(
+      sql`select value from app.public_coach_gym_classes(${profileId}::uuid) value`,
+    );
+    return rows.map(({ value }) => value);
   });
 }
 

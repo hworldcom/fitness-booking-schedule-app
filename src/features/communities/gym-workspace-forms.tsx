@@ -137,14 +137,17 @@ export function GymClassForm({
   id,
   item,
   team,
+  kind,
 }: {
   save: Action;
   id: string;
   item?: OwnedGymClass;
   team: readonly GymTeamMember[];
+  kind: "class" | "event";
 }) {
   const [draft, setDraft] = useState({
     name: item?.name ?? "",
+    description: item?.description ?? "",
     localStart: item ? localDateTimeValue(item.startsAt, GYM_TIME_ZONE) : "",
     instructorId: item?.instructorId ?? "",
     durationMinutes: item?.durationMinutes.toString() ?? "60",
@@ -152,6 +155,7 @@ export function GymClassForm({
     price: item ? (item.amountCents / 100).toFixed(2) : "0",
     published: item?.published ?? true,
   });
+  const label = kind === "event" ? "Event" : "Class";
   return (
     <GymSaveForm
       save={save}
@@ -159,8 +163,9 @@ export function GymClassForm({
       id={id}
       revision={item?.revision ?? 0}
     >
+      <input type="hidden" name="kind" value={kind} />
       <label className="gym-field">
-        Class name
+        {label} name
         <input
           name="name"
           required
@@ -170,6 +175,20 @@ export function GymClassForm({
           onChange={(event) => setDraft({ ...draft, name: event.target.value })}
         />
       </label>
+      {kind === "event" && (
+        <label className="gym-field">
+          Description
+          <textarea
+            name="description"
+            rows={4}
+            maxLength={2000}
+            value={draft.description}
+            onChange={(event) =>
+              setDraft({ ...draft, description: event.target.value })
+            }
+          />
+        </label>
+      )}
       <label className="gym-field">
         Starts in Berlin
         <input
@@ -254,7 +273,7 @@ export function GymClassForm({
       </label>
       <input type="hidden" name="published" value={String(draft.published)} />
       <button className="gym-action primary" type="submit">
-        {item ? "Save class" : "Create class"}
+        {item ? "Save" : "Create"} {kind}
       </button>
     </GymSaveForm>
   );

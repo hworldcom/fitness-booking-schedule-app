@@ -12,7 +12,7 @@ import {
 } from "@/features/coach-events/screens";
 import { ownerEventContext } from "@/server/group-sessions/owner-service";
 
-export const metadata = { title: "Create a class or event" };
+export const metadata = { title: "Create an event" };
 export default async function Page({
   searchParams,
 }: {
@@ -30,6 +30,7 @@ export default async function Page({
         <CoachEventsState status="invalid" />
       </CoachEventsFrame>
     );
+  if (kind === "class") redirect("/coach/events");
   const id = ownerEventId(search.draftId || randomUUID());
   if (!id)
     return (
@@ -55,9 +56,7 @@ export default async function Page({
         scope={state.context.scope}
       >
         <header className="coach-event-create-heading">
-          <h1>
-            {kind === "event" ? "Create an event" : "Create a group class"}
-          </h1>
+          <h1>Create an event</h1>
         </header>
         {state.context.canDraft &&
         state.context.locations.length &&
@@ -68,7 +67,6 @@ export default async function Page({
             context={state.context}
             initial={draftValues()}
             permalink={permalink}
-            kind={kind}
           />
         ) : (
           <section className="coach-event-notice">

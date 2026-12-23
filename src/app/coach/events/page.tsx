@@ -66,9 +66,7 @@ export default async function Page({
           {!state.value.items.length ? (
             <section className="events-state">
               <h2>
-                {cursor
-                  ? "No more sessions on this page"
-                  : "No group sessions yet"}
+                {cursor ? "No more sessions on this page" : "No events yet"}
               </h2>
               <p>A draft stays private until you review and publish it.</p>
             </section>

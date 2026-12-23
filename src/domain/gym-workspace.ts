@@ -63,6 +63,16 @@ export type GymClass = Readonly<{
   capacity?: number;
   spotsLeft?: number;
   cancelledAt?: string | null;
+  kind?: "class" | "event";
+  description?: string;
+}>;
+export type CoachGymClass = Readonly<{
+  id: string;
+  name: string;
+  startsAt: string;
+  amountCents: number;
+  gymId: string;
+  gymName: string;
 }>;
 export type PublicGymInstructor = Readonly<{
   slug: string;
@@ -90,6 +100,7 @@ export type OwnedGymAppointment = GymAppointment &
   }>;
 export type PublicGymActivities = Readonly<{
   classes: readonly PublicGymClass[];
+  events?: readonly GymClass[];
   appointments: readonly (GymAppointment & { offers: readonly GymOffer[] })[];
 }>;
 export type GymWorkspace = PublicGymCommunity &
@@ -134,14 +145,19 @@ export type GymClassHistory = Readonly<{
   next: string | null;
 }>;
 
-export function gymReservationLabel(status: GymClassReservationStatus) {
+export function gymReservationLabel(
+  status: GymClassReservationStatus,
+  kind?: GymClass["kind"],
+) {
   switch (status) {
     case "reserved":
       return "Spot confirmed";
     case "cancelled":
       return "You cancelled your spot";
     case "gym-cancelled":
-      return "Class cancelled by the gym";
+      return kind === "event"
+        ? "Event cancelled by the gym"
+        : "Class cancelled by the gym";
   }
 }
 
@@ -168,6 +184,8 @@ export type GymCommand =
       amountCents: number;
       capacity: number;
       published: boolean;
+      kind?: "class" | "event";
+      description?: string;
     }
   | {
       action: "appointment";
@@ -280,6 +298,15 @@ export function readGymCommand(
         };
   }
   if (action === "class") {
+    const rawKind = form.getAll("kind");
+    const kind = formValue(form, "kind");
+    const description = formValue(form, "description");
+    if (rawKind.length && kind !== "class" && kind !== "event")
+      return { error: "Choose Class or Event." };
+    if (form.getAll("description").length > 1 || description.length > 2000)
+      return { error: "Keep the description to 2,000 characters." };
+    if (kind !== "event" && description)
+      return { error: "Choose Event to add a description." };
     const instructorId = formValue(form, "instructorId");
     const localStart = formValue(form, "localStart");
     const duration = formValue(form, "durationMinutes");
@@ -298,7 +325,7 @@ export function readGymCommand(
     )
       return { error: "Enter a duration between 15 and 180 minutes." };
     if (amountCents === null)
-      return { error: "Enter a valid EUR price, or 0 for a free class." };
+      return { error: "Enter a valid EUR price, or 0 for free." };
     if (!/^\d{1,3}$/.test(rawCapacity) || capacity < 1 || capacity > 100)
       return { error: "Choose a capacity between 1 and 100 spots." };
     return {
@@ -313,6 +340,7 @@ export function readGymCommand(
         amountCents,
         capacity,
         published,
+        ...(kind === "event" ? { kind, description } : {}),
       },
     };
   }

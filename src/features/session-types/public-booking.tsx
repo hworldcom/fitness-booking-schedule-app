@@ -555,22 +555,6 @@ function BookingForm({
           )}
         </p>
       )}
-      {catalog.types.some((item) => item.format === "group") && (
-        <section className="session-type-editor">
-          <h3>Group classes</h3>
-          {catalog.types
-            .filter((item) => item.format === "group")
-            .map((item) => (
-              <p key={item.id}>
-                <Link
-                  href={`/explore?sessionType=${encodeURIComponent(item.id)}`}
-                >
-                  {item.name} · {item.durationMinutes} min →
-                </Link>
-              </p>
-            ))}
-        </section>
-      )}
     </section>
   );
 }

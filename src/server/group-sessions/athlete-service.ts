@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  isCoachGroupClass,
   parseGroupSessionCommand,
   type GroupCursor,
   type GroupSessionCommand,
@@ -20,6 +21,20 @@ async function execute<C extends GroupSessionCommand>(
         const scope = `${actor.runId}:${actor.profileId}:${actor.authUserId}`;
         if (expectedScope !== undefined && scope !== expectedScope)
           return { status: "actor-changed" as const };
+        if (command.action === "join") {
+          const { session, registration } = await groupSessionCommandRecord(
+            tx,
+            {
+              action: "detail",
+              args: { id: command.args.id },
+            },
+          );
+          if (
+            isCoachGroupClass(session) &&
+            registration?.id !== command.args.registrationId
+          )
+            return { status: "conflict" as const };
+        }
         return {
           status: "ready" as const,
           scope,

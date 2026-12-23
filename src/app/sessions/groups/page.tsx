@@ -188,7 +188,7 @@ async function GymClassBookings({ after }: { after: string | null }) {
   if (result.status !== "authorized" || !result.value) {
     return (
       <section className="events-state">
-        <h2>Gym classes</h2>
+        <h2>Gym classes &amp; events</h2>
         <p>We couldn’t verify your gym bookings.</p>
         <Link href="/sessions/groups">Return to recent bookings</Link>
       </section>
@@ -204,7 +204,7 @@ async function GymClassBookings({ after }: { after: string | null }) {
       label="gym bookings"
     >
       <section className="group-history-list">
-        <h2>Gym classes</h2>
+        <h2>Gym classes &amp; events</h2>
         {items.map((item) => (
           <article className="group-history-card" key={item.reservationId}>
             <h3>
@@ -213,14 +213,11 @@ async function GymClassBookings({ after }: { after: string | null }) {
             <p>
               {item.gymName} · {eventDate(item.startsAt)}
             </p>
-            <p>{gymReservationLabel(item.status)}</p>
+            <p>{gymReservationLabel(item.status, item.kind)}</p>
           </article>
         ))}
         {(after || next) && (
-          <nav
-            className="events-pagination"
-            aria-label="Gym class booking pages"
-          >
+          <nav className="events-pagination" aria-label="Gym booking pages">
             {after && (
               <Link href="/sessions/groups" prefetch={false}>
                 Recent gym bookings

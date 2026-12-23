@@ -20,7 +20,7 @@ import { gymClassBooking } from "@/server/communities/gym-workspace-service";
 import { changeGymClassReservationAction } from "./actions";
 import "@/features/communities/gym-workspace.css";
 
-export const metadata = { title: "Gym class" };
+export const metadata = { title: "Gym reservation" };
 export const dynamic = "force-dynamic";
 
 const classTime = new Intl.DateTimeFormat("en-GB", {
@@ -41,8 +41,8 @@ export default async function Page({
   if (result.status === "unavailable") {
     return (
       <section className="protected-access-state">
-        <h1>Gym class unavailable</h1>
-        <p>We couldn’t verify the class or your reservation right now.</p>
+        <h1>Gym activity unavailable</h1>
+        <p>We couldn’t verify this activity or your reservation right now.</p>
         <Link href={href} className="gym-action">
           Try again
         </Link>
@@ -51,6 +51,8 @@ export default async function Page({
   }
   const item =
     result.status === "authorized" ? result.value.detail : result.detail;
+  const isEvent = item.kind === "event";
+  const label = isEvent ? "Event" : "Class";
   const reservation = item.reservation;
   const hasSpots = item.isPublic && item.spotsLeft > 0;
   const canReserve =
@@ -62,13 +64,14 @@ export default async function Page({
       backHref={item.isPublic ? gymCommunityPath(id) : "/sessions/groups"}
       backLabel={item.isPublic ? "Back to gym" : "Back to group bookings"}
       title={item.name}
-      category="Group class"
+      category={isEvent ? "Event" : "Group class"}
     >
       <section
         className="gym-reservation-summary"
         aria-labelledby="gym-reservation-summary"
       >
-        <h2 id="gym-reservation-summary">Class summary</h2>
+        <h2 id="gym-reservation-summary">{label} summary</h2>
+        {item.description && <p>{item.description}</p>}
         <dl>
           <div className="gym-reservation-fact">
             <CalendarDays size={20} aria-hidden="true" />
@@ -100,7 +103,7 @@ export default async function Page({
             </div>
           </div>
           <div className="gym-reservation-fee">
-            <dt>{feeDueAtGym ? "Due at the gym" : "Class fee"}</dt>
+            <dt>{feeDueAtGym ? "Due at the gym" : `${label} fee`}</dt>
             <dd>{item.amountCents ? gymMoney(item.amountCents) : "Free"}</dd>
           </div>
         </dl>
@@ -116,14 +119,14 @@ export default async function Page({
             data-status={reservation.status}
             role="status"
           >
-            {gymReservationLabel(reservation.status)}
+            {gymReservationLabel(reservation.status, item.kind)}
           </p>
         )}
         {item.isPublic && reservation?.status !== "reserved" && (
           <p>
             {hasSpots
               ? `${item.spotsLeft} ${item.spotsLeft === 1 ? "spot" : "spots"} left`
-              : "Class full"}
+              : `${label} full`}
           </p>
         )}
         {result.status === "public" && hasSpots && result.signIn && (
@@ -174,7 +177,7 @@ export default async function Page({
       subject={result.actor.authUserId}
       actorIdentity={result.value.actorIdentity}
       href={href}
-      label="class"
+      label={label.toLowerCase()}
     >
       {content}
     </MembershipDirectoryAccess>

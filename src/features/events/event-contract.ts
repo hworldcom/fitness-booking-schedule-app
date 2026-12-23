@@ -1,4 +1,5 @@
 import {
+  isCoachGroupClass,
   parseGroupSessionCommand,
   type GroupCursor,
   type GroupRegistration,
@@ -95,6 +96,7 @@ export function registrationStatus(
 }
 
 export function unavailableJoinReason(session: GroupSession) {
+  if (isCoachGroupClass(session)) return "Registration closed.";
   if (["cancelled", "not-confirmed", "ended"].includes(session.displayStatus))
     return "This session is closed. Your retained registration history stays available.";
   if (session.participantCount >= session.maximumParticipants)

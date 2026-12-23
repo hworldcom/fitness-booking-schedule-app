@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { signInHref } from "@/auth/return-to";
+import { isCoachGroupClass } from "@/domain/group-sessions";
 import {
   coachEventHref,
   draftValues,
@@ -38,7 +39,13 @@ export default async function Page({
       </CoachEventsFrame>
     );
   const session = state.value.session;
-  if (session.status !== "draft" || !session.canEdit || !state.context.canDraft)
+  const isClass = isCoachGroupClass(session);
+  if (
+    isClass ||
+    session.status !== "draft" ||
+    !session.canEdit ||
+    !state.context.canDraft
+  )
     redirect(coachEventHref(id));
   const banner = await currentEventBanner(id);
   return (
@@ -49,13 +56,12 @@ export default async function Page({
       >
         <header className="events-heading">
           <span className="eyebrow">PRIVATE DRAFT</span>
-          <h1>Edit group session</h1>
+          <h1>Edit event</h1>
           <p>Save your changes and review them before publication.</p>
         </header>
         <CoachEventDraftForm
           id={id}
           revision={session.revision}
-          sessionType={session.sessionType}
           context={state.context}
           initial={draftValues(session)}
           permalink={permalink}
