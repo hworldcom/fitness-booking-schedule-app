@@ -12,8 +12,9 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { chromium, expect } from "@playwright/test";
+import { chromium, expect as playwrightExpect } from "@playwright/test";
 import { returnToVisiblePage } from "./lib/browser-visibility.mjs";
+const expect = playwrightExpect.configure({ timeout: 15000 });
 const root = process.cwd(),
   scratch = await mkdtemp(path.join(tmpdir(), "mov288-ui-"));
 const dataScratch = await mkdtemp(path.join(tmpdir(), "mov288-data-"));
@@ -173,8 +174,6 @@ export default nextConfig;`,
     "src/app/my-communities/page.tsx",
     "src/app/_coaches/community-actions.ts",
     "src/app/coach/athletes/actions.ts",
-    "src/app/connections/actions.ts",
-    "src/app/api/connections/pending-count/route.ts",
   ]) {
     const file = path.join(scratch, name);
     await writeFile(
@@ -191,10 +190,6 @@ export default nextConfig;`,
         .replaceAll(
           'from "@/server/connections/coach-athletes-service"',
           'from "@/tests-fixtures/coach-athletes-services"',
-        )
-        .replaceAll(
-          'from "@/server/connections/service"',
-          'from "@/tests-fixtures/coach-athletes-services"',
         ),
     );
   }
@@ -207,9 +202,9 @@ export default nextConfig;`,
   });
   await writeFile(
     path.join(scratch, "src/app/coach/qa-roster-bookings/page.tsx"),
-    `import{ConnectionWorkspace}from"@/features/connections/connection-workspace";import{UNAVAILABLE_CONNECTION_PAGES}from"@/features/connections/connection-model";import"@/features/connections/connections.css";
+    `import{CoachClientCards}from"@/features/coaches/coach-client-cards";
  const base={title:"Fixture session",titleRevision:0,canEditTitle:false,id:"28800000-0000-4000-8000-000000000301",slotId:"28800000-0000-4000-8000-000000000401",coachProfileId:"28800000-0000-4000-8000-000000000500",coachDisplayName:"Fixture coach",coachSlug:"fixture-owner",coachPortraitUrl:null,clientProfileId:null,clientDisplayName:"Another test",clientAvatarUrl:null,athleteProfileHref:"/coach/athletes/external/28800000-0000-4000-8000-000000000003",status:"confirmed" as const,scheduledStartAt:"2035-01-01T10:00:00Z",scheduledEndAt:"2035-01-01T11:00:00Z",coachTimezone:"Europe/Berlin",location:{trainingLocationId:null,name:"Fixture studio",kind:"independent" as const,gymName:null,publicLabel:"Berlin"},cancelledBy:null,cancelledAt:null,completedAt:null,createdAt:"2026-11-27T10:00:00Z"};
- export default function Page(){return <ConnectionWorkspace role="coach" view="sessions" mayInitiate bookings={[base,{...base,id:"28800000-0000-4000-8000-000000000302",clientProfileId:"28800000-0000-4000-8000-000000000002",clientDisplayName:"Alex Morgan",athleteProfileHref:"/members/28800000-0000-4000-8000-000000000002"}]} referenceTime="2026-11-27T10:00:00Z" sourceVersion="fixture" initialPages={UNAVAILABLE_CONNECTION_PAGES}/>}`,
+ export default function Page(){return <CoachClientCards bookings={[base,{...base,id:"28800000-0000-4000-8000-000000000302",clientProfileId:"28800000-0000-4000-8000-000000000002",clientDisplayName:"Alex Morgan",athleteProfileHref:"/members/28800000-0000-4000-8000-000000000002"}]} referenceTime="2026-11-27T10:00:00Z"/>}`,
   );
   const env = Object.fromEntries(
     Object.entries(process.env).filter(

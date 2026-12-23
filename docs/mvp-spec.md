@@ -453,7 +453,7 @@ Personal view opens **My bookings** at `/sessions` and **Communities** at `/my-c
 
 ### 4.9 Connect after a confirmed session
 
-The previous mutual connection request flow is retired. Coaches and gyms now use the follow and join flow in section 15. Customers use Communities and can open a host's normal Messages flow under section 16. The old `/my-coaches` address redirects to Communities.
+The previous mutual connection request flow is retired. Coaches and gyms now use the follow and join flow in section 15. Customers use Communities and can open a host's normal Messages flow under section 16. The old `/my-coaches` address redirects to Communities. The unused connection screens and their view-only controls were removed under [DEV0258 / MOV-51](https://linear.app/movx/issue/MOV-51).
 
 Legacy accepted connections and attempts retain their original identities and consent history. The compatibility command still permits disconnection, which revokes connection-derived access. Current booking and chat authorization is evaluated independently wherever those records establish access. Review the remaining Customers, manual booking, media, messaging and notification consumers before removing any connection endpoint or database object. [MOV-452](https://linear.app/movx/issue/MOV-452)
 

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   cancelPrivateBookingAction,
   completePrivateBookingAction,
@@ -41,11 +41,9 @@ function bookingTime(booking: PrivateBookingProjection) {
 export function CoachClientCards({
   bookings,
   referenceTime,
-  renderConnection,
 }: {
   bookings: readonly PrivateBookingProjection[] | null;
   referenceTime: string;
-  renderConnection?: (booking: PrivateBookingProjection) => ReactNode;
 }) {
   const router = useRouter();
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -217,7 +215,6 @@ export function CoachClientCards({
                     </button>
                   )}
                 </div>
-                {renderConnection?.(booking)}
               </article>
             );
           })}

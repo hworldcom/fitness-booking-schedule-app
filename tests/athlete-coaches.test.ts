@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import {
   isAthleteCoachFilter,
   isAthleteCoachCursor,
   mergeAthleteCoaches,
   type AthleteCoach,
 } from "@/domain/athlete-coaches";
-import { AthleteCoachRosterList } from "@/features/connections/athlete-coach-roster-list";
 const id = "29200000-0000-4000-8000-000000000001";
 const row: AthleteCoach = {
   key: `p:${id}`,
@@ -47,31 +44,4 @@ test("athlete filters and exact identity merging preserve distinct coaches with 
   assert.equal(merged.length, 2);
   assert.equal(merged[0].name, "Updated coach");
   assert.equal(merged[1].name, row.name);
-});
-test("group-only and hidden coaches have truthful dates without new connection/profile authority", () => {
-  const render = (coach: AthleteCoach) =>
-    renderToStaticMarkup(
-      createElement(AthleteCoachRosterList, {
-        coaches: [coach],
-        busy: false,
-        onConnect() {},
-        onDisconnect() {},
-        onHistory() {},
-        renderHistory() {
-          return null;
-        },
-      }),
-    );
-  const hidden = render(row);
-  assert.match(hidden, /Not connected/);
-  assert.match(hidden, /Next: 1 Jan 2035/);
-  assert.doesNotMatch(hidden, /href=|>Connect<|External|Invite/);
-  const eligible = render({
-    ...row,
-    bookingId: id,
-    canSend: true,
-    profileHref: "/coaches/public-coach",
-  });
-  assert.match(eligible, /href="\/coaches\/public-coach"/);
-  assert.match(eligible, />Connect</);
 });
