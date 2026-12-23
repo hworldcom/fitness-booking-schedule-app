@@ -8,7 +8,13 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { CalendarDays, Globe2, ShieldCheck, UserRound } from "lucide-react";
+import {
+  CalendarDays,
+  CalendarCheck,
+  Globe2,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
 import { GoogleCalendarConnection } from "./google-calendar-connection";
 import {
   accountDetailsInput,
@@ -32,9 +38,11 @@ type Draft = { input: AccountInput; error: string | null; conflict: boolean };
 export function AccountSettings({
   section,
   calendarNotice,
+  schedulingAccess,
 }: {
   section: AccountSection;
   calendarNotice?: string;
+  schedulingAccess?: ReactNode;
 }) {
   const { actor } = useActor();
   const { session } = useAuthSession();
@@ -61,6 +69,7 @@ export function AccountSettings({
       email={session.email}
       section={section}
       calendarNotice={calendarNotice}
+      schedulingAccess={schedulingAccess}
     />
   );
 }
@@ -69,10 +78,12 @@ function AccountEditor({
   email,
   section,
   calendarNotice,
+  schedulingAccess,
 }: {
   email: string;
   section: AccountSection;
   calendarNotice?: string;
+  schedulingAccess?: ReactNode;
 }) {
   const [result, setResult] = useState<AccountResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -296,6 +307,7 @@ function AccountEditor({
   return (
     <AccountSettingsView
       calendarSettings={<GoogleCalendarConnection notice={calendarNotice} />}
+      schedulingAccess={schedulingAccess}
       authenticationSettings={
         <AccountAuthenticationControls key={email} email={email} />
       }
@@ -501,6 +513,7 @@ export function AccountSettingsView({
   usernameSettings,
   authenticationSettings,
   calendarSettings,
+  schedulingAccess,
 }: {
   email: string;
   section: AccountSection;
@@ -508,6 +521,7 @@ export function AccountSettingsView({
   usernameSettings?: ReactNode;
   authenticationSettings?: ReactNode;
   calendarSettings?: ReactNode;
+  schedulingAccess?: ReactNode;
 }) {
   const content = useRef<HTMLDivElement>(null);
   const previousSection = useRef(section);
@@ -539,12 +553,18 @@ export function AccountSettingsView({
                 label: "Connected calendars",
                 Icon: CalendarDays,
               },
+              {
+                key: "scheduling-access",
+                label: "Scheduling access",
+                Icon: CalendarCheck,
+              },
               { key: "language", label: "Language", Icon: Globe2 },
             ] as const
           ).map(({ key, label, Icon }) => (
             <Link
               key={key}
               href={accountSectionHref(key)}
+              prefetch={key === "scheduling-access" ? false : undefined}
               scroll={false}
               aria-current={section === key ? "page" : undefined}
             >
@@ -586,6 +606,8 @@ export function AccountSettingsView({
             </h2>
             {calendarSettings}
           </section>
+        ) : section === "scheduling-access" ? (
+          schedulingAccess
         ) : (
           <section
             id="language"

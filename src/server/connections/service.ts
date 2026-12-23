@@ -1,4 +1,5 @@
 import "server-only";
+import type { SchedulingAccessSnapshot } from "@/account/contracts";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 import {
   isConnectionDecision,
@@ -101,6 +102,38 @@ export function decideCoachAthleteConnection(
     )
       throw new ConnectionConflictError();
     return decideConnectionRecord(tx, id, action);
+  });
+}
+export function currentSchedulingAccess(
+  role: ConnectionRole,
+  options: ConnectionPageOptions,
+): Promise<ConnectionResult<SchedulingAccessSnapshot>> {
+  if (!isConnectionRole(role) || !validConnectionPageOptions(options))
+    return Promise.resolve({ status: "invalid" as const });
+  return connectionWork(async (tx, actor) => {
+    const owner = await currentActorProjection(tx, actor);
+    const page = await connectionPageRecord(tx, role, "accepted", options);
+    return {
+      owner: [
+        actor.authUserId,
+        owner.profileSlug,
+        owner.runSlug,
+        owner.role,
+      ].join(":"),
+      scope: [
+        actor.authUserId,
+        actor.profileId,
+        actor.runId,
+        actor.runRole,
+      ].join(":"),
+      items: page.items.map((item) => ({
+        id: item.id,
+        name:
+          role === "coach" ? item.athleteDisplayName : item.coachDisplayName,
+        canRevoke: item.canDisconnect,
+      })),
+      nextCursor: page.nextCursor,
+    };
   });
 }
 export function currentConnectionPage(

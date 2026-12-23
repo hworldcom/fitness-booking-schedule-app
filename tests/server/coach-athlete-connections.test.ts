@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GET } from "@/app/api/connections/[connectionId]/athlete-avatar/route";
+import { revokeSchedulingAccess } from "@/app/account/scheduling-access-actions";
 import {
   loadConnectionHistoryAction,
   loadConnectionPagesAction,
@@ -10,6 +11,7 @@ import {
 import { connectionAthleteAvatarBytes } from "@/server/connections/avatar";
 import {
   currentConnectionHistory,
+  currentSchedulingAccess,
   sendCoachAthleteConnection,
 } from "@/server/connections/service";
 
@@ -133,6 +135,11 @@ test("untrusted connection/action/cursor inputs fail before identity or database
   assert.deepEqual(await currentConnectionHistory(id, { pageSize: 51 }), {
     status: "invalid",
   });
+  assert.deepEqual(await currentSchedulingAccess("coach", { pageSize: 51 }), {
+    status: "invalid",
+  });
+  assert.equal(await revokeSchedulingAccess(id, ""), "invalid");
+  assert.equal(await revokeSchedulingAccess("invalid", "scope"), "invalid");
 });
 
 test("connection cache versions bind actor/run/perspective and every authoritative read, even when empty data repeats", async () => {

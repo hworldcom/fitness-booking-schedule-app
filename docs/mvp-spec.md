@@ -455,7 +455,7 @@ Personal view opens **My bookings** at `/sessions` and **Communities** at `/my-c
 
 The previous mutual connection request flow is retired. Coaches and gyms now use the follow and join flow in section 15. Customers use Communities and can open a host's normal Messages flow under section 16. The old `/my-coaches` address redirects to Communities. The unused connection screens and their view-only controls were removed under [DEV0258 / MOV-51](https://linear.app/movx/issue/MOV-51).
 
-Legacy accepted connections and attempts retain their original identities and consent history. The compatibility command still permits disconnection, which revokes connection-derived access. Current booking and chat authorization is evaluated independently wherever those records establish access. Review the remaining Customers, manual booking, media, messaging and notification consumers before removing any connection endpoint or database object. [MOV-452](https://linear.app/movx/issue/MOV-452)
+An accepted legacy connection or an explicitly accepted targeted external-customer invitation can grant manual scheduling access to a registered customer. Either participant can review and revoke the current grant in **Account settings → Scheduling access**. Revocation applies to that exact grant. It ends grant-only manual scheduling, private avatar and shared-history access. Existing bookings and independently authorized conversations remain accessible under their own rules. Follow and community membership have separate controls. [MOV-452](https://linear.app/movx/issue/MOV-452), [MOV-37](https://linear.app/movx/issue/MOV-37)
 
 ### 4.10 Create and join group training
 
@@ -507,7 +507,7 @@ JPEG, PNG and WebP source selections are accepted. The browser corrects orientat
 
 ### Coach–athlete connection
 
-The lifecycle below describes the preserved legacy records. [Section 4.9](#49-connect-after-a-confirmed-session) governs current entry points. New sends, acceptances and other request decisions are closed. Legacy disconnection and independently authorized history still need their existing protections.
+The lifecycle below describes the preserved legacy records. [Section 4.9](#49-connect-after-a-confirmed-session) governs current entry points. Ordinary connection request sends and decisions are closed. Targeted external-customer invitation acceptance and Scheduling access use the retained grant authority.
 
 A connection is a private lasting relationship for one coach-profile/athlete-profile pair within the same dataset. A request records the sender and recipient; only its recipient accepts or declines, and only its sender withdraws. Its lifecycle is `Pending → Accepted`, `Pending → Declined` or `Pending → Withdrawn`; either accepted participant may transition `Accepted → Removed`. A fresh request may reconnect an eligible pair after a terminal outcome, while old attempts remain terminal. Crossed sends return the existing pending request rather than implying consent.
 

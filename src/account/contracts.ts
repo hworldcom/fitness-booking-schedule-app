@@ -1,3 +1,10 @@
+import type { ConnectionPage } from "@/domain/coach-athlete-connections";
+
+export type SchedulingAccessSnapshot = ConnectionPage<
+  Readonly<{ id: string; name: string; canRevoke: boolean }>
+> &
+  Readonly<{ owner: string; scope: string }>;
+
 export type AccountDetails = Readonly<{
   displayName: string;
   legalName: string | null;
