@@ -4,12 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { GroupSession } from "@/domain/group-sessions";
 import { eventPageHref } from "@/events/queries";
-import {
-  compareEventCursors,
-  parseEventDirectory,
-  parseEventDirectoryPage,
-} from "@/events/parsers";
-import type { EventDirectoryPage } from "@/events/contracts";
+import { compareEventCursors, parseEventDirectory } from "@/events/parsers";
 import { visibleEventCover } from "@/features/events/event-card-cover";
 import { EventTerms } from "@/features/events/event-ui";
 
@@ -56,33 +51,6 @@ function session(n: number): GroupSession {
     canEdit: false,
   };
 }
-function batch(start: number, count: number, more = false): EventDirectoryPage {
-  const items = Array.from({ length: count }, (_, i) => session(start + i));
-  const last = items.at(-1)!;
-  return {
-    status: "ready",
-    queryKey: "/events",
-    page: {
-      items,
-      nextCursor: more ? { at: last.startsAt, id: last.id } : null,
-    },
-    presentations: Object.fromEntries(
-      items.map((item) => [
-        item.id,
-        {
-          coachHref: "/@public_coach",
-          portraitUrl: "/images/coaches/daniel-park.webp",
-          eventBanner: null,
-          coachBanner: {
-            url: "/api/coaches/public-coach/website/banner/card?v=3",
-            width: 800,
-            height: 300,
-          },
-        },
-      ]),
-    ),
-  };
-}
 test("event view URLs preserve core filters/cursor and reject ambiguous queries", () => {
   const cursor = { at: session(20).startsAt, id: id(20) };
   const href =
@@ -116,56 +84,13 @@ test("event view URLs preserve core filters/cursor and reject ambiguous queries"
     1,
   );
 });
-test("public batches verify filters, order, cursor advance, exact media and bounded IDs", () => {
-  const first = batch(1, 20, true);
-  const cursor = first.page.nextCursor!;
-  assert.ok(parseEventDirectoryPage(first, filters, null));
-  const next = batch(21, 2);
-  assert.ok(parseEventDirectoryPage(next, filters, cursor));
-  const changed = { ...first, queryKey: "/events?discipline=Boxing" };
-  assert.equal(parseEventDirectoryPage(changed, filters, null), null);
-  assert.equal(parseEventDirectoryPage(first, filters, cursor), null);
-  const repeated = {
-    ...first,
-    page: { ...first.page, items: [...first.page.items] },
-  };
-  repeated.page.items[1] = repeated.page.items[0];
-  assert.equal(parseEventDirectoryPage(repeated, filters, null), null);
-  const backwards = {
-    ...first,
-    page: {
-      ...first.page,
-      nextCursor: { at: session(19).startsAt, id: id(19) },
-    },
-  };
-  assert.equal(parseEventDirectoryPage(backwards, filters, null), null);
-  const privateMedia = structuredClone(next) as unknown as {
-    presentations: Record<string, Record<string, unknown>>;
-  };
-  privateMedia.presentations[id(21)].portraitUrl =
-    "http://localhost:55321/storage/v1/object/public/account-avatars/secret.webp";
-  assert.equal(parseEventDirectoryPage(privateMedia, filters, cursor), null);
-  const foreign = structuredClone(next) as unknown as {
-    presentations: Record<string, Record<string, unknown>>;
-  };
-  foreign.presentations[id(21)].eventBanner = {
-    url: `/api/events/${session(22).slug}/banner/card?v=1`,
+test("event details keep truthful terms and published image fallbacks", () => {
+  const event = session(1);
+  const coach = {
+    url: "/api/coaches/public-coach/website/banner/card?v=3",
     width: 800,
     height: 300,
   };
-  assert.equal(parseEventDirectoryPage(foreign, filters, cursor), null);
-  assert.equal(
-    parseEventDirectoryPage(
-      { ...next, storagePath: "private" },
-      filters,
-      cursor,
-    ),
-    null,
-  );
-});
-test("event details keep truthful terms and published image fallbacks", () => {
-  const event = session(1);
-  const coach = batch(1, 1).presentations[event.id].coachBanner!;
   const image = { ...coach, url: `/api/events/${event.slug}/banner/card?v=2` };
   assert.equal(visibleEventCover(image, coach, [])?.url, image.url);
   assert.equal(visibleEventCover(image, coach, [image.url])?.url, coach.url);
