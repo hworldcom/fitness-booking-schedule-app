@@ -824,7 +824,9 @@ test("the public guide’s calendar settings links remain visible and usable at 
         page.getByRole("heading", { name: "Account settings", exact: true }),
       ).toBeVisible();
       await expect(
-        page.getByRole("link", { name: "Check sign-in", exact: true }),
+        page
+          .getByRole("main")
+          .getByRole("link", { name: "Sign in", exact: true }),
       ).toHaveAttribute(
         "href",
         "/sign-in?returnTo=%2Faccount%3Fsection%3Dconnected-calendars",

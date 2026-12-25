@@ -60,6 +60,12 @@ test("the shared header gives guests Get Started and keeps verified or recoverin
   assert.match(guest, /href="\/how-it-works\/gyms"/);
   assert.match(guest, /href="\/how-it-works\/coaches"/);
   assert.doesNotMatch(guest, /Become a coach|\/messages/);
+  const unavailable = header(
+    { status: "unavailable" },
+    { status: "unavailable" },
+  );
+  assert.match(unavailable, /aria-label="Sign in"/);
+  assert.match(unavailable, /href="\/sign-in"/);
 
   const session: AuthSessionSnapshot = {
     status: "signed-in",

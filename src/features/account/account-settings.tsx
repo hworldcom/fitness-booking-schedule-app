@@ -59,7 +59,7 @@ export function AccountSettings({
           className="button dark"
           href={signInHref(accountSectionHref(section))}
         >
-          Check sign-in
+          Sign in
         </Link>
       </div>
     );
@@ -252,9 +252,7 @@ function AccountEditor({
           : "Your settings are unavailable right now."}
       </p>
       {result?.status === "signed-out" || result?.status === "forbidden" ? (
-        <Link href={signInHref(accountSectionHref(section))}>
-          Check sign-in
-        </Link>
+        <Link href={signInHref(accountSectionHref(section))}>Sign in</Link>
       ) : (
         <button type="button" className="account-edit-link" onClick={retry}>
           Try again

@@ -226,6 +226,23 @@ async function publicMobileChecks(browser) {
   record(
     "mobile website eligibility retains athlete capability and hides the bar for guests/unavailable actors",
   );
+  await cookie("session-unavailable");
+  const signIn = page
+    .locator(".public-header")
+    .getByRole("link", { name: "Sign in", exact: true });
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await open("/");
+    await expect(signIn).toBeVisible();
+    await expect(signIn).toHaveAttribute("href", "/sign-in");
+    await signIn.press("Enter");
+    await expect(page).toHaveURL(base + "/sign-in");
+    await expect(signIn).toHaveAttribute("aria-current", "page");
+  }
+  record(
+    "unavailable session shows Sign in and preserves keyboard navigation at 1440 and 375px",
+  );
+  await page.setViewportSize({ width: 320, height: 812 });
   await cookie("approved");
   for (const route of [
     "/sign-in",
@@ -315,6 +332,7 @@ try {
     `
     import{cookies}from"next/headers";
     export async function initialAuthorizationState(){const jar=await cookies(),kind=jar.get("mov215-actor")?.value??"approved";
+      if(kind==="session-unavailable")return{session:{status:"unavailable" as const},actor:{status:"unavailable" as const}};
       const subject=kind==="other"?"22222222-2222-4222-8222-222222222222":"11111111-1111-4111-8111-111111111111";
       const session=kind==="signed-out"?{status:"signed-out" as const}:kind==="preview"?{status:"disabled" as const}:{status:"signed-in" as const,subject,email:"fixture@example.invalid",expiresAt:null};
       if(["signed-out","preview","unavailable","forbidden"].includes(kind))return{session,actor:{status:kind}};
