@@ -22,10 +22,9 @@ const original = "33333333-3333-4333-8333-333333333333";
 const own = [
   "src",
   "tests",
-  "public/images/default-activity-preview.webp",
-  "public/images/default-appointment-cover.webp",
-  "public/images/default-event-cover.webp",
-  "public/images/default-listing-cover.webp",
+  "public/images/default-appointment-sky.webp",
+  "public/images/default-class-sky.webp",
+  "public/images/default-event-sky.webp",
   "src/app/coach/events",
   "src/features/coach-events",
   "src/features/events/event-ui.tsx",
@@ -299,13 +298,16 @@ try {
   };
   const bookingPreview = () =>
     page.getByRole("complementary", { name: "Booking page preview" });
-  const expectDefaultPreview = async (file = "default-activity-preview.webp") => {
+  const expectDefaultPreview = async (file = "default-class-sky.webp") => {
     const preview = bookingPreview();
     const cover = preview.locator(".session-creation-preview-photo img");
     await expect(cover).toHaveAttribute("src", `/images/${file}`);
-    await expect(cover).toHaveJSProperty("naturalWidth", 1200);
+    await expect(cover).toHaveJSProperty(
+      "naturalWidth",
+      file === "default-class-sky.webp" ? 800 : 1200,
+    );
     await expect(
-      preview.getByText("Let’s move together", { exact: true }),
+      preview.getByText("Lets move together", { exact: true }),
     ).toBeVisible();
   };
   const expectFullScreenEditor = async () => {
@@ -460,7 +462,7 @@ try {
   const className = page.getByLabel("Session title", { exact: true });
   assert.equal(await className.getAttribute("placeholder"), "Enter event name");
   const cover = page.locator(".session-creation-preview-cover");
-  await expectDefaultPreview("default-event-cover.webp");
+  await expectDefaultPreview("default-event-sky.webp");
   const photoBox = await cover.locator("img").boundingBox();
   const [nameBox, coverBox] = await Promise.all([
     className.boundingBox(),
@@ -492,7 +494,7 @@ try {
     .getByRole("complementary", { name: "Booking page preview" })
     .getByRole("heading", { name: "Fixture new footwork" })
     .waitFor();
-  await expectDefaultPreview("default-event-cover.webp");
+  await expectDefaultPreview("default-event-sky.webp");
   assert.equal(await page.getByLabel("Intended level").count(), 0);
   await expect(timingDrawer()).toBeHidden();
   await expect(pricingDrawer()).toBeHidden();
@@ -740,7 +742,7 @@ try {
     .poll(() => draftCover.evaluate((img) => img.naturalWidth))
     .toBeGreaterThan(0);
   await expect(
-    bookingPreview().getByText("Let’s move together", { exact: true }),
+    bookingPreview().getByText("Lets move together", { exact: true }),
   ).toHaveCount(0);
   const galleryControls = bookingPreview().getByRole("region", { name: "Activity photos" });
   const photoList = bookingPreview().getByRole("list", { name: "Additional photos" });
@@ -778,7 +780,7 @@ try {
   await eventPublished.waitFor();
   const eventCover = eventPublished.locator(".listing-published-cover img");
   await expect(
-    eventPublished.getByText("Let’s move together", { exact: true }),
+    eventPublished.getByText("Lets move together", { exact: true }),
   ).toHaveCount(0);
   await expect
     .poll(async () => {
@@ -860,11 +862,11 @@ try {
     await eventPublished.waitFor();
     if (fault === "save-lost") {
       await expect(
-        eventPublished.getByText("Let’s move together", { exact: true }),
+        eventPublished.getByText("Lets move together", { exact: true }),
       ).toBeVisible();
       await expect(eventCover).toHaveAttribute(
         "src",
-        /\/images\/default-event-cover\.webp$/,
+        /\/images\/default-event-sky\.webp$/,
       );
       await expect(eventCover).toHaveJSProperty("naturalWidth", 1200);
     }
@@ -1195,7 +1197,7 @@ try {
   await mobilePreview
     .getByRole("heading", { name: "Mobile fixture event" })
     .waitFor();
-  await expectDefaultPreview("default-event-cover.webp");
+  await expectDefaultPreview("default-event-sky.webp");
   await expect(mobilePreview).toContainText("No limit · Minimum 2 to confirm");
   await expect(mobilePreview).toContainText("Donation from €12.50");
   assert.equal(
@@ -1458,7 +1460,7 @@ try {
   await gymDialog.waitFor();
   await expect(
     gymDialog.locator(".listing-published-cover img"),
-  ).toHaveJSProperty("naturalWidth", 768);
+  ).toHaveJSProperty("naturalWidth", 800);
   assert.equal(
     await gymDialog
       .getByRole("link", { name: "View listing" })
@@ -1512,7 +1514,7 @@ try {
   }]);
   await open("/gym-workspace?view=appointments&create=1");
   await appointmentName.fill("Gym-owned training");
-  await expectDefaultPreview("default-appointment-cover.webp");
+  await expectDefaultPreview("default-appointment-sky.webp");
   await page.getByRole("combobox", { name: "Duration", exact: true }).selectOption("45");
   await page.getByRole("combobox", { name: "Assigned coach", exact: true }).selectOption({ label: "Fixture linked coach" });
   await page.getByRole("spinbutton", { name: "Rate per appointment (€)", exact: true }).fill("62.50");
@@ -1568,7 +1570,7 @@ try {
   await page.getByLabel("Price in EUR", { exact: true }).fill("8.50");
   await expand("Capacity");
   await page.getByLabel("Capacity", { exact: true }).fill("24");
-  await expectDefaultPreview("default-event-cover.webp");
+  await expectDefaultPreview("default-event-sky.webp");
   await expect(
     bookingPreview().getByRole("heading", {
       name: "Fixture gym event preview",
@@ -1601,7 +1603,7 @@ try {
   await expect(bookingPreview().locator(".session-creation-preview-photo img")).toHaveAttribute("src", /\/api\/event-photos\/.*slot=0/);
   await expect(photoList.getByRole("listitem")).toHaveCount(1);
   await page.getByRole("button", { name: "Use default cover", exact: true }).press("Enter");
-  await expectDefaultPreview("default-event-cover.webp");
+  await expectDefaultPreview("default-event-sky.webp");
   report("on mobile, the gym event picker is keyboard reachable and stages photos before attaching them to the exact draft");
 
   await context.clearCookies({ name: "dev0239-publication-gym-class" });
@@ -1626,7 +1628,7 @@ try {
   await expand("Description");
   await page.getByLabel("Description", { exact: true }).fill("A track event with gallery photos.");
   await fillEventTiming("2027-08-21T18:00", "2027-08-21T19:00", "2027-08-20T18:00");
-  await expect(bookingPreview().locator(".session-creation-preview-photo img")).toHaveAttribute("src", /default-event-cover/);
+  await expect(bookingPreview().locator(".session-creation-preview-photo img")).toHaveAttribute("src", /default-event-sky/);
   const coachWritesBefore = photoWrites.length;
   await addPhotos.setInputFiles({
     name: "bad-photo.txt",

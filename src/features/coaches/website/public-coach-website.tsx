@@ -1,10 +1,10 @@
 import Link from "next/link";
+import { ProfileActivityCard } from "@/features/activities/profile-activity-card";
 import { EventCardCover } from "@/features/events/event-card-cover";
 import {
   DEFAULT_APPOINTMENT_COVER,
   DEFAULT_EVENT_COVER,
 } from "@/features/session-types/activity-cover";
-import "@/features/activities/discovery-cards.css";
 import {
   ProfileEditRegion,
   type ProfileEditField,
@@ -13,7 +13,6 @@ import type { ReactNode } from "react";
 import {
   ArrowDown,
   ArrowLeft,
-  Building2,
   MapPin,
   UsersRound,
 } from "lucide-react";
@@ -29,9 +28,13 @@ import {
 import {
   PublicActivityTime,
   publicActivityPrice,
-} from "@/features/activities/public-activity-list";
+} from "@/features/activities/public-activity-details";
 import { gymCommunityPath } from "@/domain/gym-community";
 import { gymClassPath } from "@/domain/gym-workspace";
+import {
+  DEFAULT_GYM_COVER,
+  DEFAULT_GYM_COVER_LABEL,
+} from "@/features/communities/gym-cover";
 import { CoachSocialLinks } from "./website-social-links";
 import { WebsiteLinkIcon, websiteLinkPlatform } from "./website-link-icon";
 import type { SessionCatalog } from "@/domain/typed-sessions";
@@ -47,37 +50,6 @@ import {
   type CoachPublicGroups,
   type CoachPublicGyms,
 } from "@/coaches/public-website";
-
-function ProfileActivityCard({
-  href,
-  title,
-  cover,
-  fallback = null,
-  children,
-}: {
-  href: string;
-  title: string;
-  cover: CoachBannerImage | null;
-  fallback?: CoachBannerImage | null;
-  children: ReactNode;
-}) {
-  return (
-    <li className="explore-card">
-      <div className="explore-card-media">
-        {!fallback && <Building2 size={26} aria-hidden="true" />}
-        <EventCardCover event={cover} coach={fallback} />
-      </div>
-      <div className="explore-card-body">
-        <h3>
-          <Link className="explore-card-title" href={href} prefetch={false}>
-            {title}
-          </Link>
-        </h3>
-        {children}
-      </div>
-    </li>
-  );
-}
 
 type State = Omit<
   Extract<PublicCoachProfileState, { status: "ready" }>,
@@ -301,6 +273,8 @@ export function PublicCoachWebsite({
                     title={gym.name}
                     href={gymCommunityPath(gym.id)}
                     cover={gym.cover}
+                    fallback={DEFAULT_GYM_COVER}
+                    fallbackLabel={DEFAULT_GYM_COVER_LABEL}
                   >
                     <ul className="coach-website-gym-classes">
                       {gym.classes.map((lesson) => (

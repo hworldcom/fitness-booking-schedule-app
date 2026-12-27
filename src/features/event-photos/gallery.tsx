@@ -11,13 +11,11 @@ export function ActivityPhotoGallery({
   title,
   media,
   cover = null,
-  alternateCover = null,
   fallback = null,
 }: {
   title: string;
   media: EventPhotos | null;
   cover?: CoachBannerImage | null;
-  alternateCover?: CoachBannerImage | null;
   fallback?: CoachBannerImage | null;
 }) {
   const [selectedUrl, setSelectedUrl] = useState<string>();
@@ -25,7 +23,6 @@ export function ActivityPhotoGallery({
   const primary =
     cover ??
     media?.photos.find(({ slot }) => slot === 0)?.image ??
-    alternateCover ??
     fallback;
   const photos = [
     ...(primary ? [primary] : []),
@@ -33,11 +30,10 @@ export function ActivityPhotoGallery({
       slot && image ? [image] : [],
     ) ?? []),
   ].filter(({ url }) => !failedUrls.includes(url));
-  const alternate = [alternateCover, fallback].find(
-    (image) => image && !failedUrls.includes(image.url),
-  );
   const active =
-    photos.find(({ url }) => url === selectedUrl) ?? photos[0] ?? alternate;
+    photos.find(({ url }) => url === selectedUrl) ??
+    photos[0] ??
+    (fallback && !failedUrls.includes(fallback.url) ? fallback : null);
 
   function reject(url: string) {
     setFailedUrls((old) => (old.includes(url) ? old : [...old, url]));

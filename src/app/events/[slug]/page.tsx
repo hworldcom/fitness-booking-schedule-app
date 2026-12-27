@@ -25,7 +25,7 @@ import {
   EventsUnavailable,
 } from "@/features/events/event-ui";
 import { ActivityPhotoGallery } from "@/features/event-photos/gallery";
-import { DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
+import { DEFAULT_CLASS_COVER, DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
 import { visibleEventPhotos } from "@/server/group-sessions/event-photo-service";
 import { ParticipationForm } from "@/features/events/participation-form";
 import { EventSeriesSchedule } from "@/features/events/series-schedule";
@@ -111,8 +111,7 @@ export default async function Page({
             photos?.photos.find(({ slot }) => slot === 0)?.image ??
             seriesCover
           }
-          alternateCover={isClass ? media?.coachBanner : null}
-          fallback={isClass ? null : DEFAULT_EVENT_COVER}
+          fallback={isClass ? DEFAULT_CLASS_COVER : DEFAULT_EVENT_COVER}
         />
       }
     >

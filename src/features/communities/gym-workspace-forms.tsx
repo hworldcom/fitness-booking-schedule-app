@@ -28,14 +28,13 @@ import { localDateTimeValue } from "@/domain/coaches";
 import type { GymSaveState } from "@/app/gym-workspace/actions";
 import { CalendarDays, Tag, UsersRound } from "lucide-react";
 import {
-  ACTIVITY_PREVIEW_COVER,
   ActivityPriceChoice,
   SessionCreationDisclosure,
   SessionCreationPreview,
 } from "@/features/session-types/session-creation-layout";
 import { ActivityDateTimeField } from "@/features/session-types/session-start-field";
 import { berlinLocalInstant } from "@/features/coach-events/contract";
-import { DEFAULT_APPOINTMENT_COVER, DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
+import { DEFAULT_APPOINTMENT_COVER, DEFAULT_CLASS_COVER, DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
 import {
   ActivityCoverControl,
   ActivityGalleryControls,
@@ -460,7 +459,7 @@ export function GymClassForm({
         price={price}
         capacity={capacity}
         cover={rail.cover ?? undefined}
-        fallbackCover={kind === "event" ? DEFAULT_EVENT_COVER : ACTIVITY_PREVIEW_COVER}
+        fallbackCover={kind === "event" ? DEFAULT_EVENT_COVER : DEFAULT_CLASS_COVER}
         coverAction={interactive && <ActivityCoverControl rail={rail} disabled={locked} />}
         photoControls={interactive && <ActivityGalleryControls rail={rail} disabled={locked} />}
       />

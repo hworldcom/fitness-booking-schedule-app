@@ -1,11 +1,13 @@
 import Link from "next/link";
-import Image from "next/image";
 import { MapPin } from "lucide-react";
 import { profileInitials } from "@/auth/profile-presentation";
 import { Avatar } from "@/components/ui";
 import { coachProfileHref } from "@/domain/coach-public-url";
 import type { CoachBannerImage } from "@/domain/coach-website";
 import type { PublicGymCommunity } from "@/domain/gym-community";
+import { ProfileActivityCard } from "@/features/activities/profile-activity-card";
+import { EventCardCover } from "@/features/events/event-card-cover";
+import { DEFAULT_APPOINTMENT_COVER } from "@/features/session-types/activity-cover";
 import {
   GYM_TIME_ZONE,
   gymClassPath,
@@ -16,6 +18,7 @@ import {
   type PublicGymClass,
 } from "@/domain/gym-workspace";
 import { GymCoachPreview } from "./gym-coach-preview";
+import { DEFAULT_GYM_COVER, DEFAULT_GYM_COVER_LABEL } from "./gym-cover";
 
 export function GymIdentity({
   gym,
@@ -27,7 +30,12 @@ export function GymIdentity({
   return (
     <header className="gym-listing-identity">
       <div className="gym-listing-cover" aria-hidden="true">
-        {cover && <Image src={cover.url} alt="" fill unoptimized />}
+        <EventCardCover
+          event={cover}
+          coach={null}
+          fallback={DEFAULT_GYM_COVER}
+          fallbackLabel={DEFAULT_GYM_COVER_LABEL}
+        />
       </div>
       <div className="gym-listing-heading">
         <span className="gym-listing-logo" aria-hidden="true">
@@ -48,16 +56,16 @@ export function GymIdentity({
   );
 }
 
-export function GymListingCard({
+export function GymAppointmentCard({
   name,
-  description,
   offers,
   href,
+  cover,
 }: {
   name: string;
-  description: string;
   offers: readonly GymOffer[];
-  href?: string;
+  href: string;
+  cover: CoachBannerImage | null;
 }) {
   const rate = offers.flatMap((offer) => {
     const starting = gymStartingRate(offer);
@@ -69,48 +77,21 @@ export function GymListingCard({
     offers.every((offer) => offer.durationMinutes === duration)
       ? `${duration} min`
       : null;
-  const coachCount = offers.length
-    ? `${offers.length} ${offers.length === 1 ? "coach" : "coaches"}`
-    : "Select coaches to feature";
-  if (href) {
-    return (
-      <article className="gym-listing-card gym-appointment-card">
-        <div className="gym-listing-card-cover" aria-hidden="true" />
-        <div className="gym-listing-card-body">
-          <h3>{name}</h3>
-          <p>
-            {[
-              durationLabel,
-              rate.length
-                ? `From ${gymMoney(Math.min(...rate))} per session`
-                : coachCount,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          <Link className="gym-appointment-link" href={href}>
-            Choose a coach
-          </Link>
-        </div>
-      </article>
-    );
-  }
   return (
-    <article className="gym-listing-card">
-      <div className="gym-listing-card-cover">
-        <span>Appointment</span>
-      </div>
-      <div className="gym-listing-card-body">
-        <h3>{name || "Appointment name"}</h3>
-        {description && <p>{description}</p>}
-        <p>
-          {coachCount}
-          {rate.length > 0 && (
-            <> · Starting rates from {gymMoney(Math.min(...rate))}</>
-          )}
-        </p>
-      </div>
-    </article>
+    <ProfileActivityCard
+      href={href}
+      title={name}
+      cover={cover}
+      fallback={DEFAULT_APPOINTMENT_COVER}
+    >
+      <p className="explore-card-description">
+        {durationLabel && <>{durationLabel} · </>}
+        {rate.length
+          ? `From ${gymMoney(Math.min(...rate))} per session`
+          : `${offers.length} ${offers.length === 1 ? "coach" : "coaches"}`}
+      </p>
+      <span className="gym-appointment-card-action">Choose a coach</span>
+    </ProfileActivityCard>
   );
 }
 

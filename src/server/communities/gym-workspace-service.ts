@@ -1,7 +1,13 @@
 import "server-only";
 import type { CoachPublicGyms } from "@/coaches/public-website";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
-import type { CoachGymClass, GymCommand } from "@/domain/gym-workspace";
+import type { CoachBannerImage } from "@/domain/coach-website";
+import type { EventPhotoTarget } from "@/domain/event-photos";
+import type {
+  CoachGymClass,
+  GymCommand,
+  PublicGymActivities,
+} from "@/domain/gym-workspace";
 import { authorizedActorScope } from "@/server/authorization/contracts";
 import { withAuthorizedActor } from "@/server/authorization/service";
 import {
@@ -143,6 +149,34 @@ export async function publicGymActivities(id: string) {
   } catch {
     return { status: "unavailable" as const };
   }
+}
+
+export async function publicGymProfileActivityCovers(
+  gymId: string,
+  activities: PublicGymActivities,
+) {
+  const targets: EventPhotoTarget[] = [
+    ...(activities.events ?? []).map(({ id }) => ({ gymId, eventId: id })),
+    ...activities.appointments.map(({ id }) => ({
+      gymId,
+      eventId: id,
+      appointment: "linked" as const,
+    })),
+  ];
+  const events = new Map<string, CoachBannerImage>();
+  const appointments = new Map<string, CoachBannerImage>();
+  for (let offset = 0; offset < targets.length; offset += 4) {
+    await Promise.all(
+      targets.slice(offset, offset + 4).map(async (target) => {
+        const cover = await visibleActivityCover(target);
+        if (cover) {
+          const covers = target.appointment ? appointments : events;
+          covers.set(target.eventId, cover);
+        }
+      }),
+    );
+  }
+  return { events, appointments };
 }
 
 export async function publicGymCommunityCover(

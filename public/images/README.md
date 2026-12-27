@@ -10,21 +10,24 @@
 
 Step 1 retained quality 95 to verify caching independently. Step 2 selects quality 85 after comparing actual optimized responses at 95, 85 and 75 in matching desktop, phone and high-density crops. The bounded optimizer allowlist is now 75/85/95, preserving other images' default quality and compatibility with older quality-95 requests. Step 3 uses `sizes="100vw"` for Home/Explore and keeps `(max-width: 480px) 480px, 100vw` explicitly for Events. Its double-height phone frame needs 480 CSS pixels of source width even when the visible viewport is narrower. Intermediate 960, 1440 and 2880 device widths reduce rounding up for phone and desktop pixel densities; all previous width variants remain available. Original JPEGs, format settings, eager/high-priority loading, banner dimensions and CSS crops are unchanged. Public background compression/caching does not change uploaded/profile-image normalization, authorization or caching, and no broad cache override is added.
 
-## Default live listing cover
+## Activity sky covers
 
-`default-listing-cover.webp` is the 768 × 1150 WebP of the running photograph selected for class publication confirmations. The original photograph is by [Josh Gordon / Unsplash](https://unsplash.com/photos/fzHmP6z8OQ4). The dialog crop keeps the runner and mountains visible. [MOV-487](https://linear.app/movx/issue/MOV-487) · [Unsplash license](https://unsplash.com/license)
+The three supplied photos retain their original framing in optimized WebP files. The app uses the corresponding photo for activity previews, publish confirmations and public detail pages, and as the fallback on Explore cards and map results. The interface centers **Lets move together** on the default photos.
 
-## Default activity preview cover
+- `default-event-sky.webp` is the 1200 × 908 pink-and-blue sky from `guillaume-galtier-3YrppYQPoCI-unsplash.jpg` by Guillaume Galtier. [MOV-442](https://linear.app/movx/issue/MOV-442)
+- `default-appointment-sky.webp` is the 1200 × 802 orange sunset from `clint-patterson-tPRFj3A1rxo-unsplash.jpg` by Clint Patterson. [MOV-451](https://linear.app/movx/issue/MOV-451)
+- `default-class-sky.webp` is the 800 × 1200 crescent-moon sky from `diego-ph-xW42e724p00-unsplash.jpg` by Diego PH. [MOV-442](https://linear.app/movx/issue/MOV-442)
 
-`default-activity-preview.webp` is a 1200 × 800 WebP of the supplied landscape running photograph by [Andrea Leopardi / Unsplash](https://unsplash.com/photos/QVD3Xht9txA). It appears in class creation previews. [MOV-488](https://linear.app/movx/issue/MOV-488)
+## Default gym cover
 
-## Default event cover
+`default-gym-cover.webp` is an 800 × 1200 WebP of Andrew Kayani’s supplied black-and-white training room photo, `andrew-kayani-4G08MoVJlig-unsplash.jpg`. The cards and public gym header use it when the gym has no usable cover. The interface centers **MovX Gym** over the image. [MOV-442](https://linear.app/movx/issue/MOV-442)
 
-`default-event-cover.webp` is the 1200 × 802 WebP of the supplied running-track photograph credited to Land O’Lakes, Inc. / Unsplash in `land-o-lakes-inc-lAB4lRUKc0Q-unsplash.jpg`. It retains the landscape composition. Coach and gym events use it in the booking preview, live confirmation and attendee detail when there is no usable custom event cover. [MOV-488](https://linear.app/movx/issue/MOV-488)
+## Earlier activity covers
 
-## Default appointment cover
-
-`default-appointment-cover.webp` is the 1200 × 800 WebP of the supplied black-and-white boxing photograph credited to Michael Starkie / Unsplash in `michael-starkie--ktNaNqbomw-unsplash.jpg`. It retains the full landscape composition. Appointment previews and the live confirmation use it as their default with **Let’s move together** overlaid as text. [MOV-492](https://linear.app/movx/issue/MOV-492)
+- `default-listing-cover.webp` is the 768 × 1150 runner and mountains photograph previously used in class publication confirmations. [Josh Gordon / Unsplash](https://unsplash.com/photos/fzHmP6z8OQ4) · [MOV-487](https://linear.app/movx/issue/MOV-487)
+- `default-activity-preview.webp` is the 1200 × 800 landscape running photograph previously used in class creation previews. [Andrea Leopardi / Unsplash](https://unsplash.com/photos/QVD3Xht9txA) · [MOV-488](https://linear.app/movx/issue/MOV-488)
+- `default-event-cover.webp` is the 1200 × 802 running-track photo from `land-o-lakes-inc-lAB4lRUKc0Q-unsplash.jpg` by Land O’Lakes, Inc. [MOV-488](https://linear.app/movx/issue/MOV-488)
+- `default-appointment-cover.webp` is the 1200 × 800 black-and-white boxing photo from `michael-starkie--ktNaNqbomw-unsplash.jpg` by Michael Starkie. [MOV-492](https://linear.app/movx/issue/MOV-492)
 
 ## Sign in and Complete profile photograph
 

@@ -24,11 +24,13 @@ export function EventCardCover({
   coach,
   useEventDefault = false,
   fallback = useEventDefault ? DEFAULT_EVENT_COVER : null,
+  fallbackLabel = DEFAULT_COVER_SLOGAN,
 }: {
   event: CoachBannerImage | null;
   coach: CoachBannerImage | null;
   useEventDefault?: boolean;
   fallback?: CoachBannerImage | null;
+  fallbackLabel?: string;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
   const image = visibleEventCover(event, coach, failed, fallback);
@@ -54,7 +56,7 @@ export function EventCardCover({
         />
       )}
       {image && image === fallback && (
-        <span className="activity-cover-slogan">{DEFAULT_COVER_SLOGAN}</span>
+        <span className="activity-cover-slogan">{fallbackLabel}</span>
       )}
     </span>
   );

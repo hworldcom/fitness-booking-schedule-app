@@ -34,9 +34,8 @@ import {
   SessionCreationViewSwitch,
   type SessionCreationView,
   SessionCreationPreview,
-  ACTIVITY_PREVIEW_COVER,
 } from "@/features/session-types/session-creation-layout";
-import { DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
+import { DEFAULT_CLASS_COVER, DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
 import {
   ActivityCoverControl,
   ActivityGalleryControls,
@@ -427,7 +426,7 @@ export function CoachEventDraftForm({
         price={price}
         capacity={capacity}
         cover={rail.cover ?? undefined}
-        fallbackCover={kind === "event" ? DEFAULT_EVENT_COVER : ACTIVITY_PREVIEW_COVER}
+        fallbackCover={kind === "event" ? DEFAULT_EVENT_COVER : DEFAULT_CLASS_COVER}
         coverAction={interactive && <ActivityCoverControl rail={rail} disabled={locked || submitting} />}
         photoControls={interactive && <ActivityGalleryControls rail={rail} disabled={locked || submitting} />}
       />

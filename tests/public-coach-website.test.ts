@@ -202,7 +202,7 @@ test("gym and event cards keep distinct destination links and published covers",
   const eventSection = html.slice(html.indexOf('id="groups"'), html.indexOf('id="services"'));
   assert.match(html, /id="groups"[\s\S]*?<\/section><section id="services"/);
   for (const section of [gymSection, eventSection]) {
-    assert.equal((section.match(/class="explore-card"/g) ?? []).length, 2);
+    assert.equal((section.match(/class="explore-card profile-activity-card"/g) ?? []).length, 2);
     assert.ok(section.includes(cover.url));
   }
   for (const id of ["east", "canal"]) {
@@ -211,7 +211,11 @@ test("gym and event cards keep distinct destination links and published covers",
     assert.ok(gymSection.includes(`href="/gyms/${id}/classes/circuit"`));
   }
   assert.match(eventSection, /href="\/events\/lab".*href="\/events\/workshop"/);
-  assert.match(eventSection, /default-event-cover\.webp/);
+  assert.match(eventSection, /default-event-sky\.webp/);
+  assert.equal((eventSection.match(/Lets move together/g) ?? []).length, 1);
+  assert.match(gymSection, /default-gym-cover\.webp/);
+  assert.equal((gymSection.match(/MovX Gym/g) ?? []).length, 1);
+  assert.doesNotMatch(gymSection, /Lets move together/);
   assert.match(eventSection, /<time[^>]+>.*17:00<\/time>/);
 });
 
@@ -338,7 +342,8 @@ test("only actual active bookable types render with real duration; no default of
     assert.ok(services.includes(`href="?session=${type.id}#private-schedule"`));
     return services;
   };
-  assert.match(serviceImage(html), /src="\/images\/default-appointment-cover.webp"/);
+  assert.match(serviceImage(html), /src="\/images\/default-appointment-sky\.webp"/);
+  assert.match(serviceImage(html), /Lets move together/);
   const withCover = page({
     catalog,
     appointmentCovers: {
@@ -346,6 +351,7 @@ test("only actual active bookable types render with real duration; no default of
     },
   });
   assert.match(serviceImage(withCover), /src="\/images\/coach-appointment-cover.webp"/);
+  assert.doesNotMatch(serviceImage(withCover), /Lets move together/);
   assert.match(page({ catalog, ownerPreview: true }), /href="#private-schedule" aria-label="View available times for Actual 75 minute session"/);
   assert.match(
     page({ catalog: { enabled: true, types: [], locations: [] } }),

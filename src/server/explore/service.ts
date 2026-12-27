@@ -223,11 +223,7 @@ async function coachActivities(
         description: session.description,
         href: dates[0].href,
         ...(!media?.eventBanner && { photoTarget: { eventId: session.id } }),
-        cover:
-          media?.eventBanner?.url ??
-          media?.coachBanner?.url ??
-          media?.portraitUrl ??
-          null,
+        cover: media?.eventBanner?.url ?? null,
         categories: [session.discipline],
         place: session.venue.name,
         priceCents: session.priceCents,
@@ -304,6 +300,7 @@ async function privateActivity(
     ...community,
     id: `private-${entry.coach.slug}`,
     kind: "private",
+    cover: null,
     title:
       types.length === 1
         ? types[0].name

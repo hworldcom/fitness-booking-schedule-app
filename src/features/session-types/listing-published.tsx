@@ -8,16 +8,17 @@ import type { CoachBannerImage } from "@/domain/coach-website";
 import { WebsiteLinkIcon } from "@/features/coaches/website/website-link-icon";
 import {
   DEFAULT_APPOINTMENT_COVER,
-  DEFAULT_EVENT_COVER,
+  DEFAULT_CLASS_COVER,
   DEFAULT_COVER_SLOGAN,
+  DEFAULT_EVENT_COVER,
 } from "./activity-cover";
 import "./activity-cover.css";
 import "./listing-published.css";
 
-const defaultActivityCover: CoachBannerImage = {
-  url: "/images/default-listing-cover.webp",
-  width: 768,
-  height: 1150,
+const defaultCovers = {
+  appointment: DEFAULT_APPOINTMENT_COVER,
+  class: DEFAULT_CLASS_COVER,
+  event: DEFAULT_EVENT_COVER,
 };
 
 export type PublishedListing = Readonly<{
@@ -41,10 +42,7 @@ export function ListingPublishedDialog({
   const [manualLink, setManualLink] = useState("");
   const [instagram, setInstagram] = useState(false);
   const [failedCoverUrl, setFailedCoverUrl] = useState<string>();
-  const fallbackCover =
-    listing.kind === "appointment" ? DEFAULT_APPOINTMENT_COVER
-      : listing.kind === "event" ? DEFAULT_EVENT_COVER
-      : defaultActivityCover;
+  const fallbackCover = defaultCovers[listing.kind];
   const cover =
     listing.cover && listing.cover.url !== failedCoverUrl
       ? listing.cover
