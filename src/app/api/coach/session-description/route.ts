@@ -13,11 +13,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
-  // The local booking-site-only financial caller is rejected by this purpose.
-  const config =
-    process.env.MOVX_SESSION_DESCRIPTION_AI_ENABLED === "true"
-      ? assistantConfig()
-      : null;
+  const config = assistantConfig(process.env, "session-description");
   return descriptionDraftHttp(
     request,
     supabasePublicConfig()?.siteUrl,

@@ -17,9 +17,17 @@ export type AssistantConfig = Readonly<{
 export function assistantConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
   purpose:
-    "assistant" | "booking-description" | "gym-description" = "assistant",
+    | "assistant"
+    | "booking-description"
+    | "gym-description"
+    | "session-description" = "assistant",
 ): AssistantConfig | null {
   if (env.MOVX_ASSISTANT_ENABLED !== "true") return null;
+  if (
+    purpose === "session-description" &&
+    env.MOVX_SESSION_DESCRIPTION_AI_ENABLED !== "true"
+  )
+    return null;
   try {
     const provider = env.MOVX_ASSISTANT_PROVIDER ?? "openai",
       model = env.MOVX_ASSISTANT_MODEL ?? "gpt-6-luna";
@@ -66,7 +74,8 @@ export function assistantConfig(
     const sharedBudget = topology === "shared-dev" || localDescription;
     if (localDescription) {
       if (
-        purpose !== "booking-description" ||
+        (purpose !== "booking-description" &&
+          purpose !== "session-description") ||
         env.NODE_ENV !== "development" ||
         env.MOVX_HOSTED_ENVIRONMENT ||
         env.NEXT_PUBLIC_SITE_URL !== "http://localhost:3100" ||

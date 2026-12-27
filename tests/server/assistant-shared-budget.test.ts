@@ -105,7 +105,7 @@ test("same-dataset default keeps the local connection contract without a shared 
   assert.ok(c);
   assert.equal(c.sharedBudget, undefined);
 });
-test("the localhost shared budget is available only to the description route and one Docker profile", () => {
+test("the localhost shared budget authorizes the coach drafting routes for one Docker profile", () => {
   const local = {
     ...env,
     NODE_ENV: "development",
@@ -118,9 +118,20 @@ test("the localhost shared budget is available only to the description route and
     AI_BUDGET_WORKER_DATABASE_URL:
       "postgresql://movx_local_description_ai_login.mdzidiqosxbghmfyxphb:fixture@aws-dev.pooler.supabase.com:6543/postgres",
   };
+  const sessionEnabled = {
+    ...local,
+    MOVX_SESSION_DESCRIPTION_AI_ENABLED: "true",
+  };
   assert.equal(assistantConfig(local), null);
+  assert.equal(assistantConfig(local, "session-description"), null);
+  assert.equal(assistantConfig(sessionEnabled), null);
+  assert.equal(assistantConfig(sessionEnabled, "gym-description"), null);
   assert.equal(
     assistantConfig(local, "booking-description")?.sharedBudget,
+    true,
+  );
+  assert.equal(
+    assistantConfig(sessionEnabled, "session-description")?.sharedBudget,
     true,
   );
   for (const patch of [
@@ -155,12 +166,28 @@ test("the localhost shared budget is available only to the description route and
       AI_BUDGET_WORKER_DATABASE_URL:
         local.AI_BUDGET_WORKER_DATABASE_URL + "?sslmode=disable",
     },
-  ])
+  ]) {
     assert.equal(
       assistantConfig({ ...local, ...patch }, "booking-description"),
       null,
       JSON.stringify(Object.keys(patch)),
     );
+    assert.equal(
+      assistantConfig({ ...sessionEnabled, ...patch }, "session-description"),
+      null,
+      JSON.stringify(Object.keys(patch)),
+    );
+  }
+});
+test("session drafting keeps its explicit opt-in on the existing hosted configuration", () => {
+  assert.equal(assistantConfig(env, "session-description"), null);
+  assert.equal(
+    assistantConfig(
+      { ...env, MOVX_SESSION_DESCRIPTION_AI_ENABLED: "true" },
+      "session-description",
+    )?.sharedBudget,
+    true,
+  );
 });
 test("remote readiness for a verified actor is independent of Premium and coach approval", async () => {
   const c = assistantConfig(env)!,
