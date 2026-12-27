@@ -20,6 +20,9 @@ export type LocationSearchConfiguration =
   | Readonly<{ status: "ready"; apiKey: string }>
   | Readonly<{ status: "missing" | "invalid" }>;
 
+export type BookingSiteLocationSearchConfiguration =
+  LocationSearchConfiguration | Readonly<{ status: "server" }>;
+
 export type LocationCandidate = Readonly<{
   id: string;
   label: string;

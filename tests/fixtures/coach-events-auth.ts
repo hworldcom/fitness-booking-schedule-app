@@ -51,6 +51,5 @@ export async function initialAuthorizationState(): Promise<{
     },
   };
 }
-export async function currentActorSnapshot() {
-  return (await initialAuthorizationState()).actor;
-}
+export const currentActorSnapshot: typeof import("@/server/authorization/service").currentActorSnapshot =
+  async () => (await initialAuthorizationState()).actor;

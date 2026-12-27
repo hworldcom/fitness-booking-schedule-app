@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { parseBookingSiteLocationSelection } from "@/domain/booking-site-locations";
 import { validateCoachApplicationContact } from "@/domain/coach-application-contact";
 import {
   isCoachTrainingLocationId,
@@ -269,19 +270,41 @@ async function persistCoachProfile(
   formData: FormData,
   setupScope?: string,
 ): Promise<CoachProfileActionState> {
+  const rawSelection = setupScope === undefined ? null : formData.get("bookingSiteLocations");
+  const selection = rawSelection === null ? null : parseBookingSiteLocationSelection(rawSelection);
+  if (rawSelection !== null && !selection) {
+    return { status: "invalid", message: "Review the gyms selected for this booking site.", errors: [] };
+  }
+  const primary = typeof selection?.primary === "number"
+    ? selection.newLocations[selection.primary]
+    : null;
+  const location = primary?.kind === "gym"
+    ? { selectedGymId: primary.selectedGymId }
+    : primary
+      ? {
+          locationLabel: primary.label,
+          latitude: primary.latitude,
+          longitude: primary.longitude,
+          locationSource: primary.source,
+          locationProvider: primary.provider,
+          locationConfirmation: "confirmed",
+        }
+      : {
+          selectedGymId: formData.get("selectedGymId"),
+          locationLabel: formData.get("locationLabel"),
+          latitude: formData.get("latitude"),
+          longitude: formData.get("longitude"),
+          locationSource: formData.get("locationSource"),
+          locationProvider: formData.get("locationProvider"),
+          locationConfirmation: formData.get("locationConfirmation"),
+        };
   const validation = validateCoachProfileInput({
     displayName: formData.get("displayName"),
     bio: formData.get("bio"),
     disciplines: formData.getAll("disciplines"),
     timezone: formData.get("timezone"),
     visibility: setupScope === undefined ? formData.get("visibility") : "hidden",
-    selectedGymId: formData.get("selectedGymId"),
-    locationLabel: formData.get("locationLabel"),
-    latitude: formData.get("latitude"),
-    longitude: formData.get("longitude"),
-    locationSource: formData.get("locationSource"),
-    locationProvider: formData.get("locationProvider"),
-    locationConfirmation: formData.get("locationConfirmation"),
+    ...location,
   });
   if (!validation.valid) {
     return Object.freeze({
@@ -318,7 +341,7 @@ async function persistCoachProfile(
     }
     contact = { details: validated.value, expectedRevision: revision };
   }
-  const result = await saveOwnedCoachProfile(validation.value, contact, setupScope);
+  const result = await saveOwnedCoachProfile(validation.value, contact, setupScope, selection);
   if (result.status !== "authorized") {
     return Object.freeze({
       status: "unavailable",
@@ -340,6 +363,14 @@ async function persistCoachProfile(
         : "Your coach access changed. Reopen booking site setup to continue.",
       errors: [],
     };
+
+  if (result.outcome === "setup-location-conflict") {
+    return {
+      status: "conflict",
+      message: "A gym could not be saved or is no longer available. Review your selection and try again.",
+      errors: [],
+    };
+  }
 
   if (result.outcome === "application-required") {
     return Object.freeze({

@@ -17,6 +17,9 @@ import {
 import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
 import { GymSaveForm } from "@/features/communities/gym-workspace-forms";
 import { gymClassBooking } from "@/server/communities/gym-workspace-service";
+import { EventCardCover } from "@/features/events/event-card-cover";
+import { EventPhotoGallery } from "@/features/event-photos/gallery";
+import { visibleEventPhotos } from "@/server/group-sessions/event-photo-service";
 import { changeGymClassReservationAction } from "./actions";
 import "@/features/communities/gym-workspace.css";
 
@@ -52,6 +55,8 @@ export default async function Page({
   const item =
     result.status === "authorized" ? result.value.detail : result.detail;
   const isEvent = item.kind === "event";
+  const photos = item.isPublic ? await visibleEventPhotos({ eventId: classId, gymId: id }) : null;
+  const cover = photos?.photos.find(({ slot }) => slot === 0)?.image ?? null;
   const label = isEvent ? "Event" : "Class";
   const reservation = item.reservation;
   const hasSpots = item.isPublic && item.spotsLeft > 0;
@@ -65,6 +70,13 @@ export default async function Page({
       backLabel={item.isPublic ? "Back to gym" : "Back to group bookings"}
       title={item.name}
       category={isEvent ? "Event" : "Group class"}
+      media={(isEvent || cover) && (
+        <EventCardCover
+          event={cover}
+          coach={null}
+          useEventDefault={isEvent}
+        />
+      )}
     >
       <section
         className="gym-reservation-summary"
@@ -72,6 +84,7 @@ export default async function Page({
       >
         <h2 id="gym-reservation-summary">{label} summary</h2>
         {item.description && <p>{item.description}</p>}
+        <EventPhotoGallery media={photos} />
         <dl>
           <div className="gym-reservation-fact">
             <CalendarDays size={20} aria-hidden="true" />

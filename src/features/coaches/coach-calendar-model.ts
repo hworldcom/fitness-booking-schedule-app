@@ -30,6 +30,7 @@ export function calendarActorAccess(
     : "denied";
 }
 export function calendarDetailHref(item: CalendarItem) {
+  if (item.source === "offering") return "/coach/session-types";
   return item.source === "booking"
     ? `/coach/sessions/${item.id}`
     : item.source === "availability"

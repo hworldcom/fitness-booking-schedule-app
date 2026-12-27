@@ -1,6 +1,9 @@
 import "server-only";
 import { sessionTypeProjection } from "./session-type-capability";
-import { parseSessionTypes } from "@/domain/session-types";
+import {
+  isQuarterHourSessionDuration,
+  parseSessionTypes,
+} from "@/domain/session-types";
 import { profileImageStorage } from "@/server/storage/profile-images";
 
 import { sql } from "drizzle-orm";
@@ -156,7 +159,7 @@ function commonRequestProjection(row: BookingRequestRow) {
     !decisionDeadlineAt ||
     !createdAt ||
     !updatedAt ||
-    ![60, 75, 90].includes(
+    !isQuarterHourSessionDuration(
       (new Date(scheduledEndAt).getTime() -
         new Date(scheduledStartAt).getTime()) /
         60000,

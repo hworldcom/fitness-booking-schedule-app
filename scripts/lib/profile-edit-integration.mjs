@@ -122,20 +122,20 @@ export async function rehearseProfileEditing({
     await page.goto(base + "/profile");
     await expect(page.locator(".account-profile-workspace")).toBeVisible();
     await checkAccountHeader();
-    await accountDestination("Switch to community view", "/profile/coach");
+    await accountDestination("Switch to business", "/profile/coach");
     await expect(canvas).toBeVisible();
     await page.reload();
     await expect(canvas).toBeVisible();
     await checkAccountHeader();
     await accountDestination("Profile", "/profile/coach");
-    await accountDestination("Switch to personal view", "/profile");
+    await accountDestination("Switch to personal", "/profile");
     await expect(page.locator(".account-profile-workspace")).toBeVisible();
     await expect(canvas).toHaveCount(0);
     await page.reload();
-    await accountDestination("My bookings", "/sessions");
+    await accountDestination("My MovX", "/sessions");
     await accountDestination("Profile", "/profile");
-    await accountDestination("Switch to community view", "/profile/coach");
-    await accountDestination("Trainings", "/coach", "/coach/get-started");
+    await accountDestination("Switch to business", "/profile/coach");
+    await accountDestination("Studio", "/coach", "/coach/get-started");
     await accountDestination("Profile", "/profile/coach");
     for (const neutral of ["/account", "/messages", "/"]) {
       await page.goto(base + neutral);

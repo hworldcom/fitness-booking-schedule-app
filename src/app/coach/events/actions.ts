@@ -38,7 +38,12 @@ export async function saveCoachEventDraftAction(
       (typeof previous.pending !== "object" || Array.isArray(previous.pending)))
   )
     return { issue: "invalid" };
-  const resumed = !!previous.pending;
+  if (!(form instanceof FormData)) return { issue: "invalid" };
+  const photoStage = form.get("photoStage") === "yes";
+  const resumed = !!previous.pending || (photoStage && form.get("resumePhotoStage") === "yes");
+  form.delete("photoStage");
+  form.delete("resumePhotoStage");
+
   if (previous.pending) {
     if (
       Object.keys(previous.pending).length > 25 ||
@@ -61,18 +66,22 @@ export async function saveCoachEventDraftAction(
   ) as Record<string, string>;
   form.delete("submission");
   const parsed = parseOwnerForm(form);
-  if (!parsed || parsed.command.action !== "save-draft")
+  if (!parsed || parsed.command.action !== "save-draft" || (photoStage && parsed.command.args.expectedRevision !== null))
     return { issue: "invalid", values: submittedDraftValues(form) };
   const result = await submitGroupDraft(
     parsed.command,
     parsed.scope,
-    mode,
+    photoStage ? "draft" : mode,
     resumed,
     { change: changeOwnedGroupEvent, read: ownedGroupEvent },
+    photoStage,
   );
   if (!result.issue) {
+    if (photoStage) return { issue: null, photoRevision: result.revision };
     refreshEvents();
-    redirect(coachEventHref(parsed.command.args.id));
+    redirect(
+      `${coachEventHref(parsed.command.args.id)}${mode === "submit" ? "?published=1" : ""}`,
+    );
   }
   const denied = ["actor-changed", "forbidden", "signed-out"].includes(
     result.issue,
@@ -90,32 +99,47 @@ export async function saveCoachEventDraftAction(
       : {}),
   };
 }
-export async function decideCoachEventAction(form: FormData): Promise<void> {
+async function coachEventDecisionDestination(form: FormData): Promise<string> {
   const parsed = form instanceof FormData ? parseOwnerForm(form) : null;
   const id =
     form instanceof FormData
       ? ownerEventId(String(form.get("sessionId") ?? ""))
       : null;
   if (!parsed || parsed.command.action === "save-draft")
-    redirect(id ? `${coachEventHref(id)}?issue=invalid` : "/coach/events");
+    return id ? `${coachEventHref(id)}?issue=invalid` : "/coach/events";
   const result = await changeOwnedGroupEvent(parsed.command, parsed.scope);
   if (result.status !== "ready")
-    redirect(
-      `${coachEventHref(parsed.command.args.id)}?issue=${result.status === "preview" ? "unavailable" : result.status}`,
-    );
+    return `${coachEventHref(parsed.command.args.id)}?issue=${result.status === "preview" ? "unavailable" : result.status}`;
   refreshEvents();
-  if (result.value.outcome === "deleted") redirect("/coach/events");
+  if (result.value.outcome === "deleted") return "/coach/events";
   if (
     ["published", "confirmed", "cancelled", "approved", "declined"].includes(
       result.value.outcome,
     )
   )
-    redirect(coachEventHref(parsed.command.args.id));
+    return `${coachEventHref(parsed.command.args.id)}${result.value.outcome === "published" ? "?published=1" : ""}`;
   const issue =
     "reason" in result.value && result.value.reason
       ? result.value.reason
       : result.value.outcome === "forbidden"
         ? "forbidden"
         : "conflict";
-  redirect(`${coachEventHref(parsed.command.args.id)}?issue=${issue}`);
+  return `${coachEventHref(parsed.command.args.id)}?issue=${issue}`;
+}
+
+
+export async function decideCoachEventAction(form: FormData): Promise<void> {
+  redirect(await coachEventDecisionDestination(form));
+}
+
+export async function publishCoachActivityWithPhotos(
+  id: string, scope: string, revision: number,
+): Promise<string> {
+  const form = new FormData();
+  form.set("intent", "publish");
+  form.set("sessionId", id);
+  form.set("actorScope", scope);
+  form.set("revision", String(revision));
+  form.set("acknowledge", "yes");
+  return coachEventDecisionDestination(form);
 }

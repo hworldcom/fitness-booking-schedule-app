@@ -52,6 +52,12 @@ test("effective availability policy, history, retries and scheduling races", asy
       await run(a, sql`select app.submit_owned_coach_application()`);
       await run(
         a,
+        sql`select app.save_owned_coach_application_contact(
+          0, '{"phoneNumber":"+493012345678","instagramUrl":null,"facebookUrl":null,"linkedinUrl":null}'::jsonb
+        )`,
+      );
+      await run(
+        a,
         sql`select app.upsert_owned_coach_profile(${name},'Effective availability fixture coach with a reviewed location.',array['Boxing'],'Europe/Berlin','hidden','40000000-0000-4000-8000-000000000001'::uuid,null,null,null,null,null)`,
       );
       await db`select app.review_coach_application(${a.profileId}::uuid,'pending','approved','Isolated fixture approved.','database-test','movx-identity-application-v1')`;
@@ -151,6 +157,79 @@ test("effective availability policy, history, retries and scheduling races", asy
           (await save({ ...command, operationId: randomUUID() })).outcome,
           "conflict",
         );
+      },
+    );
+
+    await t.test(
+      "combined save reconciles the final policy once and retries as one revision",
+      async () => {
+        const owner = await actor("Combined availability coach", true);
+        const [ownerVenue] =
+          await db`select id,to_jsonb(updated_at)#>>'{}' stamp from app.coach_training_locations where profile_id=${owner.profileId}::uuid and is_primary`;
+        const morning = {
+          locationId: ownerVenue.id as string,
+          locationUpdatedAt: ownerVenue.stamp as string,
+          localStartTime: "10:00",
+        };
+        const weekly = Array.from({ length: 7 }, (_, index) => ({
+          ...morning,
+          isoWeekday: (index + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7,
+        }));
+        const seeded = await save(
+          { kind: "weekly", operationId: randomUUID(), expectedRevision: 0, hours: weekly },
+          owner,
+        );
+        assert.equal(seeded.outcome, "saved");
+        const [slot] =
+          await db`select id from app.coach_availability_slots
+            where profile_id=${owner.profileId}::uuid and status='open'
+              and (starts_at at time zone 'Europe/Berlin')::date=${target}::date`;
+        assert.ok(slot);
+        const requestId = await request(slot.id);
+        const readOwner = () =>
+          withActorDatabaseContext(owner, (tx) =>
+            ownedEffectiveAvailabilityRecord(tx, target, target),
+          );
+        const before = await readOwner();
+        const combined: Extract<EffectiveAvailabilityCommand, { kind: "combined" }> = {
+          kind: "combined",
+          operationId: randomUUID(),
+          expectedRevision: before.revision,
+          hours: [],
+          dates: [{ date: target, mode: "custom", hours: [morning] }],
+        };
+        const pendingStatus = async () => {
+          const [row] = await db`select status from app.coach_booking_requests where id=${requestId}::uuid`;
+          return row.status;
+        };
+        await assert.rejects(save({ ...combined, dates: [{ ...combined.dates[0], hours: [] }] }, owner));
+        await assert.rejects(save(combined, athlete));
+        assert.deepEqual(await readOwner(), before);
+        assert.equal(await pendingStatus(), "pending");
+        const result = await save(combined, owner);
+        assert.deepEqual(result, {
+          outcome: "saved",
+          revision: before.revision + 1,
+          closedRequestCount: 0,
+          retainedSessions: [],
+        });
+        assert.equal(await pendingStatus(), "pending");
+        const current = await readOwner();
+        assert.equal(current.revision, before.revision + 1);
+        assert.deepEqual(current.weeklyHours, []);
+        assert.deepEqual(current.dates, combined.dates);
+        assert.deepEqual(await save(combined, owner), result);
+        assert.deepEqual(await save({ ...combined, hours: weekly }, owner), {
+          outcome: "conflict",
+          reason: "operation-changed",
+          revision: current.revision,
+        });
+        assert.deepEqual(await save({ ...combined, operationId: randomUUID() }, owner), {
+          outcome: "conflict",
+          reason: "revision-changed",
+          revision: current.revision,
+        });
+        assert.deepEqual(await readOwner(), current);
       },
     );
 
@@ -655,6 +734,7 @@ test("effective availability policy, history, retries and scheduling races", asy
     const ids = actors.map((a) => a.profileId);
     try {
       if (ids.length) {
+        await db`delete from app.booking_notification_events where coach_profile_id in ${db(ids)} or athlete_profile_id in ${db(ids)}`;
         await db`delete from app.message_conversations where coach_profile_id in ${db(ids)} or athlete_profile_id in ${db(ids)}`;
         await db`delete from app.coach_group_sessions where coach_profile_id in ${db(ids)}`;
         await db`delete from app.coach_booking_requests where coach_profile_id in ${db(ids)}`;

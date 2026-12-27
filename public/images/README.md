@@ -10,6 +10,26 @@
 
 Step 1 retained quality 95 to verify caching independently. Step 2 selects quality 85 after comparing actual optimized responses at 95, 85 and 75 in matching desktop, phone and high-density crops. The bounded optimizer allowlist is now 75/85/95, preserving other images' default quality and compatibility with older quality-95 requests. Step 3 uses `sizes="100vw"` for Home/Explore and keeps `(max-width: 480px) 480px, 100vw` explicitly for Events. Its double-height phone frame needs 480 CSS pixels of source width even when the visible viewport is narrower. Intermediate 960, 1440 and 2880 device widths reduce rounding up for phone and desktop pixel densities; all previous width variants remain available. Original JPEGs, format settings, eager/high-priority loading, banner dimensions and CSS crops are unchanged. Public background compression/caching does not change uploaded/profile-image normalization, authorization or caching, and no broad cache override is added.
 
+## Default live listing cover
+
+`default-listing-cover.webp` is the 768 × 1150 WebP of the running photograph selected for class publication confirmations. The original photograph is by [Josh Gordon / Unsplash](https://unsplash.com/photos/fzHmP6z8OQ4). The dialog crop keeps the runner and mountains visible. [MOV-487](https://linear.app/movx/issue/MOV-487) · [Unsplash license](https://unsplash.com/license)
+
+## Default activity preview cover
+
+`default-activity-preview.webp` is a 1200 × 800 WebP of the supplied landscape running photograph by [Andrea Leopardi / Unsplash](https://unsplash.com/photos/QVD3Xht9txA). It appears in class creation previews. [MOV-488](https://linear.app/movx/issue/MOV-488)
+
+## Default event cover
+
+`default-event-cover.webp` is the 1200 × 802 WebP of the supplied running-track photograph credited to Land O’Lakes, Inc. / Unsplash in `land-o-lakes-inc-lAB4lRUKc0Q-unsplash.jpg`. It retains the landscape composition. Coach and gym events use it in the booking preview, live confirmation and attendee detail when there is no usable custom event cover. [MOV-488](https://linear.app/movx/issue/MOV-488)
+
+## Default appointment cover
+
+`default-appointment-cover.webp` is the 1200 × 800 WebP of the supplied black-and-white boxing photograph credited to Michael Starkie / Unsplash in `michael-starkie--ktNaNqbomw-unsplash.jpg`. It retains the full landscape composition. Appointment previews and the live confirmation use it as their default with **Let’s move together** overlaid as text. [MOV-492](https://linear.app/movx/issue/MOV-492)
+
+## Sign in and Complete profile photograph
+
+`sign-in-mountain.webp` is a 1600 × 1067 WebP of the supplied photograph of a man on a rocky hill. Sign in and Complete profile share it as a decorative background with separate crops on phones and desktops. [Mario Verduzco / Unsplash](https://unsplash.com/photos/AZ4FQv5lVxw) · [MOV-489](https://linear.app/movx/issue/MOV-489) · [MOV-491](https://linear.app/movx/issue/MOV-491)
+
 ## Former Events tug-of-war photograph
 
 `events-tug-of-war.jpg` is the user-supplied photograph, copied unchanged from `amari-shutters-S1Xo-Ygp_q0-unsplash.jpg` under [DEV0353](https://github.com/hworldcom/movx-work-records/blob/b49f60b2454b3de9345c395acbc08f324bcdabb3/originals/tickets/archive/frontend/DEV0353-add-face-free-events-banner.md). The local original is 7680 × 5120, 7,166,194 bytes, visually matching the supplied attachment at a higher resolution. SHA-256: `aba1e97d807452f71bd6cd8ec999790bd992df5d404e4c8230bdbb8d2ffb3728`. The filename credits Amari Shutters / Unsplash. It illustrates group activity and does not identify a MovX session, coach or confirmed venue.

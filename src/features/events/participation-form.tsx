@@ -2,7 +2,6 @@
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import {
-  isCoachGroupClass,
   type GroupRegistration,
   type GroupSession,
 } from "@/domain/group-sessions";
@@ -25,8 +24,7 @@ export function ParticipationForm({
   const active =
     registration?.status === "active" || registration?.status === "pending";
   const mayWithdraw = active && registration.canWithdraw;
-  const mayJoin =
-    !history && !active && session.canJoin && !isCoachGroupClass(session);
+  const mayJoin = !history && !active && session.canJoin;
   return (
     <div className="event-participation">
       {!history && <h2>Your place</h2>}

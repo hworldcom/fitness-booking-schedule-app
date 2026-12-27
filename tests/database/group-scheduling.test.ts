@@ -250,6 +250,47 @@ test("group/private scheduling authority, publication and lock recovery", async 
       },
     );
     await t.test(
+      "a single-date coach class publishes as one eligible occurrence and accepts an exact seat request",
+      async () => {
+        const start = future();
+        const d = await save({
+          recurrence: {
+            weekdays: [start.getUTCDay() || 7],
+            until: start.toISOString().slice(0, 10),
+            deadlineHours: 1,
+          },
+        });
+        try {
+          await assert.rejects(publish(d, 1, other));
+          const published = await publish(d);
+          assert.equal(published.outcome, "published");
+          assert.equal(published.session.seriesId, d.id);
+          assert.deepEqual(
+            await publicGroupSeriesDatesRecord(published.session.slug),
+            [
+              {
+                slug: published.session.slug,
+                startsAt: d.startsAt,
+                endsAt: d.endsAt,
+              },
+            ],
+          );
+          const join = {
+            action: "join",
+            args: { id: d.id, registrationId: randomUUID() },
+          } as const;
+          const registration = await command(athlete, join);
+          assert.equal(registration.registration?.status, "pending");
+          assert.equal(
+            (await command(athlete, join)).registration?.id,
+            registration.registration?.id,
+          );
+        } finally {
+          await resetSchedule();
+        }
+      },
+    );
+    await t.test(
       "owner publication is stable, private, revision-aware and guarded against raw flags",
       async () => {
         const d = await save();

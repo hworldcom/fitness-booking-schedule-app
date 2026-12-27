@@ -287,7 +287,7 @@
 .coach-event-creation .coach-event-editor-actions {
   margin: 0;
 }
-.coach-event-creation .session-creation-weekdays {
+:is(.coach-event-editor-panel, .private-session-drawer) .session-creation-weekdays {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
   gap: 6px;
@@ -296,11 +296,11 @@
   padding: 0;
   border: 0;
 }
-.coach-event-creation .session-creation-weekdays legend {
+:is(.coach-event-editor-panel, .private-session-drawer) .session-creation-weekdays legend {
   margin-bottom: 6px;
   font-weight: 650;
 }
-.coach-event-creation .session-creation-weekdays label {
+:is(.coach-event-editor-panel, .private-session-drawer) .session-creation-weekdays label {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -310,10 +310,10 @@
   border-radius: 9px;
   font-size: 13px;
 }
-.coach-event-creation .session-creation-weekdays label:has(input:checked) {
+:is(.coach-event-editor-panel, .private-session-drawer) .session-creation-weekdays label:has(input:checked) {
   background: #f0e2f8;
 }
-.coach-event-creation .session-creation-weekdays input[type="checkbox"] {
+:is(.coach-event-editor-panel, .private-session-drawer) .session-creation-weekdays input[type="checkbox"] {
   flex: 0 0 15px;
   width: 15px;
   height: 15px;
@@ -321,25 +321,6 @@
   margin: 0;
   padding: 0;
   accent-color: #693484;
-}
-.coach-event-cover-note {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  margin-top: 12px;
-  padding: 12px;
-  border: 1px dashed #dacae1;
-  border-radius: 14px;
-  color: var(--ink);
-}
-.coach-event-cover-note svg {
-  flex-shrink: 0;
-  color: #693484;
-}
-.coach-event-cover-note p {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: 13px;
 }
 .coach-event-editor-panel {
   padding: clamp(14px, 2.4vw, 24px);

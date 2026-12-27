@@ -105,6 +105,13 @@ try {
   const saveButton = () =>
     page.getByRole("button", { name: "Save availability", exact: true });
   const dialog = () => page.getByRole("dialog");
+  const addOverride = () => page.getByRole("button", { name: "Add", exact: true });
+  const day = (date) => dialog().getByRole("button", {
+    name: new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeZone: "UTC" })
+      .format(new Date(`${date}T12:00:00Z`)),
+    exact: true,
+  });
+  const stageRange = () => dialog().getByRole("button", { name: "Add", exact: true });
   const scenario = async (value) =>
     page.getByLabel("Response scenario").selectOption(value);
   const setEnd = async (value) =>
@@ -211,13 +218,33 @@ try {
   await page
     .getByRole("button", { name: "Date overrides", exact: true })
     .click();
-  await page.getByLabel("Choose a date", { exact: true }).fill("2026-10-20");
-  await page.getByRole("button", { name: "Add to selected dates" }).click();
-  await page
-    .getByRole("button", { name: "Remove 2026-10-16", exact: true })
-    .click();
-  await page.getByLabel("Choose a date", { exact: true }).fill("2026-10-21");
-  await page.getByRole("button", { name: "Add to selected dates" }).click();
+  await addOverride().press("Enter");
+  await dialog().getByRole("heading", { name: "Add availability override" }).waitFor();
+  assert.equal(await day("2026-10-15").isDisabled(), true);
+  await day("2026-10-20").click();
+  await day("2026-10-20").press("ArrowRight");
+  assert.equal(await day("2026-10-21").evaluate((el) => el === document.activeElement), true);
+  await page.keyboard.press("Space");
+  await stageRange().click();
+  await page.getByRole("list", { name: "Overrides to save" }).getByText("All day unavailable").waitFor();
+  assert.equal(await addOverride().evaluate((el) => el === document.activeElement), true);
+
+  await addOverride().press("Enter");
+  await day("2026-10-21").click();
+  await stageRange().click();
+  await dialog().getByRole("alert").filter({ hasText: "overlaps" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getByRole("list", { name: "Overrides to save" }).getByRole("listitem").count(), 1);
+
+  await addOverride().press("Enter");
+  await day("2026-10-31").click();
+  await dialog().getByRole("button", { name: "Next calendar month", exact: true }).click();
+  await day("2026-11-01").click();
+  await dialog().getByRole("radio", { name: /Custom hours/ }).check();
+  await dialog().getByRole("button", { name: "Add range", exact: true }).click();
+  await stageRange().click();
+  await page.getByRole("list", { name: "Overrides to save" }).getByText("Custom hours").waitFor();
+  assert.equal(await page.getByRole("list", { name: "Overrides to save" }).getByRole("listitem").count(), 2);
   await save();
   assert.equal(
     await page
@@ -226,49 +253,56 @@ try {
       .count(),
     2,
   );
-  await page.getByRole("radio", { name: /Custom hours/ }).check();
-  await save();
+  const savedRanges = JSON.parse(await page.getByTestId("operation-audit").textContent()).at(-1);
+  assert.deepEqual(savedRanges.dates.map(({ date, mode }) => [date, mode]), [
+    ["2026-10-20", "unavailable"],
+    ["2026-10-21", "unavailable"],
+    ["2026-10-31", "custom"],
+    ["2026-11-01", "custom"],
+  ]);
+  assert.deepEqual(savedRanges.dates[2].hours, savedRanges.dates[3].hours);
   await page.screenshot({
     path: path.join(output, "desktop-date-saved.png"),
     fullPage: true,
   });
-  await page.getByRole("radio", { name: /Use normal week/ }).check();
-  await page.getByText("Current weekly hours", { exact: true }).waitFor();
+  for (const date of ["2026-10-20", "2026-10-21", "2026-10-31"]) {
+    await page.getByRole("button", { name: `Edit ${date}`, exact: true }).press("Enter");
+    await dialog().getByRole("radio", { name: /Use normal week/ }).check();
+    await dialog().getByText("Current weekly hours", { exact: true }).waitFor();
+    await dialog().getByRole("button", { name: "Update", exact: true }).click();
+  }
   await save();
   await page.getByText("No exceptions this month", { exact: true }).waitFor();
   record(
-    "multi-date day off/custom hours, retained private/group warnings, pending closure counts and current-week restoration preview",
+    "keyboard calendar ranges, cross-month day off and custom hours, overlap protection, and independent restoration of saved dates",
   );
 
   await open();
   await setEnd("13:00");
-  await page
-    .getByRole("button", { name: "Date overrides", exact: true })
-    .click();
-  await dialog()
-    .getByRole("button", { name: "Keep editing", exact: true })
-    .click();
+  const dateTab = page.getByRole("button", { name: "Date overrides", exact: true });
+  const weeklyTab = page.getByRole("button", { name: "Weekly hours", exact: true });
+  await dateTab.press("Enter");
+  await page.getByRole("heading", { name: "Make an exception", exact: true }).waitFor();
+  await addOverride().press("Enter");
+  await day("2026-10-19").click();
+  await dialog().getByRole("radio", { name: /Use normal week/ }).check();
+  await dialog().getByText(/09:00–13:00/).waitFor();
+  await dialog().getByRole("radio", { name: /day unavailable/i }).check();
+  await stageRange().click();
+  await weeklyTab.press("Enter");
   assert.equal(
     await page.getByLabel("Monday range 1 end", { exact: true }).inputValue(),
     "13:00",
   );
-  await page
-    .getByRole("button", { name: "Date overrides", exact: true })
-    .click();
-  await dialog()
-    .getByRole("button", { name: "Save and continue", exact: true })
-    .click();
-  await page
-    .getByRole("heading", { name: "Make an exception", exact: true })
-    .waitFor();
-  await page.getByRole("radio", { name: /Custom hours/ }).check();
-  await page.getByRole("button", { name: "Weekly hours", exact: true }).click();
-  await dialog()
-    .getByRole("button", { name: "Discard changes", exact: true })
-    .click();
-  await page
-    .getByRole("heading", { name: "Your normal week", exact: true })
-    .waitFor();
+  await dateTab.press("Enter");
+  await page.getByText("Unsaved schedule and date overrides", { exact: true }).waitFor();
+  await save();
+  const combined = JSON.parse(await page.getByTestId("operation-audit").textContent()).at(-1);
+  assert.equal(combined.kind, "combined");
+  assert.ok(combined.hours.some((hour) => hour.isoWeekday === 1 && hour.localStartTime === "12:00"));
+  assert.deepEqual(combined.dates, [{ date: "2026-10-19", mode: "unavailable", hours: [] }]);
+  await page.getByRole("button", { name: "Edit 2026-10-19", exact: true }).waitFor();
+  await weeklyTab.press("Enter");
   await setEnd("14:00");
   await page.getByRole("link", { name: "Bookings", exact: true }).click();
   await dialog()
@@ -287,7 +321,7 @@ try {
     .getByRole("button", { name: "Keep editing", exact: true })
     .click();
   record(
-    "save/discard/stay for section changes, workspace links and browser Back, including protection after saving",
+    "tab drafts survive keyboard switching, a date restore previews the edited week, one Save from Date overrides sends both drafts, and leaving still protects edits",
   );
 
   await open();
@@ -406,7 +440,9 @@ try {
       .getByRole("heading", { name: "Make an exception", exact: true })
       .waitFor();
     await open("?tab=dates&date=2026-10-20");
-    await page.getByRole("radio", { name: /Custom hours/ }).check();
+    await addOverride().press("Enter");
+    await day("2026-10-20").click();
+    await dialog().getByRole("radio", { name: /Custom hours/ }).check();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -418,6 +454,7 @@ try {
       path: path.join(output, `mobile-${width}-dates.png`),
       fullPage: true,
     });
+    await stageRange().click();
     await save();
     assert.equal(await dialog().count(), 0);
   }

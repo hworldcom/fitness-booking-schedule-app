@@ -19,6 +19,7 @@ import {
   publishBookingSiteAction,
 } from "@/app/profile/coach/actions";
 import {
+  BOOKING_SITE_SETUP_TITLE,
   suggestedBookingSiteUsernameFromName,
   type BookingSiteImportDetails,
   type BookingSiteImportResult,
@@ -26,7 +27,7 @@ import {
 } from "@/domain/booking-site-import";
 import type { CoachPublicHandleResult } from "@/domain/coach-public-url";
 import type { CoachGymOption, CoachProjection } from "@/domain/coaches";
-import type { LocationSearchConfiguration } from "@/location";
+import type { BookingSiteLocationSearchConfiguration } from "@/location";
 import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
 import { BookingSiteImportLink } from "./booking-site-import-link";
 import { BookingSiteDescriptionEditor } from "./booking-site-description-editor";
@@ -66,6 +67,8 @@ const reviewTitles: Record<ReviewField, string> = {
 };
 type LookupSource = BookingSiteImportSource | "both";
 const unavailable = "Not available";
+const locationRequiredMessage =
+  "Add a gym to Your gyms before creating your booking site.";
 
 const guidedSteps = [
   {
@@ -93,7 +96,7 @@ const guidedSteps = [
 
 const setupStepCount = guidedSteps.length + 1;
 const setupSteps = {
-  choice: { title: "Create your booking site", progress: 1 },
+  choice: { title: BOOKING_SITE_SETUP_TITLE, progress: 1 },
   links: { title: "Add your website or Instagram", progress: 2 },
   review: { title: "Review imported details", progress: setupStepCount },
 } as const;
@@ -344,7 +347,7 @@ export function BookingSiteImport({
   siteHost: string;
   gyms: readonly CoachGymOption[];
   scope: string;
-  locationSearchConfiguration: LocationSearchConfiguration;
+  locationSearchConfiguration: BookingSiteLocationSearchConfiguration;
 }) {
   const router = useRouter();
   const bookingSiteDraft = useBookingSiteDraft();
@@ -529,6 +532,14 @@ export function BookingSiteImport({
     fields?: FormData,
   ) {
     if (creating.current) return;
+    if (
+      !coach &&
+      !saved.profile &&
+      !fields?.get("bookingSiteLocations")
+    ) {
+      setFinishError(locationRequiredMessage);
+      return;
+    }
     if (!details.picturePreviewUrl && !coach?.portraitUrl && !saved.logo) {
       setFinishError("Add a logo before publishing your booking site.");
       setStep("finish");
@@ -771,7 +782,10 @@ export function BookingSiteImport({
         choice: "Continue",
         links: busy ? "Importing…" : "Import details",
         guided: lastGuidedStep ? "Create booking site" : "Continue",
-        finish: finishError ? "Retry save" : "Create booking site",
+        finish:
+          finishError && finishError !== locationRequiredMessage
+            ? "Retry save"
+            : "Create booking site",
         complete: "Back to Get Started",
         review:
           field === "link"
@@ -973,6 +987,11 @@ export function BookingSiteImport({
                       searchConfiguration={locationSearchConfiguration}
                       details={finishDetails}
                       disabled={saving}
+                      onLocationConfirmed={() =>
+                        setFinishError((current) =>
+                          current === locationRequiredMessage ? "" : current,
+                        )
+                      }
                     />
                   )}
                   {step === "finish" && saved.profile && (

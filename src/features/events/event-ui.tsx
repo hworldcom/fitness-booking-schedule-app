@@ -48,7 +48,9 @@ export function EventTerms({ session }: { session: GroupSession }) {
       <div>
         <dt>{session.status === "draft" ? "Capacity" : "Reserved seats"}</dt>
         <dd>
-          {session.participantCount} of {session.maximumParticipants}
+          {session.maximumParticipants === null
+            ? `${session.participantCount} reserved · No limit`
+            : `${session.participantCount} of ${session.maximumParticipants}`}
           <small>
             {session.approvedParticipantCount} individually approved
           </small>
@@ -72,11 +74,13 @@ export function EventTerms({ session }: { session: GroupSession }) {
       <div>
         <dt>Price</dt>
         <dd>
-          {eventPrice(session.priceCents)}
+          {eventPrice(session.priceCents, session.priceMode)}
           <small>
-            {session.priceCents === 0
-              ? "No participation fee."
-              : "Pay at session. Includes required venue and participation costs. MovX does not collect or verify payment."}
+            {session.priceMode === "donation"
+              ? "Contribute directly to the coach at the event."
+              : session.priceCents === 0
+                ? "No participation fee."
+                : "Pay at session. Includes required venue and participation costs. MovX does not collect or verify payment."}
           </small>
         </dd>
       </div>

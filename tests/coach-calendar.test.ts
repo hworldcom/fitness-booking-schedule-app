@@ -126,6 +126,45 @@ test("month previews/counts are complete even when agenda pages fill on earlier 
   assert.equal(items.length, data.page.total);
   assert.equal(new Set(items.map(calendarItemKey)).size, items.length);
 });
+test("an offered private time has its own detail destination and valid cursor", () => {
+  const offering = CALENDAR_FIXTURE_ITEMS.find(
+    (item) => item.source === "offering",
+  );
+  assert.ok(offering);
+  assert.equal(calendarDetailHref(offering), "/coach/session-types");
+  assert.ok(
+    parseCalendarQuery({
+      ...query,
+      after: {
+        at: offering.startsAt,
+        id: offering.id,
+        source: offering.source,
+        queryKey: calendarQueryKey(query),
+      },
+    }),
+  );
+  const periodQuery: CalendarQuery = {
+    ...query,
+    from: "2026-10-18",
+    through: "2026-10-18",
+    type: "private",
+  };
+  const page = calendarFixture(periodQuery).page;
+  assert.ok(page.items.some((item) => item.id === offering.id));
+  assert.throws(
+    () =>
+      parseCalendarPage(
+        {
+          ...page,
+          items: page.items.map((item) =>
+            item.id === offering.id ? { ...item, sessionTypeId: null } : item,
+          ),
+        },
+        periodQuery,
+      ),
+    /Calendar state is unavailable/,
+  );
+});
 test("calendar projection strips identities/media/notes and rejects impossible kind/status/count combinations", () => {
   const page = calendarFixture(query).page;
   const value = {

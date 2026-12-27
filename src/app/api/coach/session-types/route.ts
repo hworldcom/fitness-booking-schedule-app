@@ -37,7 +37,10 @@ export async function POST(request: Request) {
   } catch {
     return response({ status: "invalid" });
   }
-  const result = await coachSessionTypes(input);
+  const result = await coachSessionTypes(
+    input,
+    new URL(request.url).searchParams.get("publication") === "1",
+  );
   if (result.status === "saved") {
     revalidatePath("/coach/session-types");
     revalidatePath("/coach");

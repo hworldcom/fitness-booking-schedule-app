@@ -68,6 +68,71 @@ test("session type commands reject ambiguous or invalid terms", () => {
     null,
   );
 });
+
+test("private offerings require bounded terms and an assigned venue for a single slot", () => {
+  const privateSettings = {
+    startsAt: "2027-01-03T10:15:00.000Z",
+    priceMode: "donation",
+    amountCents: 0,
+    totalCapacity: 4,
+  };
+  const dated = { ...base, defaultLocationId: base.id, privateSettings };
+  assert.deepEqual(
+    parseSessionTypeCommand(dated)?.privateSettings,
+    privateSettings,
+  );
+  for (const durationMinutes of [15, 105, 1425, 1485])
+    assert.equal(
+      parseSessionTypeCommand({ ...dated, durationMinutes })?.durationMinutes,
+      durationMinutes,
+    );
+  for (const durationMinutes of [0, 17, 1500])
+    assert.equal(parseSessionTypeCommand({ ...dated, durationMinutes }), null);
+  assert.equal(
+    parseSessionTypeCommand({
+      ...dated,
+      durationMinutes: 105,
+      privateSettings: { ...privateSettings, startsAt: null },
+    }),
+    null,
+  );
+  assert.equal(
+    parseSessionTypeCommand({ ...dated, defaultLocationId: null }),
+    null,
+  );
+  assert.equal(parseSessionTypeCommand({ ...dated, format: "group" }), null);
+  for (const invalid of [
+    { startsAt: "2027-01-03T10:16:00.000Z" },
+    { startsAt: "2027-02-31T10:15:00.000Z" },
+    { priceMode: "paid", amountCents: 0 },
+    { priceMode: "free", amountCents: 200 },
+    { priceMode: "request", amountCents: -1 },
+    { amountCents: 3.14 },
+    { totalCapacity: 0 },
+    { totalCapacity: 2147483648 },
+    { transferable: true },
+  ]) {
+    assert.equal(
+      parseSessionTypeCommand({
+        ...dated,
+        privateSettings: { ...privateSettings, ...invalid },
+      }),
+      null,
+    );
+  }
+  assert.ok(
+    parseSessionTypeCommand({
+      ...base,
+      privateSettings: {
+        startsAt: null,
+        priceMode: "paid",
+        amountCents: 5000,
+        totalCapacity: null,
+      },
+    }),
+  );
+  assert.equal(parseSessionTypeCommand(base)?.privateSettings, undefined);
+});
 test("catalog fails closed on corrupted duration or lifecycle", () => {
   const row = {
     id: base.id,

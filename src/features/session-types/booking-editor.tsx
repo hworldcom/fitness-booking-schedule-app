@@ -63,12 +63,14 @@ export function BookingEditor({
   bookingId,
   coachView = !bookingId,
   initialExternalClientId,
+  initialTypeId,
   embedded = false,
   initialBooking,
 }: {
   bookingId?: string;
   coachView?: boolean;
   initialExternalClientId?: string;
+  initialTypeId?: string;
   embedded?: boolean;
   initialBooking?: InitialSessionBooking;
 }) {
@@ -79,10 +81,10 @@ export function BookingEditor({
     >
       {!embedded && (
         <Link href={coachView ? "/coach?view=bookings" : "/sessions"}>
-          ← Bookings
+          ← {coachView ? "Appointments" : "Bookings"}
         </Link>
       )}
-      <Heading>{bookingId ? "Session details" : "Schedule a client"}</Heading>
+      <Heading>{bookingId ? "Session details" : "Book a client"}</Heading>
       <SessionActorBoundary initialIdentity={initialBooking?.identity}>
         {(identity, canUseInitial) => (
           <Editor
@@ -90,6 +92,7 @@ export function BookingEditor({
             coachView={coachView}
             bookingId={bookingId}
             initialExternalClientId={initialExternalClientId}
+            initialTypeId={initialTypeId}
             initialDetail={
               canUseInitial &&
               initialBooking &&
@@ -107,11 +110,13 @@ function Editor({
   coachView,
   bookingId,
   initialExternalClientId,
+  initialTypeId,
   initialDetail,
 }: {
   coachView: boolean;
   bookingId?: string;
   initialExternalClientId?: string;
+  initialTypeId?: string;
   initialDetail?: SessionBookingDetail;
 }) {
   const router = useRouter();
@@ -213,9 +218,31 @@ function Editor({
             active &&
             r.status === "ready" &&
             (bookingId || (r.athletes && r.externalClients))
-          )
+          ) {
             setOptions(r);
-          else if (active) {
+            if (!d && initialTypeId) {
+              const selected: SessionType | undefined = (
+                r as Options
+              ).types.find(
+                (type) =>
+                  type.id === initialTypeId &&
+                  type.format === "private" &&
+                  !type.archived,
+              );
+              if (selected) {
+                setTypeId(selected.id);
+                setDuration(selected.durationMinutes);
+                setLocationId(selected.defaultLocationId ?? "");
+                if (selected.privateSettings?.startsAt) {
+                  setLocalTime(berlinInput(selected.privateSettings.startsAt));
+                }
+              } else {
+                setMessage(
+                  "This appointment type is unavailable. Choose another appointment type.",
+                );
+              }
+            }
+          } else if (active) {
             setDetailsNeedRefresh(true);
             setMessage(
               "Coach scheduling options are unavailable. Check your access and reload.",
@@ -238,7 +265,7 @@ function Editor({
     return () => {
       active = false;
     };
-  }, [bookingId, initial]);
+  }, [bookingId, initial, initialTypeId]);
   async function more() {
     const athletes = options?.athletes;
     if (!options || !athletes?.nextCursor) return;
@@ -414,6 +441,11 @@ function Editor({
     changeForm.current.scrollIntoView({ block: "start", behavior: "instant" });
   }, [loading, editable, detail]);
   const type = options?.types.find((t) => t.id === typeId);
+  const durationChoices: readonly number[] =
+    type?.privateSettings?.startsAt &&
+    !SESSION_DURATIONS.some((minutes) => minutes === type.durationMinutes)
+      ? [...SESSION_DURATIONS, type.durationMinutes].sort((a, b) => a - b)
+      : SESSION_DURATIONS;
   const selectedStart = berlinInstant(localTime);
   const invalidStartStep =
     selectedStart !== null && Date.parse(selectedStart) % 900000 !== 0;
@@ -699,11 +731,11 @@ function Editor({
               </>
             )}
             <label>
-              Session type
+              Appointment type
               <select
                 required
                 disabled={busy || uncertain || clientPending}
-                aria-label="Session type"
+                aria-label="Appointment type"
                 value={typeId}
                 onChange={(e) => {
                   const t = activeTypes.find((x) => x.id === e.target.value);
@@ -715,7 +747,7 @@ function Editor({
                   setPendingCommand(null);
                 }}
               >
-                <option value="">Choose a class</option>
+                <option value="">Choose an appointment type</option>
                 {activeTypes.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name} · {t.durationMinutes} min
@@ -725,7 +757,7 @@ function Editor({
             </label>
             {activeTypes.length === 0 && (
               <Link href="/coach/session-types">
-                Create or restore a private session type
+                Create or restore an appointment type
               </Link>
             )}
             <label>
@@ -772,14 +804,18 @@ function Editor({
                 Duration
                 <select
                   aria-label="Duration"
-                  value={duration}
+                  value={durationChoices.includes(duration) ? duration : ""}
+                  required
                   disabled={busy || uncertain || clientPending}
                   onChange={(e) => {
                     setDuration(Number(e.target.value) as SessionDuration);
                     setPendingCommand(null);
                   }}
                 >
-                  {SESSION_DURATIONS.map((n) => (
+                  <option value="" disabled>
+                    Choose a duration
+                  </option>
+                  {durationChoices.map((n) => (
                     <option key={n} value={n}>
                       {n} minutes
                     </option>

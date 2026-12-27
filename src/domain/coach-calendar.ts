@@ -4,7 +4,13 @@ import { isAvailabilityDate } from "./effective-availability";
 export const CALENDAR_PAGE_SIZE = 50;
 export type CalendarView = "day" | "week" | "month";
 export type CalendarType = "all" | "private" | "group";
-export type CalendarSource = "availability" | "booking" | "group";
+const calendarSources = [
+  "availability",
+  "booking",
+  "group",
+  "offering",
+] as const;
+export type CalendarSource = (typeof calendarSources)[number];
 export type CalendarStatus =
   | "available"
   | "withdrawn"
@@ -13,6 +19,12 @@ export type CalendarStatus =
   | "cancelled"
   | "open"
   | "not-confirmed";
+const calendarStatuses: Record<CalendarSource, readonly string[]> = {
+  availability: ["available", "withdrawn"],
+  booking: ["confirmed", "completed", "cancelled"],
+  group: ["open", "confirmed", "cancelled", "not-confirmed"],
+  offering: ["available"],
+};
 export type CalendarCursor = Readonly<{
   at: string;
   source: CalendarSource;
@@ -188,7 +200,7 @@ export function parseCalendarQuery(value: unknown): CalendarQuery | null {
         (k) => !["at", "source", "id", "queryKey"].includes(k),
       ) ||
       !time(after.at) ||
-      !["availability", "booking", "group"].includes(String(after.source)) ||
+      !calendarSources.some((source) => source === after.source) ||
       typeof after.id !== "string" ||
       !isCanonicalUuid(after.id) ||
       after.queryKey !== calendarQueryKey(query))
@@ -292,7 +304,7 @@ function parseItem(value: unknown): CalendarItem {
     throw new Error("Calendar type unavailable.");
   if (
     !record(value) ||
-    !["availability", "booking", "group"].includes(String(value.source)) ||
+    !calendarSources.some((source) => source === value.source) ||
     typeof value.id !== "string" ||
     !isCanonicalUuid(value.id) ||
     !time(value.startsAt) ||
@@ -308,14 +320,14 @@ function parseItem(value: unknown): CalendarItem {
     !count(value.pendingCount)
   )
     throw new Error("Calendar item is unavailable.");
-  const allowed =
-    value.source === "availability"
-      ? ["available", "withdrawn"]
-      : value.source === "booking"
-        ? ["confirmed", "completed", "cancelled"]
-        : ["open", "confirmed", "cancelled", "not-confirmed"];
   if (
-    !allowed.includes(String(value.status)) ||
+    !calendarStatuses[value.source as CalendarSource].includes(
+      String(value.status),
+    ) ||
+    (value.source === "offering" &&
+      (value.sessionTypeId !== value.id ||
+        value.locationId === null ||
+        !value.venueActive)) ||
     (value.source !== "availability" && value.pendingCount !== 0) ||
     (value.status !== "available" && value.pendingCount !== 0)
   )

@@ -9,6 +9,7 @@ import {
   type ExploreQuery,
   type ExploreSection,
 } from "@/explore/contracts";
+import "@/features/activities/discovery-cards.css";
 import "@/features/public-explore/explore.css";
 
 export async function PublicExplorePage({

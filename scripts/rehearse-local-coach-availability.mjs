@@ -308,10 +308,13 @@ async function assertCoachPrimaryNavigation(page) {
   const menu = page.getByRole("button", { name: /^Account menu for / });
   await menu.click();
   await expect(
-    page.getByRole("link", { name: "Trainings", exact: true }),
+    page.getByRole("link", { name: "Studio", exact: true }),
   ).toHaveAttribute("href", "/coach");
   await expect(
-    page.getByRole("link", { name: "Switch to personal view", exact: true }),
+    page.getByRole("link", {
+      name: "Switch to personal",
+      exact: true,
+    }),
   ).toHaveAttribute("href", "/sessions");
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();

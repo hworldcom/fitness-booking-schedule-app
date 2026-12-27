@@ -25,6 +25,8 @@ import {
   EventsUnavailable,
 } from "@/features/events/event-ui";
 import { EventCardCover } from "@/features/events/event-card-cover";
+import { EventPhotoGallery } from "@/features/event-photos/gallery";
+import { visibleEventPhotos } from "@/server/group-sessions/event-photo-service";
 import { ParticipationForm } from "@/features/events/participation-form";
 import { EventSeriesSchedule } from "@/features/events/series-schedule";
 import { athleteEventDetail } from "@/server/group-sessions/athlete-service";
@@ -70,10 +72,12 @@ export default async function Page({
   if (session.status === "draft") notFound();
   const href = eventHref(session);
   const isClass = isCoachGroupClass(session);
-  const canJoin = session.canJoin && !isClass;
-  const [presentations, dates] = await Promise.all([
+  const canJoin = session.canJoin;
+  const [presentations, dates, photos] = await Promise.all([
     publicSession && publicSession.audience !== "community"
-      ? publicEventPresentations([session.id], "hero")
+      ? publicEventPresentations(session.seriesId && session.seriesId !== session.id
+          ? [session.id, session.seriesId]
+          : [session.id], "hero")
       : null,
     publicSession?.seriesId
       ? publicGroupSeriesDates(
@@ -81,11 +85,15 @@ export default async function Page({
           publicSession.audience === "community",
         )
       : null,
+    visibleEventPhotos({ eventId: session.id }, session.audience === "community" ? "community" : "public"),
   ]);
   const media =
     presentations?.status === "ready"
       ? presentations.presentations.get(session.id)
       : null;
+  const seriesCover = presentations?.status === "ready" && session.seriesId
+    ? presentations.presentations.get(session.seriesId)?.eventBanner
+    : null;
   return (
     <ActivityDetail
       backHref="/explore"
@@ -95,8 +103,9 @@ export default async function Page({
       status={<EventStatus session={session} />}
       media={
         <EventCardCover
-          event={media?.eventBanner ?? null}
-          coach={media?.coachBanner ?? null}
+          event={media?.eventBanner ?? photos?.photos.find(({ slot }) => slot === 0)?.image ?? seriesCover ?? null}
+          coach={isClass ? media?.coachBanner ?? null : null}
+          useEventDefault={!isClass}
         />
       }
     >
@@ -171,6 +180,7 @@ export default async function Page({
         <p className="event-description">
           {session.description || "The coach has not added a description."}
         </p>
+        <EventPhotoGallery media={photos} />
         <EventTerms session={session} />
         <p className="events-footnote">
           Published session details are fixed. For paid sessions, the coach

@@ -20,7 +20,7 @@ export function ProtectedAccessUnavailable({
       </p>
       <div className="protected-access-actions">
         <Link href="/sign-in" className="button dark">
-          Check sign-in
+          Sign in
         </Link>
         <Link href="/" className="button secondary">
           Continue public browsing

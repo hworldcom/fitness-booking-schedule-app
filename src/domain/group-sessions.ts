@@ -37,6 +37,8 @@ export type GroupVenue = Readonly<{
 }>;
 export const GROUP_AUDIENCES = ["everyone", "community"] as const;
 export type GroupAudience = (typeof GROUP_AUDIENCES)[number];
+export const GROUP_PRICE_MODES = ["free", "paid", "donation"] as const;
+export type GroupPriceMode = (typeof GROUP_PRICE_MODES)[number];
 export type GroupSeriesOccurrence = Readonly<{
   slug: string;
   startsAt: string;
@@ -60,8 +62,9 @@ export type GroupSession = Readonly<{
   endsAt: string;
   decisionDeadlineAt: string;
   minimumParticipants: number;
-  maximumParticipants: number;
+  maximumParticipants: number | null;
   priceCents: number;
+  priceMode?: GroupPriceMode;
   currency: "EUR";
   status: GroupSessionStatus;
   displayStatus: GroupSessionStatus | "ended";
@@ -135,8 +138,9 @@ export type GroupDraftInput = Readonly<{
   endsAt: string;
   decisionDeadlineAt: string;
   minimumParticipants: number;
-  maximumParticipants: number;
+  maximumParticipants: number | null;
   priceCents: number;
+  priceMode?: GroupPriceMode;
 }>;
 export type GroupSessionCommand =
   | Readonly<{ action: "save-draft"; args: GroupDraftInput }>
@@ -341,6 +345,18 @@ const draftKeys = [
   "priceCents",
 ];
 
+export function groupPriceMode(priceCents: number, mode?: GroupPriceMode) {
+  return mode ?? (priceCents === 0 ? "free" : "paid");
+}
+
+function parseGroupPriceMode(value: unknown, cents: number) {
+  if (value === undefined) return undefined;
+  const mode = enumeration(value, GROUP_PRICE_MODES);
+  if ((mode === "free" && cents !== 0) || (mode === "paid" && cents === 0))
+    throw new GroupSessionResultError();
+  return mode;
+}
+
 /** Validate before entering auth/database boundaries; never accept actor IDs or publication. */
 export function parseGroupSessionCommand(
   value: unknown,
@@ -353,11 +369,15 @@ export function parseGroupSessionCommand(
         "sessionTypeRevision",
         "recurrence",
         "audience",
+        "priceMode",
       ]);
       const recurrence = parseGroupRecurrence(r.recurrence);
       if (r.recurrence !== undefined && r.recurrence !== null && !recurrence)
         return null;
+      const priceCents = integer(r.priceCents);
+      const priceMode = parseGroupPriceMode(r.priceMode, priceCents);
       const args: GroupDraftInput = {
+        ...(priceMode ? { priceMode } : {}),
         ...(r.audience !== undefined
           ? { audience: enumeration(r.audience, GROUP_AUDIENCES) }
           : {}),
@@ -384,13 +404,17 @@ export function parseGroupSessionCommand(
         endsAt: time(r.endsAt),
         decisionDeadlineAt: time(r.decisionDeadlineAt),
         minimumParticipants: integer(r.minimumParticipants, 1, 100),
-        maximumParticipants: integer(r.maximumParticipants, 1, 100),
-        priceCents: integer(r.priceCents),
+        maximumParticipants:
+          r.maximumParticipants === null
+            ? null
+            : integer(r.maximumParticipants, 1, 100),
+        priceCents,
       };
       if (
         args.title.length < 3 ||
         !args.intendedLevel ||
-        args.minimumParticipants > args.maximumParticipants ||
+        (args.maximumParticipants !== null &&
+          args.minimumParticipants > args.maximumParticipants) ||
         args.endsAt <= args.startsAt ||
         args.decisionDeadlineAt >= args.startsAt
       )
@@ -546,7 +570,14 @@ export function parseGroupSession(value: unknown): GroupSession {
       "canCancel",
       "canEdit",
     ],
-    ["sessionType", "seriesId", "recurrence", "seriesDates", "audience"],
+    [
+      "sessionType",
+      "seriesId",
+      "recurrence",
+      "seriesDates",
+      "audience",
+      "priceMode",
+    ],
   );
   let seriesDates: GroupSession["seriesDates"];
   if (r.seriesDates !== undefined) {
@@ -574,7 +605,10 @@ export function parseGroupSession(value: unknown): GroupSession {
     Math.abs(v.longitude) > 180
   )
     throw new GroupSessionResultError();
+  const priceCents = integer(r.priceCents);
+  const priceMode = parseGroupPriceMode(r.priceMode, priceCents);
   const result: GroupSession = {
+    ...(priceMode ? { priceMode } : {}),
     ...(r.audience !== undefined
       ? { audience: enumeration(r.audience, GROUP_AUDIENCES) }
       : {}),
@@ -599,8 +633,11 @@ export function parseGroupSession(value: unknown): GroupSession {
     endsAt: time(r.endsAt),
     decisionDeadlineAt: time(r.decisionDeadlineAt),
     minimumParticipants: integer(r.minimumParticipants, 1, 100),
-    maximumParticipants: integer(r.maximumParticipants, 1, 100),
-    priceCents: integer(r.priceCents),
+    maximumParticipants:
+      r.maximumParticipants === null
+        ? null
+        : integer(r.maximumParticipants, 1, 100),
+    priceCents,
     currency: enumeration(r.currency, ["EUR"] as const),
     status: enumeration(r.status, GROUP_SESSION_STATUSES),
     displayStatus: enumeration(r.displayStatus, [
@@ -629,8 +666,8 @@ export function parseGroupSession(value: unknown): GroupSession {
               : parseSessionTypes([r.sessionType])[0],
         }
       : {}),
-    participantCount: integer(r.participantCount, 0, 100),
-    approvedParticipantCount: integer(r.approvedParticipantCount, 0, 100),
+    participantCount: integer(r.participantCount),
+    approvedParticipantCount: integer(r.approvedParticipantCount),
     canJoin: bool(r.canJoin),
     canConfirm: bool(r.canConfirm),
     canCancel: bool(r.canCancel),
@@ -638,8 +675,9 @@ export function parseGroupSession(value: unknown): GroupSession {
   };
   if (
     result.slug !== "group-" + result.id.replaceAll("-", "") ||
-    result.minimumParticipants > result.maximumParticipants ||
-    result.participantCount > result.maximumParticipants ||
+    (result.maximumParticipants !== null &&
+      (result.minimumParticipants > result.maximumParticipants ||
+        result.participantCount > result.maximumParticipants)) ||
     result.approvedParticipantCount > result.participantCount ||
     result.endsAt <= result.startsAt ||
     result.decisionDeadlineAt >= result.startsAt ||

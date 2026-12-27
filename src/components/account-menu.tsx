@@ -16,9 +16,9 @@ import { useWorkspaceView } from "@/auth/client/use-workspace-view";
 import {
   hasCoachWorkspace,
   workspaceHref,
-  workspaceLabel,
   workspaceProfileHref,
   workspaceSwitchHref,
+  workspaceSwitchLabel,
   workspaceViewLabel,
 } from "@/auth/workspace-view";
 import { isNavigationHrefActive } from "@/domain/workspace-navigation";
@@ -148,7 +148,7 @@ function AccountDisclosure({
           onClick={choose}
         >
           <CalendarCheck2 size={18} aria-hidden="true" />
-          <span>{workspaceLabel(view)}</span>
+          <span>{view === "coach" ? "Studio" : "My MovX"}</span>
         </Link>
         <Link
           href="/account"
@@ -170,9 +170,7 @@ function AccountDisclosure({
               onClick={choose}
             >
               <ArrowLeftRight size={18} aria-hidden="true" />
-              <span>
-                Switch to {workspaceViewLabel(otherView).toLowerCase()}
-              </span>
+              <span>{workspaceSwitchLabel(otherView)}</span>
             </Link>
           </div>
         )}

@@ -28,6 +28,7 @@ export type ActorProjection = Readonly<{
   displayName: string;
   avatarStoragePath: string | null;
   avatarUpdatedAt: string | null;
+  coachDisplayName: string | null;
   coachPortrait: CoachPortraitReference | null;
   coachAccess: CoachAccessProjection;
   runSlug: string;
@@ -135,6 +136,7 @@ export async function currentActorProjection(
       displayName: profiles.displayName,
       avatarStoragePath: profiles.avatarStoragePath,
       avatarUpdatedAt: profiles.avatarUpdatedAt,
+      coachDisplayName: coachProfiles.displayName,
       coachPublicSlug: coachProfiles.publicSlug,
       coachPortraitSource: coachProfiles.portraitSource,
       coachPortraitPath: coachProfiles.portraitPath,
@@ -226,6 +228,7 @@ export async function currentActorProjection(
     displayName: row.displayName,
     avatarStoragePath: row.avatarStoragePath,
     avatarUpdatedAt: isoTimestamp(row.avatarUpdatedAt),
+    coachDisplayName: row.coachDisplayName,
     coachPortrait,
     coachAccess,
     runSlug: row.runSlug,

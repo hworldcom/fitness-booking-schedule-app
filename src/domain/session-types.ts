@@ -1,5 +1,22 @@
+import {
+  parsePrivateSessionSettings,
+  type PrivateSessionSettings,
+} from "./private-session-settings";
+
 export const SESSION_DURATIONS = [60, 75, 90] as const;
-export type SessionDuration = (typeof SESSION_DURATIONS)[number];
+export type SessionDuration = number;
+
+export function isQuarterHourSessionDuration(
+  value: unknown,
+): value is SessionDuration {
+  // Berlin's longest local day is 25 hours. Both endpoints must fit within it.
+  return (
+    typeof value === "number" &&
+    value >= 15 &&
+    value < 25 * 60 &&
+    value % 15 === 0
+  );
+}
 export type SessionType = Readonly<{
   id: string;
   format: "private" | "group";
@@ -11,6 +28,7 @@ export type SessionType = Readonly<{
   bookable: boolean;
   archived: boolean;
   revision: number;
+  privateSettings?: PrivateSessionSettings;
 }>;
 export type SessionTypeCommand = Readonly<{
   commandId: string;
@@ -24,12 +42,15 @@ export type SessionTypeCommand = Readonly<{
   durationMinutes?: SessionDuration;
   defaultLocationId?: string | null;
   bookable?: boolean;
+  privateSettings?: PrivateSessionSettings;
 }>;
 export type SessionTypeResult =
   | Readonly<{
       status: "ready" | "saved";
       types: readonly SessionType[];
       locations?: readonly { id: string; name: string }[];
+      privateSettingsEnabled?: boolean;
+      publishedListingHref?: string;
     }>
   | Readonly<{
       status:
@@ -69,7 +90,7 @@ export function parseSessionTypeCommand(
       : null;
   if (
     v.action !== "save" ||
-    Object.keys(v).length !== 11 ||
+    Object.keys(v).length !== (Object.hasOwn(v, "privateSettings") ? 12 : 11) ||
     Object.keys(v).some(
       (k) =>
         ![
@@ -83,6 +104,7 @@ export function parseSessionTypeCommand(
           "durationMinutes",
           "defaultLocationId",
           "bookable",
+          "privateSettings",
         ].includes(k),
     )
   )
@@ -96,9 +118,30 @@ export function parseSessionTypeCommand(
     v.description.length > 1000 ||
     typeof v.color !== "string" ||
     !/^#[0-9a-f]{6}$/.test(v.color) ||
-    !SESSION_DURATIONS.includes(v.durationMinutes as SessionDuration) ||
+    !isQuarterHourSessionDuration(v.durationMinutes) ||
     (v.defaultLocationId !== null && !sessionUuid(v.defaultLocationId)) ||
     typeof v.bookable !== "boolean"
+  )
+    return null;
+  const standardDuration = SESSION_DURATIONS.some(
+    (minutes) => minutes === v.durationMinutes,
+  );
+  if (Object.hasOwn(v, "privateSettings")) {
+    const privateSettings = parsePrivateSessionSettings(v.privateSettings);
+    if (
+      v.format !== "private" ||
+      !privateSettings ||
+      (!standardDuration && privateSettings.startsAt === null) ||
+      (privateSettings.startsAt !== null && v.defaultLocationId === null)
+    )
+      return null;
+    return { ...v, privateSettings, name: v.name.trim() } as SessionTypeCommand;
+  }
+  // A legacy edit can omit the settings. SQL resolves and validates the owned
+  // row before accepting an extended duration. Older read projections also omit them.
+  if (
+    !standardDuration &&
+    (v.format !== "private" || Number(v.expectedRevision) < 0)
   )
     return null;
   return { ...v, name: v.name.trim() } as SessionTypeCommand;
@@ -109,7 +152,8 @@ export function parseSessionTypes(value: unknown): readonly SessionType[] {
   return value.map((v) => {
     if (
       !v ||
-      Object.keys(v).length !== 10 ||
+      Object.keys(v).length !==
+        (Object.hasOwn(v, "privateSettings") ? 11 : 10) ||
       Object.keys(v).some(
         (k) =>
           ![
@@ -123,6 +167,7 @@ export function parseSessionTypes(value: unknown): readonly SessionType[] {
             "bookable",
             "archived",
             "revision",
+            "privateSettings",
           ].includes(k),
       ) ||
       !parseSessionTypeCommand({
@@ -137,6 +182,9 @@ export function parseSessionTypes(value: unknown): readonly SessionType[] {
         durationMinutes: v.durationMinutes,
         defaultLocationId: v.defaultLocationId,
         bookable: v.bookable,
+        ...(Object.hasOwn(v, "privateSettings")
+          ? { privateSettings: v.privateSettings }
+          : {}),
       }) ||
       typeof v.archived !== "boolean" ||
       v.revision < 0

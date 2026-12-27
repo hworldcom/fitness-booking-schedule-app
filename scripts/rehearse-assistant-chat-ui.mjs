@@ -547,11 +547,11 @@ try {
       brandedDialog().filter({ has: pageObject.locator(".assistant-access") }),
     dialog = () =>
       brandedDialog().filter({
-        has: pageObject.getByText("Community view", { exact: true }),
+        has: pageObject.getByText("Business workspace", { exact: true }),
       }),
     athleteDialog = () =>
       brandedDialog().filter({
-        has: pageObject.getByText("Personal view", { exact: true }),
+        has: pageObject.getByText("Personal workspace", { exact: true }),
       }),
     composer = () =>
       pageObject.getByRole("textbox", { name: "Message MovX AI" });

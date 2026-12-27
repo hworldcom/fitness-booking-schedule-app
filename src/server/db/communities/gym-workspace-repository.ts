@@ -8,6 +8,7 @@ import type {
   GymCommand,
   GymInvitation,
   GymWorkspace,
+  ManagedGymAppointment,
   PublicGymActivities,
   PublicGymInstructor,
 } from "@/domain/gym-workspace";
@@ -26,11 +27,26 @@ type GymActivitiesRecord = Omit<PublicGymActivities, "classes"> & {
   classes: readonly GymClassWithPortraitReference[];
 };
 
-export async function gymWorkspaceRecord(tx: ActorDatabaseTransaction) {
+export async function gymWorkspaceRecord(
+  tx: ActorDatabaseTransaction,
+  includeManagedAppointments = false,
+) {
   const [row] = await tx.execute<{ workspace: GymWorkspace | null }>(
     sql`select app.current_gym_workspace() as workspace`,
   );
-  return row.workspace;
+  const workspace = row.workspace;
+  if (!workspace || !includeManagedAppointments) return workspace;
+  const [capability] = await tx.execute<{ installed: boolean }>(
+    sql`select to_regprocedure('app.current_owned_gym_managed_appointments(uuid)') is not null as installed`,
+  );
+  if (!capability.installed) return workspace;
+  const [catalog] = await tx.execute<{
+    appointments: readonly ManagedGymAppointment[] | null;
+  }>(
+    sql`select app.current_owned_gym_managed_appointments(${workspace.id}::uuid) as appointments`,
+  );
+  if (catalog.appointments === null) return null;
+  return { ...workspace, managedAppointments: catalog.appointments };
 }
 
 export async function publicGymActivitiesRecord(
@@ -79,6 +95,13 @@ export async function mutateGymWorkspaceRecord(
   requestId: string,
   command: GymCommand,
 ) {
+  if (command.action === "managed-appointment-draft") {
+    const payload = { ...command, action: "save", published: false };
+    await tx.execute(
+      sql`select app.save_owned_gym_managed_appointment(${id}::uuid,${requestId}::uuid,${JSON.stringify(payload)}::jsonb)`,
+    );
+    return;
+  }
   await tx.execute(
     command.action === "class" || command.action === "cancel-class"
       ? sql`select app.mutate_owned_gym_class(${id}::uuid,${requestId}::uuid,${JSON.stringify(command)}::jsonb)`

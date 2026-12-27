@@ -23,6 +23,7 @@ import {
 } from "@/app/coach-marketplace-actions";
 import { profileInitials } from "@/auth/profile-presentation";
 import { Avatar } from "@/components/ui";
+import { privateSessionPriceLabel } from "@/domain/private-session-settings";
 import type {
   CoachBookingRequestPage,
   CoachBookingRequestPageCursor,
@@ -78,6 +79,11 @@ function RequestIdentity({
       <div>
         <strong>{request.clientDisplayName}</strong>
         {request.sessionType && <span>{request.sessionType.name}</span>}
+        {request.sessionType?.privateSettings && (
+          <span>
+            {privateSessionPriceLabel(request.sessionType.privateSettings)}
+          </span>
+        )}
         <span>
           Requested {dateTimeParts(request.createdAt, BERLIN_TIMEZONE)}
         </span>
@@ -244,8 +250,7 @@ export function CoachBookingRequestQueue({
       )}
       <div className="coach-request-queue-heading">
         <div>
-          <span className="eyebrow">BOOKING REQUESTS</span>
-          <h2>Booking requests</h2>
+          <h2>Appointment requests</h2>
           <p>
             Choose an athlete to confirm. Requests do not reserve the time;
             accepting one creates the booking and closes the other pending

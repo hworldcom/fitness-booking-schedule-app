@@ -2,31 +2,42 @@
 /* eslint-disable @next/next/no-img-element -- normalized public card variants already have bounded dimensions */
 import { useState } from "react";
 import type { CoachBannerImage } from "@/domain/coach-website";
+import {
+  DEFAULT_COVER_SLOGAN,
+  DEFAULT_EVENT_COVER,
+} from "@/features/session-types/activity-cover";
+import "@/features/session-types/activity-cover.css";
+import "@/features/event-photos/event-photos.css";
 
 export function visibleEventCover(
   event: CoachBannerImage | null,
   coach: CoachBannerImage | null,
   failed: readonly string[],
+  fallback: CoachBannerImage | null = null,
 ) {
   return (
-    [event, coach].find((image) => image && !failed.includes(image.url)) ?? null
+    [event, coach, fallback].find((image) => image && !failed.includes(image.url)) ?? null
   );
 }
 export function EventCardCover({
   event,
   coach,
+  useEventDefault = false,
+  fallback = useEventDefault ? DEFAULT_EVENT_COVER : null,
 }: {
   event: CoachBannerImage | null;
   coach: CoachBannerImage | null;
+  useEventDefault?: boolean;
+  fallback?: CoachBannerImage | null;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
-  const image = visibleEventCover(event, coach, failed);
+  const image = visibleEventCover(event, coach, failed, fallback);
   const reject = () =>
     image &&
     setFailed((old) => (old.includes(image.url) ? old : [...old, image.url]));
   return (
     <span
-      className={`event-card-cover${image ? " has-banner" : ""}`}
+      className={`event-card-cover${image ? " has-banner" : ""}${fallback ? " event-photos-default-cover" : ""}`}
       aria-hidden="true"
     >
       {image && (
@@ -41,6 +52,9 @@ export function EventCardCover({
           }}
           onError={reject}
         />
+      )}
+      {image && image === fallback && (
+        <span className="activity-cover-slogan">{DEFAULT_COVER_SLOGAN}</span>
       )}
     </span>
   );

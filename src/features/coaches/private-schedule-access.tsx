@@ -16,11 +16,15 @@ export function PrivateScheduleAccess({
   expected,
   summary,
   returnTo,
+  selectedTypeId,
+  selectedTypeName,
   children,
 }: {
   expected: { subject: string; actorIdentity: string } | null;
   summary: PrivateScheduleSummary;
   returnTo: string;
+  selectedTypeId?: string;
+  selectedTypeName?: string;
   children?: ReactNode;
 }) {
   const { session } = useAuthSession();
@@ -58,7 +62,11 @@ export function PrivateScheduleAccess({
           {summary.days.map((day) => {
             const target = coachRedirectHref(
               returnTo.split("?")[0].split("#")[0],
-              { date: day.date, section: "private-schedule" },
+              {
+                date: day.date,
+                session: selectedTypeId,
+                section: "private-schedule",
+              },
             );
             return (
               <Link
@@ -77,7 +85,15 @@ export function PrivateScheduleAccess({
           })}
         </nav>
       )}
-      <p>Sign in to see the times under each day and choose your session.</p>
+      <p>
+        {selectedTypeName ? (
+          <>
+            Sign in to see times for <strong>{selectedTypeName}</strong>.
+          </>
+        ) : (
+          "Sign in to see the times under each day and choose your session."
+        )}
+      </p>
       <Link
         className="button dark"
         href={signedIn ? returnTo : signInHref(returnTo)}

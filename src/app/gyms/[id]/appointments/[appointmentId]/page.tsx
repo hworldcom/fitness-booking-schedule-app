@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { EventPhotoGallery } from "@/features/event-photos/gallery";
+import { EventCardCover } from "@/features/events/event-card-cover";
+import { DEFAULT_APPOINTMENT_COVER } from "@/features/session-types/activity-cover";
+import { visibleEventPhotos } from "@/server/group-sessions/event-photo-service";
 import { notFound } from "next/navigation";
 import { gymCommunityPath } from "@/domain/gym-community";
 import { gymBookingPath, gymStartingRate } from "@/domain/gym-workspace";
@@ -29,13 +33,17 @@ export default async function Page({
     (item) => item.id === appointmentId,
   );
   if (!appointment) notFound();
+  const photos = await visibleEventPhotos({ eventId: appointmentId, gymId: id, appointment: "linked" });
+  const cover = photos?.photos.find(({ slot }) => slot === 0)?.image;
   return (
     <article className="gym-listing-page">
       <Link className="gym-back-link" href={gymCommunityPath(id)}>
         ← Back to gym
       </Link>
+      {cover && <EventCardCover event={cover} coach={null} fallback={DEFAULT_APPOINTMENT_COVER} />}
       <h1>{appointment.name}</h1>
       {appointment.description && <p>{appointment.description}</p>}
+      <EventPhotoGallery media={photos} />
       <section aria-labelledby="gym-coaches-heading">
         <h2 id="gym-coaches-heading">Choose who to train with</h2>
         <ul className="gym-listing-rows">

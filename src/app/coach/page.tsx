@@ -19,7 +19,10 @@ import { CoachApplicationGate } from "@/features/coaches/coach-application-gate"
 import { CoachClientCards } from "@/features/coaches/coach-client-cards";
 import { CoachBookingRequestQueue } from "@/features/coaches/coach-booking-request-queue";
 import { resolveCoachWorkspaceView } from "@/features/coaches/coach-workspace-view";
-import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
+import {
+  COACH_AVAILABILITY_HREF,
+  COACH_GET_STARTED_HREF,
+} from "@/domain/coach-workspace";
 import {
   currentOwnedCoachBookingRequestPage,
   currentOwnedCoachPendingRequestCount,
@@ -37,7 +40,6 @@ import {
 } from "@/domain/coach-calendar";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 import { CoachCalendarWorkspace } from "@/features/coaches/coach-calendar-workspace";
-import { CoachScheduleNavigation } from "@/features/coaches/coach-schedule-navigation";
 import { loadCoachCalendar } from "@/server/coaches/calendar-service";
 import { loadCoachCalendarAction } from "./calendar-actions";
 
@@ -60,8 +62,11 @@ export default async function Page({
       ? params.date
       : null;
   const date = selectedDate ?? berlinAvailabilityDate(new Date());
-  const section =
-    params.section === "availability" ? "availability" : "calendar";
+  const availabilityHref = selectedDate
+    ? `${COACH_AVAILABILITY_HREF}&date=${selectedDate}`
+    : COACH_AVAILABILITY_HREF;
+  if (view === "schedule" && params.section === "availability")
+    redirect(availabilityHref);
   const selection = calendarSelection(params, date);
   const period = calendarPeriod(selection);
   const query = {
@@ -92,10 +97,10 @@ export default async function Page({
     : view === "bookings"
       ? bookingSection === "requests"
         ? `/coach?view=bookings&section=requests${occurrence ? `&occurrence=${occurrence}` : ""}`
-        : "/coach?view=bookings"
-      : section === "calendar"
-        ? calendarHref(selection)
-        : `/coach?view=schedule&section=availability${selectedDate ? `&date=${selectedDate}` : ""}`;
+        : bookingSection === "availability"
+          ? availabilityHref
+          : "/coach?view=bookings"
+      : calendarHref(selection);
   const [state, bookingState, requestState] = await Promise.all([
     currentCoachAvailabilityWorkspace(false),
     view === "bookings" && bookingSection === "sessions"
@@ -156,12 +161,27 @@ export default async function Page({
     (mayInitiate || state.coachAccess.status === "suspended")
       ? await currentOwnedCoachPendingRequestCount(state.actorScope)
       : null;
+  const month = availabilityMonth(date);
+  const availability =
+    view === "bookings" &&
+    bookingSection === "availability" &&
+    mayInitiate &&
+    state.coach
+      ? await loadAvailabilityEditor(
+          month.from,
+          month.through,
+          state.actorScope,
+        )
+      : null;
   const bookingContent = (
     <div className="coach-bookings-workspace">
-      <CoachBookingsLegacyRedirect active={bookingSection} />
+      {bookingSection !== "availability" && (
+        <CoachBookingsLegacyRedirect active={bookingSection} />
+      )}
       <CoachBookingsNavigation
         active={bookingSection}
         pendingCount={pendingCount}
+        allowManagement={mayInitiate}
       />
       {bookingSection === "requests" ? (
         <CoachBookingRequestQueue
@@ -169,6 +189,29 @@ export default async function Page({
           initialPage={coachRequestPage}
           selectedSlotId={occurrence}
         />
+      ) : bookingSection === "availability" ? (
+        availability?.status === "ready" ? (
+          <AvailabilityWorkspaceEditor
+            key={`${state.actorScope}:${date}`}
+            initial={availability.data}
+            initialDate={date}
+            initialTab={selectedDate ? "dates" : "weekly"}
+            actions={{
+              load: loadAvailabilityEditorAction,
+              change: changeAvailabilityEditorAction,
+            }}
+          />
+        ) : (
+          <section className="coach-workspace-gate" role="alert">
+            <h2>Availability could not be loaded.</h2>
+            <p>
+              {availability?.message ?? "Reload the workspace to try again."}
+            </p>
+            <Link className="button secondary" href={returnTo}>
+              Try again
+            </Link>
+          </section>
+        )
       ) : (
         <CoachClientCards
           key={state.actorScope}
@@ -179,22 +222,20 @@ export default async function Page({
     </div>
   );
 
-  const suspendedCalendar =
+  const suspendedBookings =
     state.coachAccess.status === "suspended" &&
-    view === "schedule" &&
-    section === "calendar";
+    view === "bookings" &&
+    bookingSection !== "availability";
+  const suspendedCalendar =
+    state.coachAccess.status === "suspended" && view === "schedule";
   if (!mayInitiate && !suspendedCalendar) {
     const gate = (
       <CoachApplicationGate
         access={state.coachAccess}
-        existingBookings={
-          state.coachAccess.status === "suspended" && view === "bookings"
-            ? bookingContent
-            : undefined
-        }
+        existingBookings={suspendedBookings ? bookingContent : undefined}
       />
     );
-    return state.coachAccess.status === "suspended" && view === "bookings" ? (
+    return suspendedBookings ? (
       <CoachWorkspaceOwnerBoundary
         scope={state.actorScope}
         actorIdentity={state.actorIdentity}
@@ -208,17 +249,8 @@ export default async function Page({
     );
   }
 
-  const month = availabilityMonth(date);
-  const availability =
-    view === "schedule" && section === "availability" && state.coach
-      ? await loadAvailabilityEditor(
-          month.from,
-          month.through,
-          state.actorScope,
-        )
-      : null;
   const calendar =
-    view === "schedule" && section === "calendar" && state.coach
+    view === "schedule" && state.coach
       ? await loadCoachCalendar(calendarQuery, state.actorScope)
       : null;
 
@@ -228,56 +260,27 @@ export default async function Page({
       view={view}
       bookingContent={view === "bookings" ? bookingContent : undefined}
       ownerDisplayName={state.ownerDisplayName}
-      allowScheduleHistory={section === "calendar"}
+      allowScheduleHistory
       scheduleContent={
-        <>
-          <CoachScheduleNavigation active={section} date={date} />
-          {section === "calendar" ? (
-            calendar?.status === "ready" ? (
-              <CoachCalendarWorkspace
-                key={`${state.actorScope}:${calendarQueryKey(calendarQuery)}:${calendar.data.page.version}`}
-                initial={calendar.data}
-                selection={selection}
-                load={loadCoachCalendarAction}
-              />
-            ) : (
-              <section className="coach-calendar-unavailable" role="alert">
-                <h2>Calendar unavailable</h2>
-                <p>
-                  {calendar?.message ??
-                    "The calendar could not be verified. Reload to try again."}
-                </p>
-                <Link
-                  className="button secondary"
-                  href={calendarHref(selection)}
-                >
-                  Try again
-                </Link>
-              </section>
-            )
-          ) : availability?.status === "ready" ? (
-            <AvailabilityWorkspaceEditor
-              key={`${state.actorScope}:${date}`}
-              initial={availability.data}
-              initialDate={date}
-              initialTab={selectedDate ? "dates" : "weekly"}
-              actions={{
-                load: loadAvailabilityEditorAction,
-                change: changeAvailabilityEditorAction,
-              }}
-            />
-          ) : (
-            <section className="coach-workspace-gate" role="alert">
-              <h2>Availability could not be loaded.</h2>
-              <p>
-                {availability?.message ?? "Reload the workspace to try again."}
-              </p>
-              <Link className="button secondary" href={returnTo}>
-                Try again
-              </Link>
-            </section>
-          )}
-        </>
+        calendar?.status === "ready" ? (
+          <CoachCalendarWorkspace
+            key={`${state.actorScope}:${calendarQueryKey(calendarQuery)}:${calendar.data.page.version}`}
+            initial={calendar.data}
+            selection={selection}
+            load={loadCoachCalendarAction}
+          />
+        ) : (
+          <section className="coach-calendar-unavailable" role="alert">
+            <h2>Calendar unavailable</h2>
+            <p>
+              {calendar?.message ??
+                "The calendar could not be verified. Reload to try again."}
+            </p>
+            <Link className="button secondary" href={calendarHref(selection)}>
+              Try again
+            </Link>
+          </section>
+        )
       }
     />
   );

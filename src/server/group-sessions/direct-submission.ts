@@ -1,4 +1,4 @@
-import type { GroupSession } from "@/domain/group-sessions";
+import { groupPriceMode, type GroupSession } from "@/domain/group-sessions";
 import type { OwnerMutation } from "@/events/contracts";
 import { sameGroupRecurrence } from "@/domain/group-recurrence";
 type Draft = Extract<OwnerMutation, { action: "save-draft" }>;
@@ -27,6 +27,8 @@ export function sameGroupDraft(session: GroupSession, draft: Draft) {
     session.minimumParticipants === a.minimumParticipants &&
     session.maximumParticipants === a.maximumParticipants &&
     session.priceCents === a.priceCents &&
+    groupPriceMode(session.priceCents, session.priceMode) ===
+      groupPriceMode(a.priceCents, a.priceMode) &&
     (a.audience === undefined ||
       (session.audience ?? "everyone") === a.audience) &&
     (a.recurrence === undefined ||
@@ -40,6 +42,7 @@ export async function submitGroupDraft(
   mode: "draft" | "submit",
   resume: boolean,
   port: Port,
+  forPhotos = false,
 ) {
   let session: GroupSession | undefined;
   try {
@@ -51,8 +54,10 @@ export async function submitGroupDraft(
         session = current.value?.session;
         if (!session || !sameGroupDraft(session, draft))
           return { issue: "conflict", pending: false };
+        if (forPhotos && (session.publishedAt || session.revision !== 1))
+          return { issue: "conflict", pending: false };
         if (mode === "draft" || session.publishedAt)
-          return { issue: null, pending: false };
+          return { issue: null, pending: false, ...(forPhotos ? { revision: session.revision } : {}) };
         const expectedSavedRevision = (draft.args.expectedRevision ?? 0) + 1;
         if (session.revision !== expectedSavedRevision)
           return { issue: "conflict", pending: false };
@@ -63,6 +68,33 @@ export async function submitGroupDraft(
         };
     }
     if (!session) {
+      const endpoints = ["startsAt", "endsAt"] as const;
+      const offGrid = endpoints.filter(
+        (endpoint) => Date.parse(draft.args[endpoint]) % 900_000 !== 0,
+      );
+      if (offGrid.length) {
+        if (draft.args.expectedRevision === null)
+          return { issue: "invalid", pending: false };
+        const current = await port.read(draft.args.id).catch(() => null);
+        if (!current) return { issue: "unavailable", pending: false };
+        if (current.status !== "ready")
+          return {
+            issue: current.status,
+            pending: false,
+          };
+        if (current.context?.scope !== scope)
+          return { issue: "actor-changed", pending: false };
+        const saved = current.value?.session;
+        if (!saved || saved.revision !== draft.args.expectedRevision)
+          return { issue: "conflict", pending: false };
+        if (
+          offGrid.some(
+            (endpoint) =>
+              Date.parse(draft.args[endpoint]) !== Date.parse(saved[endpoint]),
+          )
+        )
+          return { issue: "invalid", pending: false };
+      }
       const saved = await port.change(draft, scope);
       if (saved.status !== "ready")
         return { issue: saved.status, pending: saved.status === "unavailable" };
@@ -74,7 +106,8 @@ export async function submitGroupDraft(
             !saved.value?.outcome || saved.value.outcome === "unavailable",
         };
     }
-    if (mode === "draft") return { issue: null, pending: false };
+    if (mode === "draft")
+      return { issue: null, pending: false, ...(forPhotos ? { revision: session.revision } : {}) };
     const result = await port.change(
       {
         action: "publish",

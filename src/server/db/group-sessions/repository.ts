@@ -65,10 +65,14 @@ export async function groupSessionCreationCapabilities(
   const [capability] = await tx.execute<{
     recurring: boolean;
     community: boolean;
+    eventTerms: boolean;
   }>(
     sql`select to_regclass('app.coach_group_series') is not null as recurring,
       to_regprocedure('app.grouped_public_group_sessions(jsonb)') is not null
-      and to_regprocedure('app.viewer_can_access_coach_community(uuid,uuid)') is not null as community`,
+      and to_regprocedure('app.viewer_can_access_coach_community(uuid,uuid)') is not null as community,
+      exists (select 1 from pg_catalog.pg_attribute
+        where attrelid = to_regclass('app.coach_group_sessions')
+          and attname = 'is_donation' and not attisdropped) as "eventTerms"`,
   );
   return capability;
 }

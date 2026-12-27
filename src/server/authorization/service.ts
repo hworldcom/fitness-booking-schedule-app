@@ -90,6 +90,7 @@ export async function withAuthorizedSession<T>(
 
 async function actorSnapshotForSession(
   session: AuthSessionSnapshot,
+  includeCoachDisplayName: boolean,
 ): Promise<ActorSnapshot> {
   const mode = applicationAccessMode();
   if (mode === "preview") return PREVIEW_ACTOR;
@@ -99,6 +100,12 @@ async function actorSnapshotForSession(
     currentActorProjection(transaction, actor),
   );
   if (result.status !== "authorized") return result;
+  const { coachAccess, coachDisplayName } = result.value;
+  const businessName =
+    includeCoachDisplayName &&
+    (coachAccess.status === "approved" || coachAccess.status === "demo")
+      ? coachDisplayName
+      : null;
 
   return Object.freeze({
     status: "authorized",
@@ -109,24 +116,30 @@ async function actorSnapshotForSession(
       coachPortraitUrl: profileImageStorage.publicPortraitUrl(
         result.value.coachPortrait,
       ),
+      ...(businessName ? { coachDisplayName: businessName } : {}),
     }),
     demoRun: Object.freeze({
       slug: result.value.runSlug,
       name: result.value.runName,
     }),
     role: result.value.role,
-    coachAccessStatus: result.value.coachAccess.status,
+    coachAccessStatus: coachAccess.status,
   });
 }
 
-export async function currentActorSnapshot(): Promise<ActorSnapshot> {
-  return actorSnapshotForSession(await verifiedAuthSession());
+export async function currentActorSnapshot(
+  includeCoachDisplayName = false,
+): Promise<ActorSnapshot> {
+  return actorSnapshotForSession(
+    await verifiedAuthSession(),
+    includeCoachDisplayName,
+  );
 }
 
 export async function initialAuthorizationState() {
   const session = await verifiedAuthSession();
   return Object.freeze({
     session,
-    actor: await actorSnapshotForSession(session),
+    actor: await actorSnapshotForSession(session, true),
   });
 }

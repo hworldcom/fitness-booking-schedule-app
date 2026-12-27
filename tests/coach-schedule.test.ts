@@ -91,8 +91,8 @@ const SUSPENDED_ACCESS: CoachAccessProjection = Object.freeze({
   verificationPolicyVersion: "movx-identity-application-v1",
 });
 
-test("Calendar routes select Calendar and client scheduling selects Bookings", () => {
-  for (const path of ["/coach", "/coach/session-types"]) {
+test("Calendar selects Calendar and appointment tools select Appointments", () => {
+  for (const path of ["/coach"]) {
     assert.equal(selectedCoachWorkspaceDestination(path, []), "schedule");
     const html = renderToStaticMarkup(
       createElement(WorkspaceNavigationItems, {
@@ -104,6 +104,10 @@ test("Calendar routes select Calendar and client scheduling selects Bookings", (
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
     assert.match(html, /aria-current="page" href="\/coach\?view=schedule"/);
   }
+  assert.equal(
+    selectedCoachWorkspaceDestination("/coach/session-types", []),
+    "bookings",
+  );
   assert.equal(
     selectedCoachWorkspaceDestination("/coach/bookings/new", []),
     "bookings",
@@ -144,7 +148,7 @@ test("coach navigation starts with Activities, then Calendar, Bookings and Custo
       }),
     );
     const scheduleIndex = html.indexOf('href="/coach?view=schedule"');
-    const bookingsIndex = html.indexOf('href="/coach?view=bookings"');
+    const bookingsIndex = html.indexOf('href="/coach/session-types"');
     const athletesIndex = html.indexOf('href="/coach/athletes"');
     const eventsIndex = html.indexOf('href="/coach/events"');
 
@@ -161,7 +165,7 @@ test("coach navigation starts with Activities, then Calendar, Bookings and Custo
           active === "schedule"
             ? "/coach\\?view=schedule"
             : active === "bookings"
-              ? "/coach\\?view=bookings"
+              ? "/coach/session-types"
               : active === "athletes"
                 ? "/coach/athletes"
                 : "/coach/events"
@@ -307,7 +311,7 @@ test("coach workspace view accepts only the single Bookings query value", () => 
   assert.equal(resolveCoachWorkspaceView(["bookings"]), "schedule");
 });
 
-test("suspended gate preserves the Bookings shortcut and bounded existing-history content", () => {
+test("suspended gate preserves the Appointments shortcut and bounded existing-history content", () => {
   const scheduleHtml = renderToStaticMarkup(
     createElement(CoachApplicationGate, { access: SUSPENDED_ACCESS }),
   );
@@ -323,10 +327,10 @@ test("suspended gate preserves the Bookings shortcut and bounded existing-histor
   );
 
   assert.match(scheduleHtml, /href="\/coach\?view=bookings"/);
-  assert.match(scheduleHtml, /View bookings/);
+  assert.match(scheduleHtml, /View appointments/);
   assert.doesNotMatch(scheduleHtml, /Suspended booking history/);
   assert.match(bookingsHtml, /Suspended booking history/);
-  assert.doesNotMatch(bookingsHtml, /View bookings/);
+  assert.doesNotMatch(bookingsHtml, /View appointments/);
 });
 
 test("private coach can open the recurring editor without publishing", () => {

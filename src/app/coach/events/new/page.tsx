@@ -12,7 +12,7 @@ import {
 } from "@/features/coach-events/screens";
 import { ownerEventContext } from "@/server/group-sessions/owner-service";
 
-export const metadata = { title: "Create an event" };
+export const metadata = { title: "Create an activity" };
 export default async function Page({
   searchParams,
 }: {
@@ -30,7 +30,7 @@ export default async function Page({
         <CoachEventsState status="invalid" />
       </CoachEventsFrame>
     );
-  if (kind === "class") redirect("/coach/events");
+  const isClass = kind === "class";
   const id = ownerEventId(search.draftId || randomUUID());
   if (!id)
     return (
@@ -56,16 +56,21 @@ export default async function Page({
         scope={state.context.scope}
       >
         <header className="coach-event-create-heading">
-          <h1>Create an event</h1>
+          <h1>{isClass ? "Create a group class" : "Create an event"}</h1>
         </header>
-        {state.context.canDraft &&
-        state.context.locations.length &&
-        state.context.disciplines.length ? (
+        {isClass && !state.context.supportsRecurring ? (
+          <section className="coach-event-notice" role="status">
+            Class scheduling is temporarily unavailable.
+          </section>
+        ) : state.context.canDraft &&
+          state.context.locations.length &&
+          state.context.disciplines.length ? (
           <CoachEventDraftForm
             id={id}
             revision={null}
             context={state.context}
             initial={draftValues()}
+            kind={isClass ? "class" : "event"}
             permalink={permalink}
           />
         ) : (

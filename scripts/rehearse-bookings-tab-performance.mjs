@@ -463,7 +463,9 @@ export async function revokeCoachAthleteSchedulingAccess(){throw Error("Unexpect
         ).toBeVisible();
       else if (mode === "unavailable")
         await expect(
-          page.getByRole("link", { name: /check sign-in|try again/i }),
+          page
+            .getByRole("main")
+            .getByRole("link", { name: /^(Sign in|Try again)$/ }),
         ).toBeVisible();
       else if (route.includes("?"))
         await expect(

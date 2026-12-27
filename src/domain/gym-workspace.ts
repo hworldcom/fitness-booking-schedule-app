@@ -20,8 +20,14 @@ export const GYM_VIEWS = [
 ] as const;
 export type GymView = (typeof GYM_VIEWS)[number];
 
-export function gymWorkspacePath(view: GymView) {
-  return `${GYM_WORKSPACE_PATH}?view=${view}`;
+export function gymWorkspacePath(view: GymView, gymId?: string) {
+  const search = new URLSearchParams({ view });
+  if (gymId) search.set("gymId", gymId);
+  return `${GYM_WORKSPACE_PATH}?${search}`;
+}
+
+export function assignedGymWorkspacePath(gymId: string) {
+  return `${GYM_WORKSPACE_PATH}/${gymId}/assigned-classes`;
 }
 
 export function gymBookingPath(
@@ -98,6 +104,35 @@ export type OwnedGymAppointment = GymAppointment &
     revision: number;
     selections: readonly GymSelection[];
   }>;
+export type GymAppointmentWindow = Readonly<{
+  startMinute: number;
+  endMinute: number;
+}>;
+export type GymAppointmentWeekWindow = GymAppointmentWindow &
+  Readonly<{ weekday: number }>;
+export type GymAppointmentOverride = Readonly<{
+  date: string;
+  windows: readonly GymAppointmentWindow[];
+}>;
+export type GymAppointmentSchedule = Readonly<{
+  weeklyWindows: readonly GymAppointmentWeekWindow[];
+  dateOverrides: readonly GymAppointmentOverride[];
+}>;
+export type ManagedGymAppointment = GymAppointment &
+  GymAppointmentSchedule &
+  Readonly<{
+    memberId: string;
+    coachName: string;
+    assignmentActive: boolean;
+    durationMinutes: number;
+    amountCents: number;
+    published: boolean;
+    revision: number;
+  }>;
+export const GYM_APPOINTMENT_DURATIONS = Array.from(
+  { length: 12 },
+  (_, i) => (i + 1) * 15,
+);
 export type PublicGymActivities = Readonly<{
   classes: readonly PublicGymClass[];
   events?: readonly GymClass[];
@@ -111,6 +146,7 @@ export type GymWorkspace = PublicGymCommunity &
     classes: readonly OwnedGymClass[];
     eligibleOffers: readonly GymOffer[];
     appointments: readonly OwnedGymAppointment[];
+    managedAppointments?: readonly ManagedGymAppointment[];
   }>;
 export type GymInvitation = Readonly<{
   gymId: string;
@@ -195,7 +231,17 @@ export type GymCommand =
       description: string;
       published: boolean;
       selections: readonly GymSelection[];
-    };
+    }
+  | ({
+      action: "managed-appointment-draft";
+      id: string;
+      revision: number;
+      name: string;
+      description: string;
+      memberId: string;
+      durationMinutes: number;
+      amountCents: number;
+    } & GymAppointmentSchedule);
 
 export function gymSelectionKey(offer: GymSelection) {
   return `${offer.memberId}:${offer.typeId}`;
@@ -269,6 +315,50 @@ export function readGymCommand(
     action === "cancel-class"
   )
     return { command: { action, id, revision } };
+
+  if (action === "managed-appointment-draft") {
+    const description = formValue(form, "description");
+    const memberId = formValue(form, "memberId");
+    const durationMinutes = Number(formValue(form, "durationMinutes"));
+    const amountCents = gymAmountCents(formValue(form, "rate"));
+    if (!validName || description.length > 1000)
+      return { error: "Enter an appointment name and review its description." };
+    if (!isCanonicalUuid(memberId))
+      return { error: "Choose a linked coach from your gym." };
+    if (
+      !GYM_APPOINTMENT_DURATIONS.includes(durationMinutes) ||
+      amountCents === null
+    )
+      return { error: "Choose a duration and enter a rate in euros." };
+    const schedule = formValue(form, "availability");
+    try {
+      if (schedule.length <= 130000) {
+        const parsed = JSON.parse(
+          schedule,
+        ) as Partial<GymAppointmentSchedule> | null;
+        if (
+          Array.isArray(parsed?.weeklyWindows) &&
+          Array.isArray(parsed?.dateOverrides)
+        ) {
+          return {
+            command: {
+              action,
+              id,
+              revision,
+              name,
+              description,
+              memberId,
+              durationMinutes,
+              amountCents,
+              weeklyWindows: parsed.weeklyWindows,
+              dateOverrides: parsed.dateOverrides,
+            },
+          };
+        }
+      }
+    } catch {}
+    return { error: "Review your appointment schedule and date overrides." };
+  }
 
   if (!validName) return { error: "Enter a name between 2 and 80 characters." };
   const publish = formValue(form, "published");

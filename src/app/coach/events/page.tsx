@@ -66,7 +66,7 @@ export default async function Page({
           {!state.value.items.length ? (
             <section className="events-state">
               <h2>
-                {cursor ? "No more sessions on this page" : "No events yet"}
+                {cursor ? "No more sessions on this page" : "No activities yet"}
               </h2>
               <p>A draft stays private until you review and publish it.</p>
             </section>
@@ -85,7 +85,9 @@ export default async function Page({
                   {session.venue.name} · {session.venue.label}
                 </p>
                 <p>
-                  {session.participantCount} / {session.maximumParticipants}{" "}
+                  {session.maximumParticipants === null
+                    ? session.participantCount
+                    : `${session.participantCount} / ${session.maximumParticipants}`}{" "}
                   active seats · Minimum {session.minimumParticipants}
                 </p>
                 <Link href={coachEventHref(session.id)}>

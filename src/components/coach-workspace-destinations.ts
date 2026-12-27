@@ -6,6 +6,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import {
+  COACH_APPOINTMENT_TYPES_HREF,
   COACH_CALENDAR_HREF,
   COACH_MARKETING_HREF,
   COACH_SETTINGS_HREF,
@@ -26,8 +27,8 @@ export const COACH_WORKSPACE_DESTINATIONS = Object.freeze([
   },
   {
     id: "bookings",
-    label: "Bookings",
-    href: "/coach?view=bookings",
+    label: "Appointments",
+    href: COACH_APPOINTMENT_TYPES_HREF,
     Icon: CalendarDays,
   },
   {

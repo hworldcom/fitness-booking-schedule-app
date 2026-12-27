@@ -1,6 +1,9 @@
 import { calendarDate } from "./coach-calendar";
 import { publicScheduleSelection } from "./public-coach-schedule";
-import type { SessionDuration } from "./session-types";
+import {
+  isQuarterHourSessionDuration,
+  type SessionDuration,
+} from "./session-types";
 import type { SessionTime } from "./typed-sessions";
 
 export type SessionWeek = Readonly<{
@@ -52,7 +55,9 @@ export function parseSessionWeek(
         start <= previous ||
         start % 900000 !== 0 ||
         calendarDate(time.startsAt) !== day.date ||
-        !(duration ? minutes === duration : [60, 75, 90].includes(minutes))
+        calendarDate(time.endsAt) !== day.date ||
+        !isQuarterHourSessionDuration(minutes) ||
+        (duration !== undefined && minutes !== duration)
       )
         throw new Error("Invalid availability time.");
       previous = start;

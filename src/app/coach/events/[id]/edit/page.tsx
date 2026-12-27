@@ -40,12 +40,7 @@ export default async function Page({
     );
   const session = state.value.session;
   const isClass = isCoachGroupClass(session);
-  if (
-    isClass ||
-    session.status !== "draft" ||
-    !session.canEdit ||
-    !state.context.canDraft
-  )
+  if (session.status !== "draft" || !session.canEdit || !state.context.canDraft)
     redirect(coachEventHref(id));
   const banner = await currentEventBanner(id);
   return (
@@ -56,7 +51,7 @@ export default async function Page({
       >
         <header className="events-heading">
           <span className="eyebrow">PRIVATE DRAFT</span>
-          <h1>Edit event</h1>
+          <h1>{isClass ? "Edit class" : "Edit event"}</h1>
           <p>Save your changes and review them before publication.</p>
         </header>
         <CoachEventDraftForm
@@ -64,6 +59,7 @@ export default async function Page({
           revision={session.revision}
           context={state.context}
           initial={draftValues(session)}
+          kind={isClass ? "class" : "event"}
           permalink={permalink}
           banner={banner}
         />

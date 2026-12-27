@@ -7,6 +7,7 @@ export type ProfileImageScope =
   | "coach-portrait"
   | "coach-banner"
   | "event-banner"
+  | "event-photo"
   | "coach-gallery";
 export type ProfileImageObject = Readonly<{
   scope: ProfileImageScope;

@@ -7,7 +7,7 @@ import {
 } from "@/domain/coach-calendar";
 import { CoachAvailabilityPanel } from "@/features/coaches/coach-availability-panel";
 import { CoachCalendar } from "@/features/coaches/coach-calendar";
-import { CoachScheduleNavigation } from "@/features/coaches/coach-schedule-navigation";
+import { CoachBookingsNavigation } from "@/features/coaches/coach-bookings-navigation";
 import type { CoachCalendarLoader } from "@/calendar/contracts";
 import { AVAILABILITY_COACH } from "./availability-editor-data";
 import { AvailabilityEditorHarness } from "./availability-editor-harness";
@@ -67,10 +67,7 @@ export function CoachCalendarHarness({
         date={selection.date}
         tab={params.date ? "dates" : "weekly"}
         navigation={
-          <CoachScheduleNavigation
-            active="availability"
-            date={selection.date}
-          />
+          <CoachBookingsNavigation active="availability" pendingCount={0} />
         }
       />
     );
@@ -116,15 +113,12 @@ export function CoachCalendarHarness({
         ownerDisplayName="Schedule Coach"
         allowScheduleHistory
         scheduleContent={
-          <>
-            <CoachScheduleNavigation active="calendar" date={selection.date} />
-            <CoachCalendar
-              key={calendarQueryKey(query)}
-              initial={calendarFixture(query, 0, pausedReason)}
-              selection={selection}
-              load={load}
-            />
-          </>
+          <CoachCalendar
+            key={calendarQueryKey(query)}
+            initial={calendarFixture(query, 0, pausedReason)}
+            selection={selection}
+            load={load}
+          />
         }
       />
     </>

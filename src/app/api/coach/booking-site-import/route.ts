@@ -3,10 +3,17 @@ import type { BookingSiteImportResult } from "@/domain/booking-site-import";
 import { currentCoachAccess } from "@/server/coaches/service";
 import { importCoachBookingSiteDetails } from "@/server/coaches/booking-site-import";
 import { boundedRequestBody } from "@/server/http/bounded-body";
+import {
+  searchLocationAddress,
+  type LocationAddressSearchResult,
+} from "@/server/location-address-search";
 
 export const runtime = "nodejs";
 
-function response(result: BookingSiteImportResult, status = 200) {
+function response(
+  result: BookingSiteImportResult | LocationAddressSearchResult,
+  status = 200,
+) {
   return Response.json(result, {
     status,
     headers: { "cache-control": "private, no-store" },
@@ -37,6 +44,23 @@ export async function POST(request: Request) {
     input = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return response({ status: "invalid-source" }, 400);
+  }
+  if (
+    input &&
+    typeof input === "object" &&
+    "action" in input &&
+    input.action === "search-location"
+  ) {
+    if (
+      !("query" in input) ||
+      typeof input.query !== "string" ||
+      !("kind" in input) ||
+      (input.kind !== "facility" && input.kind !== "place")
+    )
+      return response({ status: "invalid-source" }, 400);
+    return response(
+      await searchLocationAddress(input.query, request.signal, input.kind),
+    );
   }
   return response(await importCoachBookingSiteDetails(input, request.signal));
 }

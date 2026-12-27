@@ -1,6 +1,10 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import {
+  bookingSiteLocationKey,
+  type BookingSiteLocationSelection,
+} from "@/domain/booking-site-locations";
+import {
   publicCoachPathsRecord,
   publicCoachHandleRecord,
 } from "@/server/db/coaches/public-url-repository";
@@ -25,7 +29,10 @@ import {
 } from "@/domain/coaches";
 import { withAuthorizedActor } from "@/server/authorization/service";
 import { authorizedActorScope } from "@/server/authorization/contracts";
-import { currentActorProjection } from "@/server/db/authorization/repository";
+import {
+  currentActorProjection,
+  type ActorDatabaseTransaction,
+} from "@/server/db/authorization/repository";
 import {
   CoachAvailabilityConflictError,
   createOwnedCoachAvailabilityRecord,
@@ -59,7 +66,6 @@ import {
 } from "@/server/db/coaches/application-contact-repository";
 import { publicCoachWebsiteCards } from "@/server/db/coaches/website-repository";
 import { publicCoachWebsite } from "./website-service";
-import { directoryReviewSummaries } from "./directory-reviews";
 import { directoryAreaLabel } from "./directory-area";
 import { directoryGroupCoachSlugs } from "./directory-groups";
 import { publicGroupSessions } from "@/server/group-sessions/service";
@@ -91,10 +97,9 @@ export async function publicCoachDirectory(
       filters,
     );
     const slugs = entries.map((entry) => entry.coach.slug);
-    const [paths, websites, reviews, groupCoaches] = await Promise.all([
+    const [paths, websites, groupCoaches] = await Promise.all([
       publicCoachPathsRecord(slugs),
       publicCoachWebsiteCards(entries.map((entry) => entry.coach.profileId)),
-      directoryReviewSummaries(slugs),
       filters.sessionFormat === "group"
         ? directoryGroupCoachSlugs(async (after) => {
             const result = await publicGroupSessions({
@@ -128,7 +133,6 @@ export async function publicCoachDirectory(
                       : {}),
                   },
                   website,
-                  reviewSummary: reviews.get(entry.coach.slug) ?? null,
                   areaLabel: directoryAreaLabel(entry.primaryLocation.location),
                 }),
               ]
@@ -282,6 +286,45 @@ export async function confirmedPublicBookingSitePath(slug: string, profileId: st
   }
 }
 
+async function saveBookingSiteLocations(
+  transaction: ActorDatabaseTransaction,
+  coach: CoachProjection,
+  selection: BookingSiteLocationSelection,
+  createdProfile: boolean,
+) {
+  const activeLocations = coach.locations.filter((location) => location.status === "active");
+  const currentPrimary = activeLocations.find((location) => location.id === coach.primaryLocationId);
+  if (!currentPrimary) throw new CoachTrainingLocationConflictError();
+
+  const locationsByVenue = new Map(
+    activeLocations.map((location) => [
+      bookingSiteLocationKey({ ...location.location, selectedGymId: location.selectedGymId }),
+      location.id,
+    ]),
+  );
+  const addedIds: string[] = [];
+  for (const [index, input] of selection.newLocations.entries()) {
+    const key = bookingSiteLocationKey(input);
+    if (createdProfile && index === selection.primary) {
+      if (input.kind === "independent" && input.publicName !== currentPrimary.publicName) {
+        await updateOwnedCoachTrainingLocationRecord(transaction, currentPrimary.id, currentPrimary.updatedAt, input);
+      }
+      addedIds.push(currentPrimary.id);
+      locationsByVenue.set(key, currentPrimary.id);
+      continue;
+    }
+
+    const locationId = locationsByVenue.get(key) ??
+      await createOwnedCoachTrainingLocationRecord(transaction, input);
+    locationsByVenue.set(key, locationId);
+    addedIds.push(locationId);
+  }
+  const primaryId = typeof selection.primary === "number"
+    ? addedIds[selection.primary]
+    : selection.primary;
+  return primaryId;
+}
+
 export async function saveOwnedCoachProfile(
   input: CoachProfileInput,
   contact?: Readonly<{
@@ -289,21 +332,29 @@ export async function saveOwnedCoachProfile(
     expectedRevision: number;
   }>,
   setupScope?: string,
+  locationSelection?: BookingSiteLocationSelection | null,
 ) {
   try {
     const result = await withAuthorizedActor(
       async (transaction, actor) => {
         const owner = await currentActorProjection(transaction, actor);
         let profileInput = input;
+        let current: CoachProjection | null = null;
         if (setupScope !== undefined) {
           if (
             setupScope !== authorizedActorScope(actor) ||
             !canOperateCoachSchedule(owner.coachAccess.status)
           )
             return { outcome: "setup-access-changed" as const };
-          const current = await currentOwnedCoachProfileRecord(transaction, actor);
+          current = await currentOwnedCoachProfileRecord(transaction, actor);
           if (current?.visibility === "visible")
             return { outcome: "setup-already-public" as const };
+          if (typeof locationSelection?.primary === "string" &&
+              !current?.locations.some((location) =>
+                location.id === locationSelection.primary && location.status === "active",
+              )) {
+            return { outcome: "setup-location-conflict" as const };
+          }
           profileInput = { ...input, visibility: "hidden" };
           if (current) profileInput = { ...profileInput, ...existingBookingSiteLocation(current) };
         }
@@ -330,7 +381,22 @@ export async function saveOwnedCoachProfile(
               )
             : undefined;
         const slug = await upsertOwnedCoachProfileRecord(transaction, profileInput);
-        const savedSite = setupScope === undefined ? null : await currentOwnedCoachProfileRecord(transaction, actor);
+        let savedSite = setupScope === undefined ? null : await currentOwnedCoachProfileRecord(transaction, actor);
+        if (savedSite && locationSelection) {
+          const primaryId = await saveBookingSiteLocations(transaction, savedSite, locationSelection, !current);
+          if (primaryId !== savedSite.primaryLocationId) {
+            const latest = await currentOwnedCoachProfileRecord(transaction, actor);
+            const target = latest?.locations.find((location) =>
+              location.id === primaryId && location.status === "active",
+            );
+            const primary = latest?.locations.find((location) => location.id === latest.primaryLocationId);
+            if (!target || !primary) throw new CoachTrainingLocationConflictError();
+            await setOwnedCoachPrimaryLocationRecord(
+              transaction, target.id, target.updatedAt, primary.id, primary.updatedAt,
+            );
+          }
+          savedSite = await currentOwnedCoachProfileRecord(transaction, actor);
+        }
         if (setupScope !== undefined && !savedSite)
           throw new Error("Could not read the saved booking site draft");
         return Object.freeze({
@@ -342,13 +408,16 @@ export async function saveOwnedCoachProfile(
       },
       {
         rethrow: (error) =>
-          error instanceof CoachApplicationContactConflictError,
+          error instanceof CoachApplicationContactConflictError ||
+          (setupScope !== undefined && error instanceof CoachTrainingLocationConflictError),
         isolationLevel: setupScope === undefined ? undefined : "repeatable read",
       },
     );
     if (result.status !== "authorized") return result;
     return Object.freeze({ status: "authorized" as const, ...result.value });
   } catch (error) {
+    if (setupScope !== undefined && error instanceof CoachTrainingLocationConflictError)
+      return { status: "authorized", outcome: "setup-location-conflict" } as const;
     if (error instanceof CoachApplicationContactConflictError)
       return Object.freeze({
         status: "authorized" as const,

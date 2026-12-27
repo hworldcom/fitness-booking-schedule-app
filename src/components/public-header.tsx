@@ -5,8 +5,8 @@ import {
   Building2,
   ChevronDown,
   Menu,
+  MessageSquare,
   UserRound,
-  type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -37,11 +37,6 @@ type PublicHeaderProps = {
   actor: ActorSnapshot;
   accountEntry?: boolean;
   pathname: string;
-  accountLinks: ReadonlyArray<{
-    href: string;
-    label: string;
-    Icon: LucideIcon;
-  }>;
   messageBadge?: ReactNode;
 };
 
@@ -110,11 +105,9 @@ function PublicNavigation({ pathname }: { pathname: string }) {
 function MobileNavigation({
   pathname,
   assistantInMenu,
-  children,
 }: {
   pathname: string;
   assistantInMenu: boolean;
-  children?: ReactNode;
 }) {
   return (
     <details className="public-mobile-menu" onKeyDown={closeOnEscape}>
@@ -123,7 +116,6 @@ function MobileNavigation({
       </summary>
       <div className="public-mobile-panel">
         <PublicNavigation pathname={pathname} />
-        {children}
         {assistantInMenu && <AssistantEntry />}
       </div>
     </details>
@@ -177,7 +169,6 @@ export function PublicHeader({
   actor,
   accountEntry = false,
   pathname,
-  accountLinks,
   messageBadge,
 }: PublicHeaderProps) {
   const { session } = useAuthSession();
@@ -201,21 +192,13 @@ export function PublicHeader({
         <PublicNavigation key={pathname} pathname={pathname} />
         <div className="public-header-actions">
           <AssistantEntry />
-          {accountLinks.map(({ label, href, Icon }) => (
-            <Link
-              href={href}
-              key={href}
-              className={
-                href === "/messages"
-                  ? "public-account-link"
-                  : "public-account-link public-account-link-wide"
-              }
-            >
-              <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
-              <span>{label}</span>
-              {href === "/messages" && messageBadge}
+          {actor.status === "authorized" && (
+            <Link href="/messages" className="public-account-link">
+              <MessageSquare size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span>Messages</span>
+              {messageBadge}
             </Link>
-          ))}
+          )}
           <NotificationBell actor={actor} />
           <HeaderAccountControl
             actor={actor}
@@ -241,19 +224,7 @@ export function PublicHeader({
             key={pathname}
             pathname={pathname}
             assistantInMenu={assistantInMenu}
-          >
-            {accountLinks
-              .filter(({ href }) => href !== "/messages")
-              .map(({ href, label }) => (
-                <Link
-                  key={href}
-                  className="public-mobile-account-link"
-                  href={href}
-                >
-                  {label}
-                </Link>
-              ))}
-          </MobileNavigation>
+          />
         </div>
       </div>
     </header>

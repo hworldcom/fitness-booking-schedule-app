@@ -7,7 +7,7 @@ import {
   hasCoachWorkspace,
   resolveWorkspaceView,
   workspaceSwitchHref,
-  workspaceViewLabel,
+  workspaceSwitchLabel,
   type WorkspaceView,
 } from "@/auth/workspace-view";
 
@@ -33,7 +33,7 @@ export function WorkspaceViewSwitch({
         className="nav-item workspace-view-switch-link"
       >
         <ArrowLeftRight size={22} strokeWidth={1.7} aria-hidden="true" />
-        <span>Switch to {workspaceViewLabel(target).toLowerCase()}</span>
+        <span>{workspaceSwitchLabel(target)}</span>
       </Link>
     </div>
   );

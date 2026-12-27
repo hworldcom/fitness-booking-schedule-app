@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { BookingSiteImportDetails } from "@/domain/booking-site-import";
 import {
   COACH_DISCIPLINES,
@@ -6,7 +5,7 @@ import {
   type CoachProjection,
 } from "@/domain/coaches";
 import { isWebsiteRecord, isWebsiteRevision } from "@/domain/coach-website";
-import type { LocationSearchConfiguration } from "@/location";
+import type { BookingSiteLocationSearchConfiguration } from "@/location";
 import { normalizeProfileImageInBrowser } from "@/profile-images/browser-normalization";
 import { isProfileImageMutationSnapshot } from "@/profile-images/contracts";
 import { bookingSiteDraftImageFile } from "./booking-site-draft";
@@ -46,14 +45,15 @@ export function BookingSiteFinishFields({
   searchConfiguration,
   details,
   disabled,
+  onLocationConfirmed,
 }: {
   coach: CoachProjection | null;
   gyms: readonly CoachGymOption[];
-  searchConfiguration: LocationSearchConfiguration;
+  searchConfiguration: BookingSiteLocationSearchConfiguration;
   details: BookingSiteImportDetails;
   disabled: boolean;
+  onLocationConfirmed: () => void;
 }) {
-  const [useGym, setUseGym] = useState(!details.address && gyms.length > 0);
   return (
     <fieldset className="booking-site-finish-fields" disabled={disabled}>
       <label className="coach-field">
@@ -79,66 +79,32 @@ export function BookingSiteFinishFields({
         <small>40–1,200 characters.</small>
       </label>
       {!coach && (
-        <>
-          <fieldset className="coach-discipline-fieldset">
-            <legend>Disciplines</legend>
-            <p>Choose one to four.</p>
-            <div>
-              {COACH_DISCIPLINES.map((discipline) => (
-                <label key={discipline}>
-                  <input
-                    type="checkbox"
-                    name="disciplines"
-                    value={discipline}
-                  />
-                  <span>{discipline}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          {gyms.length > 0 && (
-            <div
-              className="coach-location-mode"
-              role="group"
-              aria-label="Location type"
-            >
-              <button
-                type="button"
-                aria-pressed={useGym}
-                onClick={() => setUseGym(true)}
-              >
-                Reviewed gym
-              </button>
-              <button
-                type="button"
-                aria-pressed={!useGym}
-                onClick={() => setUseGym(false)}
-              >
-                Independent place
-              </button>
-            </div>
-          )}
-          {useGym ? (
-            <label className="coach-field">
-              <span>Select a reviewed gym</span>
-              <select name="selectedGymId" defaultValue="" required>
-                <option value="">Choose a gym</option>
-                {gyms.map((gym) => (
-                  <option key={gym.id} value={gym.id}>
-                    {gym.name} — {gym.locationLabel}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <CoachLocationPicker
-              initialLocation={null}
-              searchConfiguration={searchConfiguration}
-              suggestedAddress={details.address ?? ""}
-            />
-          )}
-        </>
+        <fieldset className="coach-discipline-fieldset">
+          <legend>Disciplines</legend>
+          <p>Choose one to four.</p>
+          <div>
+            {COACH_DISCIPLINES.map((discipline) => (
+              <label key={discipline}>
+                <input
+                  type="checkbox"
+                  name="disciplines"
+                  value={discipline}
+                />
+                <span>{discipline}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
       )}
+      <CoachLocationPicker
+        initialLocation={null}
+        searchConfiguration={searchConfiguration}
+        suggestedAddress={details.address ?? ""}
+        reviewedGyms={gyms}
+        savedGyms={coach?.locations.filter((gym) => gym.status === "active")}
+        primaryGymId={coach?.primaryLocationId}
+        onLocationConfirmed={onLocationConfirmed}
+      />
     </fieldset>
   );
 }

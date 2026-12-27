@@ -1,0 +1,202 @@
+.event-photos-controls {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.event-photos-controls h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.event-photos-controls p {
+  margin: 0 0 8px;
+}
+
+.event-photo-slots,
+.event-photo-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+}
+
+.event-photo-gallery {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+
+.event-photo-slot {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.event-photo-input {
+  position: relative;
+  display: block;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.event-photo-input input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.event-photo-input:has(input:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.event-photo-input:has(input:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.event-photo-slot img,
+.event-photo-gallery img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.event-photos-default-cover {
+  position: relative;
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.event-photos-default-cover img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.session-creation-preview :is(.activity-change-cover, .activity-add-photos) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.activity-change-cover {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  border: 1px solid #ffffff80;
+  border-radius: 9px;
+  background: #19201fe8;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.activity-add-photos {
+  position: relative;
+  font-weight: 650;
+}
+
+.session-creation-preview
+  :is(.activity-change-cover, .activity-add-photos)
+  input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.activity-change-cover:has(input:focus-visible),
+.activity-add-photos:has(input:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+.activity-change-cover:has(input:disabled),
+.activity-add-photos:has(input:disabled) {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.activity-photo-rail {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.activity-photo-rail-actions,
+.gym-form-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.activity-photo-rail-actions {
+  justify-content: space-between;
+}
+
+.activity-photo-rail > p,
+.activity-photo-rail-actions > span,
+.activity-photo-rail > [role="status"] {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.activity-photo-rail > [role="status"]:empty {
+  display: none;
+}
+
+.activity-photo-rail > button {
+  justify-self: start;
+}
+
+.activity-photo-thumbnails {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(88px, 100%), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-photo-thumbnails li {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.activity-photo-thumbnails img {
+  border-radius: 8px;
+}
+
+.activity-photo-thumbnails .button {
+  min-height: 44px;
+  padding: 6px;
+  font-size: 0.75rem;
+}

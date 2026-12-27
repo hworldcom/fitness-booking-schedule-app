@@ -29,7 +29,10 @@ export function AvailabilityWorkspaceEditor(
         </section>
       )}
       {access !== "denied" && (
-        <div hidden={access !== "allowed"}>
+        <div
+          className={props.embedded ? "availability-workspace-drawer-content" : undefined}
+          hidden={access !== "allowed"}
+        >
           <AvailabilityEditor {...props} />
         </div>
       )}

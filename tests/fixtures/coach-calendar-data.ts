@@ -56,8 +56,8 @@ export const CALENDAR_FIXTURE_ITEMS: readonly CalendarItem[] = [
           1 + d * 5 + i,
           addCalendarDays("2026-10-16", d),
           h,
-          "availability",
-          "available",
+          "booking",
+          "confirmed",
           d % 3 === 1 ? 1 : 0,
         ),
       ),
@@ -80,6 +80,20 @@ export const CALENDAR_FIXTURE_ITEMS: readonly CalendarItem[] = [
   item(208, "2026-10-14", 17, "group", "not-confirmed"),
   item(209, "2026-12-03", 17, "group", "open", 1, "Winter technical workshop"),
   item(210, "2026-11-01", 16, "group", "cancelled"),
+  {
+    ...item(
+      212,
+      "2026-10-18",
+      15,
+      "offering",
+      "available",
+      1,
+      "Dated private pads",
+    ),
+    sessionTypeId: uuid(212),
+    sessionTypeName: "Dated private pads",
+    sessionTypeColor: "#2563eb",
+  },
   {
     ...item(
       211,

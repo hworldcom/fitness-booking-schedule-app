@@ -34,6 +34,7 @@ export async function loadCoachPublicGroups(
           discipline: session.discipline,
           intendedLevel: session.intendedLevel,
           priceCents: session.priceCents,
+          ...(session.priceMode ? { priceMode: session.priceMode } : {}),
           currency: session.currency,
           venue: { name: session.venue.name, label: session.venue.label },
         });

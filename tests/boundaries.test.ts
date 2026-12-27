@@ -282,7 +282,7 @@ test("Calendar contracts stay type-only and its service cannot regain feature de
   ]);
 });
 
-test("public website ownership rejects the former feature edge and client group loading", () => {
+test("public website ownership rejects feature edges and client group loading", () => {
   const page = "src/server/coaches/public-website-page.ts";
   const loader = "src/server/coaches/public-website-groups.ts";
   for (const file of [page, loader]) {
@@ -295,15 +295,16 @@ test("public website ownership rejects the former feature edge and client group 
   }
   assert.equal(graph.get(loader)!.serverOnly, true);
 
-  const former = "src/features/coaches/website/public-website-model.ts";
+  const feature = "src/features/coaches/website/public-website-controls.tsx";
+  const baseline = dependencyViolations(graph, dependencyExceptions);
   const changed = new Map(graph);
   changed.set(page, {
     ...graph.get(page)!,
     imports: [
       ...graph.get(page)!.imports,
       {
-        specifier: "@/features/coaches/website/public-website-model",
-        target: former,
+        specifier: "@/features/coaches/website/public-website-controls",
+        target: feature,
         kind: "runtime",
         syntax: "import",
         line: 1,
@@ -312,11 +313,14 @@ test("public website ownership rejects the former feature edge and client group 
       },
     ],
   });
-  assert.deepEqual(dependencyViolations(changed, dependencyExceptions), [
-    `[reverse] ${page}:1 imports unapproved ${page} -> ${former} (runtime)`,
-  ]);
+  assert.deepEqual(
+    dependencyViolations(changed, dependencyExceptions).filter(
+      (violation) => !baseline.includes(violation),
+    ),
+    [`[reverse] ${page}:1 imports unapproved ${page} -> ${feature} (runtime)`],
+  );
 
-  const client = "src/features/coaches/website/public-coach-reviews.tsx";
+  const client = feature;
   assert.equal(graph.get(client)!.client, true);
   const clientChanged = new Map(graph);
   clientChanged.set(client, {

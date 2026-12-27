@@ -2,6 +2,10 @@
 import "server-only";
 import { readFileSync, writeFileSync } from "node:fs";
 import type { CoachEventContext, OwnerMutation } from "@/events/contracts";
+import {
+  eventBannerSnapshot,
+  type EventBannerResult,
+} from "@/domain/event-banners";
 import type {
   GroupCursor,
   GroupSession,
@@ -92,6 +96,32 @@ function read(): Store {
 function write(store: Store) {
   writeFileSync(file(), JSON.stringify(store));
 }
+export async function fixturePublicGroupDetail(query: {
+  action: "detail";
+  args: { slug: string };
+}) {
+  const session = Object.values(read()).find(
+    (item) =>
+      item.slug === query.args.slug &&
+      item.publishedAt &&
+      item.audience !== "community",
+  );
+  return { status: "ready", value: { session: session ?? null } } as const;
+}
+export async function fixtureCurrentEventBanner(
+  id: string,
+): Promise<EventBannerResult> {
+  const session = read()[id];
+  if (!session) return { status: "not-found" };
+  const hasCover = [
+    "Fixture reviewed footwork",
+    "Direct Submit save-lost",
+  ].includes(session.title);
+  return {
+    status: "ready",
+    eventBanner: eventBannerSnapshot(id, 1, session.canEdit, hasCover),
+  };
+}
 async function access() {
   const { actor, fault } = await fixtureScenario();
   if (actor === "signed-out") return { status: "signed-out" as const };
@@ -106,6 +136,8 @@ async function access() {
     canDraft: actor !== "suspended",
     canPublish: !["suspended", "hidden"].includes(actor),
     supportsRecurring: true,
+    supportsCommunityAudience: true,
+    supportsEventTerms: true,
     disciplines: ["Boxing"],
     locations: [
       {
@@ -267,6 +299,9 @@ export async function changeOwnedGroupEvent(
       minimumParticipants: x.minimumParticipants,
       maximumParticipants: x.maximumParticipants,
       priceCents: x.priceCents,
+      ...(x.priceMode ? { priceMode: x.priceMode } : {}),
+      ...(x.recurrence ? { recurrence: x.recurrence } : {}),
+      audience: x.audience,
       status: "draft",
       displayStatus: "draft",
       canEdit: true,

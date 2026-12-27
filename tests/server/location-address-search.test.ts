@@ -51,6 +51,50 @@ test("server address search retains Berlin scope and rejects broad/no-address/fo
   }
   assert.equal(calls, 1);
 });
+test("server venue search finds named Berlin amenities and shares the address search limit", async () => {
+  let calls = 0;
+  const search = createLocationAddressSearch({
+    key: () => key,
+    transport: async (input) => {
+      calls++;
+      const url = new URL(String(input));
+      const facility = url.searchParams.get("type") === "amenity";
+      if (facility) assert.equal(url.searchParams.get("text"), "Fixture Gym");
+      return Response.json({
+        features: facility
+          ? [
+              feature({
+                name: "Fixture Gym",
+                street: undefined,
+                result_type: "amenity",
+              }),
+              feature({
+                name: "Other gym",
+                city: "Potsdam",
+                result_type: "amenity",
+              }),
+              feature({ name: "Generic building", result_type: "building" }),
+            ]
+          : [feature()],
+      });
+    },
+  });
+  const signal = new AbortController().signal;
+  const venue = await search("Fixture Gym", signal, "facility");
+  assert.equal(venue.status, "ready");
+  if (venue.status === "ready") {
+    assert.equal(venue.candidates.length, 1);
+    assert.equal(venue.candidates[0].kind, "facility");
+    assert.match(venue.candidates[0].label, /^Fixture Gym/);
+  }
+  for (let count = 0; count < 19; count++)
+    assert.equal((await search("Spandauer Straße 4", signal)).status, "ready");
+  assert.deepEqual(await search("Fixture Gym", signal, "facility"), {
+    status: "unavailable",
+    reason: "quota",
+  });
+  assert.equal(calls, 20);
+});
 test("missing key, no result, quota, malformed data and cancellation never become location writes", async () => {
   const signal = new AbortController().signal;
   assert.deepEqual(

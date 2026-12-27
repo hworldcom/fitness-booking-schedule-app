@@ -37,8 +37,9 @@ test("typed request boundaries keep actors server-derived and durations bounded"
     athleteId: id,
   };
   assert.ok(parseTypedRequest(create, true));
+  assert.ok(parseTypedRequest({ ...create, durationMinutes: 120 }, true));
   assert.equal(
-    parseTypedRequest({ ...create, durationMinutes: 120 }, true),
+    parseTypedRequest({ ...create, durationMinutes: 121 }, true),
     null,
   );
   assert.equal(parseTypedRequest({ ...create, bookingId: id }, true), null);

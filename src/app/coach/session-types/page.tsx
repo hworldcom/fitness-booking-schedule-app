@@ -1,7 +1,7 @@
 import { SessionTypeManager } from "@/features/session-types/manager";
 import { CoachWorkspacePage } from "@/app/coach/workspace-page";
 import { SessionTypesShell } from "@/components/shell";
-export const metadata = { title: "Session types" };
+export const metadata = { title: "Appointment types" };
 export default async function Page({
   searchParams,
 }: {
@@ -11,8 +11,7 @@ export default async function Page({
   return (
     <SessionTypesShell startPrivate={startPrivate}>
       <CoachWorkspacePage
-        area="calendar"
-        active="session-types"
+        active="types"
         focused={startPrivate}
         returnHref={
           startPrivate
@@ -20,11 +19,14 @@ export default async function Page({
             : "/coach/session-types"
         }
       >
-        <SessionTypeManager
-          key={startPrivate ? "create-private" : "catalog"}
-          embedded={!startPrivate}
-          startPrivate={startPrivate}
-        />
+        {(provider) => (
+          <SessionTypeManager
+            key={startPrivate ? "create-private" : "catalog"}
+            embedded={!startPrivate}
+            startPrivate={startPrivate}
+            provider={provider}
+          />
+        )}
       </CoachWorkspacePage>
     </SessionTypesShell>
   );

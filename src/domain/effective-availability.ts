@@ -44,6 +44,11 @@ export type EffectiveAvailabilityCommand = Readonly<{
   (
     | Readonly<{ kind: "weekly"; hours: readonly CoachAvailabilityRuleInput[] }>
     | Readonly<{ kind: "dates"; dates: readonly AvailabilityDate[] }>
+    | Readonly<{
+        kind: "combined";
+        hours: readonly CoachAvailabilityRuleInput[];
+        dates: readonly AvailabilityDate[];
+      }>
   );
 export type EffectiveAvailabilityPolicy = Readonly<{
   revision: number;

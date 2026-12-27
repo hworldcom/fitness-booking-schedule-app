@@ -117,7 +117,7 @@ export function CoachApplicationGate({
         <p>
           {isSuspended
             ? (access.decisionReason ??
-              "Your coach profile is hidden and cannot accept new bookings. Existing sessions remain available in Bookings.")
+              "Your coach profile is hidden and cannot accept new bookings. Existing sessions remain available in Appointments.")
             : isPending
               ? "You can prepare a private coach-profile draft while you wait. Publishing and availability unlock only after approval."
               : isRejected
@@ -135,7 +135,7 @@ export function CoachApplicationGate({
           )}
           {isSuspended && !existingBookings && (
             <Link className="button secondary" href="/coach?view=bookings">
-              <CalendarDays size={17} aria-hidden="true" /> View bookings
+              <CalendarDays size={17} aria-hidden="true" /> View appointments
             </Link>
           )}
           <Link className="button secondary" href="/explore">

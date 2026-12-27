@@ -420,7 +420,9 @@ export function SignInScreen({
     </form>
   );
   return (
-    <AccountEntryLayout>
+    <AccountEntryLayout
+      photo={stage === "sign-in" || stage === "complete-profile"}
+    >
       <header>
         <h1 ref={headingRef} tabIndex={-1}>
           {showingPicture ? "Add a profile picture" : title}

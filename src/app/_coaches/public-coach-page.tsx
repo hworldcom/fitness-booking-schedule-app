@@ -1,3 +1,4 @@
+import { visibleCoachAppointmentCovers } from "@/server/group-sessions/event-photo-service";
 import { publicSessionCatalog } from "@/server/coaches/typed-session-service";
 import { TypeFirstBooking } from "@/features/session-types/public-booking";
 import Link from "next/link";
@@ -11,7 +12,6 @@ import {
   publicWebsiteOrigin,
   publicCoachWebsiteGroups,
 } from "@/server/coaches/public-website-page";
-import { publicCoachReviews } from "@/server/coaches/review-service";
 import { currentPublicCoachMedia } from "@/server/coaches/media-service";
 import { publicPrivateScheduleSummary } from "@/server/coaches/private-schedule-summary-service";
 import { PrivateScheduleAccess } from "@/features/coaches/private-schedule-access";
@@ -20,6 +20,7 @@ import "@/features/coaches/public-schedule.css";
 import "@/features/coaches/website/coach-media.css";
 import { calendarDate } from "@/domain/coach-calendar";
 import { coachRedirectHref } from "@/domain/coach-public-url";
+import { sessionUuid } from "@/domain/session-types";
 import {
   coachCommunityMembership,
   publicCommunityMemberCount,
@@ -48,9 +49,21 @@ export async function loadCoachPagePresentation(
   } catch {
     catalogUnavailable = true;
   }
-  const [reviews, groups, gymSchedule, summary, media, community, memberCount] =
+  const requestedType = sessionUuid(query.session)
+    ? query.session.toLowerCase()
+    : undefined;
+  const selectedType = catalog?.enabled
+    ? catalog.types.find(
+        (type) =>
+          type.id === requestedType &&
+          type.format === "private" &&
+          type.bookable &&
+          !type.archived,
+      )
+    : undefined;
+  const selectedTypeId = selectedType?.id;
+  const [groups, gymSchedule, summary, media, community, memberCount, appointmentCovers] =
     await Promise.all([
-      publicCoachReviews(slug, null),
       publicCoachWebsiteGroups(slug),
       publicCoachGymSchedule(state.coach.profileId),
       publicPrivateScheduleSummary(
@@ -62,6 +75,10 @@ export async function loadCoachPagePresentation(
       currentPublicCoachMedia(slug),
       schedulePath ? null : coachCommunityMembership(slug),
       publicCommunityMemberCount(slug),
+      visibleCoachAppointmentCovers(
+        catalog?.types.filter((type) => type.format === "private" && type.bookable && !type.archived).map(({ id }) => id) ?? [],
+      ),
+
     ]);
   const path = schedulePath ?? state.coach.publicPath ?? `/coaches/${slug}`;
   const website =
@@ -104,10 +121,10 @@ export async function loadCoachPagePresentation(
     props: {
       state: { ...state, website, slots: [] },
       catalog: catalog ?? null,
-      reviews,
       groups,
       gymSchedule,
       media,
+      appointmentCovers,
       memberCount,
       community:
         community && community.status !== "owner" ? (
@@ -134,8 +151,11 @@ export async function loadCoachPagePresentation(
               : null
           }
           summary={summary}
+          selectedTypeId={selectedTypeId}
+          selectedTypeName={selectedType?.name}
           returnTo={coachRedirectHref(path, {
-            date: selection.date,
+            date: requestedType ? query.date : selection.date,
+            session: catalogUnavailable ? requestedType : selectedTypeId,
             section: "private-schedule",
           })}
         >
@@ -153,7 +173,10 @@ export async function loadCoachPagePresentation(
               </p>
               <Link
                 className="button secondary"
-                href={coachRedirectHref(path, { date: selection.date })}
+                href={coachRedirectHref(path, {
+                  date: selection.date,
+                  session: query.session,
+                })}
                 prefetch={false}
               >
                 Retry available sessions
@@ -168,6 +191,7 @@ export async function loadCoachPagePresentation(
               <TypeFirstBooking
                 catalog={catalog}
                 selectedDate={query.date}
+                selectedTypeId={selectedTypeId}
                 slug={slug}
                 ownProfile={
                   actor.status === "authorized" &&

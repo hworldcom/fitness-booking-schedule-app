@@ -4,7 +4,7 @@ import {
   COACH_DIRECTORY_QUERY_LIMIT,
   type CoachDiscipline,
 } from "@/domain/coaches";
-import type { GroupSession } from "@/domain/group-sessions";
+import type { GroupPriceMode, GroupSession } from "@/domain/group-sessions";
 import { validCalendarDate } from "@/domain/group-recurrence";
 import type { LocationMapPoint } from "@/location/contracts";
 import { marketplaceDiscipline } from "@/domain/coach-discipline-search";
@@ -70,6 +70,7 @@ export type ExploreActivity = ExploreItemBase &
     kind: ExploreFormat;
     organizer: { name: string; avatar: string | null; href: string };
     priceCents: number | null;
+    priceMode?: GroupPriceMode;
     dates: readonly ExploreDate[];
   }>;
 export type ExploreCommunity = ExploreItemBase &

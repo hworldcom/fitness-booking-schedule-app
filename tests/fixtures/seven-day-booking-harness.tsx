@@ -17,6 +17,7 @@ import type {
   TypedSessionRequest,
 } from "@/domain/typed-sessions";
 import { publicScheduleSelection } from "@/domain/public-coach-schedule";
+import { coachRedirectHref } from "@/domain/coach-public-url";
 import { privateScheduleSummary } from "@/domain/private-schedule-summary";
 import {
   PUBLIC_SCHEDULE_ACTOR,
@@ -111,6 +112,7 @@ export function SevenDayBookingHarness({
     params.fixtureGuest === "1" ? "guest" : "athlete",
   );
   const [mode, setMode] = useState("typed");
+  const selectedType = catalog.types.find(({ id }) => id === params.session);
   const [catalogRevision, setCatalogRevision] = useState(1);
   const liveCatalog = useMemo(
     () => ({
@@ -461,7 +463,12 @@ export function SevenDayBookingHarness({
                     actorIdentity: PUBLIC_SCHEDULE_IDENTITY,
                   }}
                   summary={summary}
-                  returnTo="/coaches/schedule-coach#private-schedule"
+                  returnTo={coachRedirectHref("/coaches/schedule-coach", {
+                    session: selectedType?.id,
+                    section: "private-schedule",
+                  })}
+                  selectedTypeId={selectedType?.id}
+                  selectedTypeName={selectedType?.name}
                 >
                   {mode === "typed" ? (
                     <section id="private-schedule" tabIndex={-1}>
@@ -473,6 +480,7 @@ export function SevenDayBookingHarness({
                         referenceTime={PUBLIC_SCHEDULE_NOW}
                         returnTo="/coaches/schedule-coach"
                         selectedDate={params.date}
+                        selectedTypeId={selectedType?.id}
                         transport={transport}
                       />
                     </section>

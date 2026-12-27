@@ -4,6 +4,7 @@ export {
   LocationSearchError,
   isPersistedLocationProvider,
   locationProviderLabel,
+  type BookingSiteLocationSearchConfiguration,
   type LocationCandidate,
   type LocationMapPoint,
   type LocationSearchConfiguration,
