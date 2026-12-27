@@ -1,36 +1,52 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CoachProfileEditor } from "@/features/coaches/coach-profile-editor";
 import { CoachApplicationGate } from "@/features/coaches/coach-application-gate";
 import { signInHref } from "@/auth/return-to";
 import { supabasePublicConfig } from "@/auth/config";
 import { resolveLocationSearchConfiguration } from "@/location";
-import { confirmedPublicBookingSitePath, currentCoachEditor } from "@/server/coaches/service";
+import {
+  confirmedPublicBookingSitePath,
+  currentCoachEditor,
+} from "@/server/coaches/service";
 import { currentCoachPublicHandle } from "@/server/coaches/public-url-service";
 import { CoachProfileCanvas } from "@/features/coaches/website/coach-profile-canvas";
 import { loadCoachPagePresentation } from "@/app/_coaches/public-coach-page";
 import { calendarDate, calendarHref } from "@/domain/coach-calendar";
 import { availabilityHref } from "@/features/coaches/availability-editor-model";
 import { isAvailabilityDate } from "@/domain/effective-availability";
-import { BOOKING_SITE_IMPORT_HREF } from "@/domain/booking-site-import";
+import {
+  BOOKING_SITE_IMPORT_HREF,
+  BOOKING_SITE_SETUP_TITLE,
+} from "@/domain/booking-site-import";
 import { CoachWorkspaceOwnerBoundary } from "@/features/coaches/coach-workspace-owner-boundary";
 import { BookingSiteDraftProvider } from "@/features/coaches/booking-site-draft";
 import { BookingSiteImport } from "@/features/coaches/booking-site-import";
 import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
 
-export const metadata: Metadata = { title: "Your coach profile" };
-
-export default async function Page({
-  searchParams,
-}: {
+type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const [state, query] = await Promise.all([
-    currentCoachEditor(),
-    searchParams,
-  ]);
+};
+
+export async function generateMetadata({
+  searchParams,
+}: Props): Promise<Metadata> {
+  const query = await searchParams;
+  return {
+    title:
+      query.setup === "import" && query.community === undefined
+        ? BOOKING_SITE_SETUP_TITLE
+        : "Your coach profile",
+  };
+}
+
+export default async function Page({ searchParams }: Props) {
+  const query = await searchParams;
   const importRequested = query.setup === "import";
+  if (importRequested && query.community !== undefined) notFound();
+
+  const state = await currentCoachEditor();
   const returnHref = importRequested
     ? BOOKING_SITE_IMPORT_HREF
     : "/profile/coach";
@@ -81,12 +97,21 @@ export default async function Page({
   }
   const mayImport = ["approved", "demo"].includes(state.coachAccess.status);
   if (importRequested && mayImport) {
-    const liveCoach = state.coach?.visibility === "visible" ? state.coach : null;
+    const liveCoach =
+      state.coach?.visibility === "visible" ? state.coach : null;
     const [publicUrl, liveUrl] = await Promise.all([
       currentCoachPublicHandle(),
-      liveCoach ? confirmedPublicBookingSitePath(liveCoach.slug, liveCoach.profileId) : null,
+      liveCoach
+        ? confirmedPublicBookingSitePath(liveCoach.slug, liveCoach.profileId)
+        : null,
     ]);
     const site = supabasePublicConfig()?.siteUrl;
+    const browserSearch = resolveLocationSearchConfiguration(
+      process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY,
+    );
+    const serverSearchAvailable =
+      resolveLocationSearchConfiguration(process.env.GEOAPIFY_API_KEY)
+        .status === "ready";
     return (
       <CoachWorkspaceOwnerBoundary
         scope={state.actorScope}
@@ -97,16 +122,20 @@ export default async function Page({
           <section className="protected-access-state">
             <Link href={COACH_GET_STARTED_HREF}>Back to Get Started</Link>
             <BookingSiteImport
-              initialDisplayName={state.coach?.displayName ?? state.ownerDisplayName}
+              initialDisplayName={
+                state.coach?.displayName ?? state.ownerDisplayName
+              }
               publicUrl={publicUrl}
               coach={state.coach}
               liveUrl={liveUrl ?? undefined}
               siteHost={site ? new URL(site).host : "movx.club"}
               gyms={state.gyms}
               scope={state.actorScope}
-              locationSearchConfiguration={resolveLocationSearchConfiguration(
-                process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY,
-              )}
+              locationSearchConfiguration={
+                browserSearch.status !== "ready" && serverSearchAvailable
+                  ? { status: "server" }
+                  : browserSearch
+              }
             />
           </section>
         </BookingSiteDraftProvider>

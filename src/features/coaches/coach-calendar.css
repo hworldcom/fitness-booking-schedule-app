@@ -455,14 +455,7 @@
 .coach-calendar-day-column.today {
   background-color: #fcfdf7;
 }
-.coach-calendar-empty-date {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-}
-.coach-calendar-empty-date:hover {
-  background: #e9f1d625;
-}
+
 .coach-calendar-timed-event {
   position: absolute;
   padding: 1px 3px;
@@ -567,12 +560,7 @@
   font-size: 12px;
   min-height: 40px;
 }
-.coach-calendar-horizon {
-  font-size: 11px;
-  color: #8a957c;
-  line-height: 1.75;
-  margin: 18px 3px;
-}
+
 .coach-calendar-feedback,
 .coach-calendar-unavailable {
   padding: 17px 20px;
@@ -802,9 +790,7 @@
   .coach-calendar-month-day > div {
     gap: 2px;
   }
-  .coach-calendar-horizon {
-    font-size: 11px;
-  }
+
   .coach-calendar-empty .button {
     font-size: 11px;
   }

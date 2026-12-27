@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  buildGeoapifyFacilitySearchUrl,
   buildGeoapifyGeocodingUrl,
   parseGeoapifyResponse,
   resolveLocationSearchConfiguration,
@@ -16,6 +17,7 @@ export type LocationAddressSearchResult =
 export type LocationAddressSearch = (
   query: string,
   signal: AbortSignal,
+  kind?: LocationCandidate["kind"],
 ) => Promise<LocationAddressSearchResult>;
 export function createLocationAddressSearch({
   key = () => process.env.GEOAPIFY_API_KEY,
@@ -29,14 +31,17 @@ export function createLocationAddressSearch({
   let start = now(),
     count = 0,
     active = 0;
-  return async (query, signal) => {
+  return async (query, signal, kind = "place") => {
     if (signal.aborted) return { status: "unavailable", reason: "cancelled" };
     const config = resolveLocationSearchConfiguration(key());
     if (config.status !== "ready")
       return { status: "unavailable", reason: "configuration" };
     let url: URL;
     try {
-      url = buildGeoapifyGeocodingUrl(query, config.apiKey);
+      url =
+        kind === "facility"
+          ? buildGeoapifyFacilitySearchUrl(query, config.apiKey)
+          : buildGeoapifyGeocodingUrl(query, config.apiKey);
     } catch {
       return { status: "unavailable", reason: "response" };
     }
@@ -59,6 +64,11 @@ export function createLocationAddressSearch({
         !Array.isArray(raw.features)
       )
         return { status: "unavailable", reason: "response" };
+      if (kind === "facility")
+        return {
+          status: "ready",
+          candidates: parseGeoapifyResponse(raw, "facility"),
+        };
       // A city/postcode match is not a proposed street address. Retain the
       // existing Berlin/Germany/coordinate validation in the shared parser.
       const features = raw.features.filter(

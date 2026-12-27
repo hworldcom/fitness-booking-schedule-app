@@ -30,13 +30,19 @@ const RECURRENCE_FIELDS = [
   "recurrenceLead",
 ] as const;
 export type DraftValues = Record<(typeof DRAFT_FIELDS)[number], string> &
-  Partial<Record<(typeof RECURRENCE_FIELDS)[number] | "audience", string>>;
+  Partial<
+    Record<
+      (typeof RECURRENCE_FIELDS)[number] | "audience" | "priceMode",
+      string
+    >
+  >;
 
 export type DraftFormState = {
   issue: string | null;
   values?: DraftValues;
   revision?: number;
   pending?: Record<string, string>;
+  photoRevision?: number;
 };
 
 export function ownerEventId(value: string) {
@@ -58,7 +64,11 @@ export function ownerPageCursor(
   if (
     Object.keys(search).some(
       (key) =>
-        !["afterAt", "afterId", ...(detail ? ["issue"] : [])].includes(key),
+        ![
+          "afterAt",
+          "afterId",
+          ...(detail ? ["issue", "published"] : []),
+        ].includes(key),
     ) ||
     Object.values(search).some(Array.isArray)
   )
@@ -111,6 +121,28 @@ export function euroCents(value: string): number | null {
   return cents <= 2147483647 ? cents : null;
 }
 
+type ClassScheduleValues = Pick<
+  DraftValues,
+  | "startsAt"
+  | "recurrenceMode"
+  | "recurrenceWeekdays"
+  | "recurrenceUntil"
+  | "recurrenceLead"
+>;
+
+export function classScheduleRecurrence(values: ClassScheduleValues) {
+  const firstDate = values.startsAt.slice(0, 10);
+  const single = values.recurrenceMode === "single";
+  if (!single && values.recurrenceMode !== "weekly") return null;
+  return parseGroupRecurrence({
+    weekdays: single
+      ? [new Date(`${firstDate}T00:00:00Z`).getUTCDay() || 7]
+      : values.recurrenceWeekdays?.split(",").map(Number),
+    until: single ? firstDate : values.recurrenceUntil,
+    deadlineHours: Number(values.recurrenceLead),
+  });
+}
+
 export function draftValues(session?: GroupSession): DraftValues {
   return {
     title: session?.title ?? "",
@@ -124,14 +156,23 @@ export function draftValues(session?: GroupSession): DraftValues {
       ? berlinLocalInput(session.decisionDeadlineAt)
       : "",
     minimumParticipants: String(session?.minimumParticipants ?? 2),
-    maximumParticipants: String(session?.maximumParticipants ?? 10),
+    maximumParticipants:
+      session?.maximumParticipants === null
+        ? "unlimited"
+        : String(session?.maximumParticipants ?? 10),
     price: session ? (session.priceCents / 100).toFixed(2) : "0.00",
+    ...(session?.priceMode ? { priceMode: session.priceMode } : {}),
     ...(session?.audience ? { audience: session.audience } : {}),
     ...(session?.recurrence
       ? {
-          recurrenceMode: "weekly",
-          recurrenceWeekdays: session.recurrence.weekdays.join(","),
-          recurrenceUntil: session.recurrence.until,
+          ...(session.recurrence.until ===
+          berlinLocalInput(session.startsAt).slice(0, 10)
+            ? { recurrenceMode: "single" }
+            : {
+                recurrenceMode: "weekly",
+                recurrenceWeekdays: session.recurrence.weekdays.join(","),
+                recurrenceUntil: session.recurrence.until,
+              }),
           recurrenceLead: String(session.recurrence.deadlineHours),
         }
       : {}),
@@ -142,9 +183,11 @@ export function submittedDraftValues(form: FormData): DraftValues {
   return Object.fromEntries(
     [
       ...DRAFT_FIELDS,
-      ...[...RECURRENCE_FIELDS, "audience" as const].filter((key) =>
-        form.has(key),
-      ),
+      ...[
+        ...RECURRENCE_FIELDS,
+        "audience" as const,
+        "priceMode" as const,
+      ].filter((key) => form.has(key)),
     ].map((key) => [
       key,
       typeof form.get(key) === "string"
@@ -179,15 +222,18 @@ export function parseOwnerForm(
   if (
     recurrenceMode !== null &&
     recurrenceMode !== "once" &&
+    recurrenceMode !== "single" &&
     recurrenceMode !== "weekly"
   )
     return null;
   const recurrenceKeys =
     intent === "save-draft" && recurrenceMode === "weekly"
       ? RECURRENCE_FIELDS
-      : intent === "save-draft" && recurrenceMode === "once"
-        ? ["recurrenceMode"]
-        : [];
+      : intent === "save-draft" && recurrenceMode === "single"
+        ? ["recurrenceMode", "recurrenceLead"]
+        : intent === "save-draft" && recurrenceMode === "once"
+          ? ["recurrenceMode"]
+          : [];
   const audience = form.get("audience");
   if (
     audience !== null &&
@@ -203,7 +249,11 @@ export function parseOwnerForm(
     "sessionId",
     "actorScope",
     ...(intent === "save-draft"
-      ? ["revision", ...DRAFT_FIELDS]
+      ? [
+          "revision",
+          ...DRAFT_FIELDS,
+          ...(form.has("priceMode") ? ["priceMode"] : []),
+        ]
       : intent === "publish" || intent === "delete-draft"
         ? ["revision", "acknowledge"]
         : intent === "approve-registration" || intent === "decline-registration"
@@ -235,15 +285,9 @@ export function parseOwnerForm(
       )
     )
       return null;
-    const recurrence =
-      recurrenceMode === "weekly"
-        ? parseGroupRecurrence({
-            weekdays: values.recurrenceWeekdays?.split(",").map(Number),
-            until: values.recurrenceUntil,
-            deadlineHours: Number(values.recurrenceLead),
-          })
-        : null;
-    if (recurrenceMode === "weekly" && !recurrence) return null;
+    const isClass = recurrenceMode === "single" || recurrenceMode === "weekly";
+    const recurrence = isClass ? classScheduleRecurrence(values) : null;
+    if (isClass && !recurrence) return null;
     const requestedFirstDate = values.startsAt.slice(0, 10);
     const first = recurrence
       ? groupOccurrenceDates(requestedFirstDate, recurrence)[0]
@@ -266,13 +310,14 @@ export function parseOwnerForm(
             ).toISOString()
           : berlinLocalInstant(values.decisionDeadlineAt);
     const priceCents = euroCents(values.price);
+    const unlimited = values.maximumParticipants === "unlimited";
     if (
       !startsAt ||
       !endsAt ||
       !decisionDeadlineAt ||
       priceCents === null ||
       !/^\d{1,3}$/.test(values.minimumParticipants) ||
-      !/^\d{1,3}$/.test(values.maximumParticipants)
+      (!unlimited && !/^\d{1,3}$/.test(values.maximumParticipants))
     )
       return null;
     const revision = form.get("revision");
@@ -301,8 +346,11 @@ export function parseOwnerForm(
       endsAt,
       decisionDeadlineAt,
       minimumParticipants: Number(values.minimumParticipants),
-      maximumParticipants: Number(values.maximumParticipants),
+      maximumParticipants: unlimited
+        ? null
+        : Number(values.maximumParticipants),
       priceCents,
+      ...(form.has("priceMode") ? { priceMode: form.get("priceMode") } : {}),
     };
   } else {
     if (form.get("acknowledge") !== "yes") return null;

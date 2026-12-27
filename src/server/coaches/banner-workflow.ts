@@ -3,7 +3,7 @@ import type { CoachWebsiteFailure } from "@/domain/coach-website";
 import type { ProfileImageStorage } from "@/server/storage/contracts";
 import type { StorageReadResult } from "@/server/storage/contracts";
 
-type BannerScope = "coach-banner" | "event-banner";
+type BannerScope = "coach-banner" | "event-banner" | "event-photo";
 
 type BannerReadReference =
   | Readonly<{ status: "ready"; path: string | null; revision: number }>

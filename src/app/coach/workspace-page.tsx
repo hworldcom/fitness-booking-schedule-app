@@ -5,26 +5,27 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signInHref } from "@/auth/return-to";
-import { berlinAvailabilityDate } from "@/domain/effective-availability";
 import { currentCoachAvailabilityWorkspace } from "@/server/coaches/service";
 import { CoachApplicationGate } from "@/features/coaches/coach-application-gate";
 import { CoachWorkspaceFrame } from "@/features/coaches/coach-workspace-frame";
-import { CoachScheduleNavigation } from "@/features/coaches/coach-schedule-navigation";
 import { CoachWorkspaceOwnerBoundary } from "@/features/coaches/coach-workspace-owner-boundary";
+
+type CoachWorkspaceContext = {
+  providerName: string;
+  availabilityScope: string;
+};
 
 export async function CoachWorkspacePage({
   active,
-  area,
   focused = false,
   returnHref,
   children,
 }: {
   returnHref: string;
-  children: ReactNode;
-} & (
-  | { area: "calendar"; active: "session-types"; focused?: boolean }
-  | { area: "bookings"; active: "new-booking"; focused?: never }
-)) {
+  children: ReactNode | ((context: CoachWorkspaceContext) => ReactNode);
+  active: "types" | "new-booking";
+  focused?: boolean;
+}) {
   const state = await currentCoachAvailabilityWorkspace(false);
   if (state.status !== "authorized") {
     if (state.status === "signed-out") redirect(signInHref(returnHref));
@@ -50,12 +51,24 @@ export async function CoachWorkspacePage({
       </section>
     );
   }
+  if (
+    active === "types" &&
+    !focused &&
+    state.coachAccess.status === "suspended"
+  )
+    redirect("/coach?view=bookings");
   if (!["approved", "demo"].includes(state.coachAccess.status))
     return <CoachApplicationGate access={state.coachAccess} />;
-  const pendingCount =
-    area === "bookings"
-      ? await currentOwnedCoachPendingRequestCount(state.actorScope)
-      : null;
+  const pendingCount = focused
+    ? null
+    : await currentOwnedCoachPendingRequestCount(state.actorScope);
+  const content =
+    typeof children === "function"
+      ? children({
+          providerName: state.coach?.displayName || state.ownerDisplayName,
+          availabilityScope: state.actorScope,
+        })
+      : children;
   return (
     <CoachWorkspaceOwnerBoundary
       scope={state.actorScope}
@@ -63,25 +76,18 @@ export async function CoachWorkspacePage({
       returnHref={returnHref}
     >
       {focused ? (
-        children
+        content
       ) : (
         <CoachWorkspaceFrame
           coach={state.coach}
           ownerDisplayName={state.ownerDisplayName}
         >
-          {area === "bookings" ? (
-            <CoachBookingsNavigation
-              active={active}
-              pendingCount={pendingCount}
-              newBookingHref={returnHref}
-            />
-          ) : (
-            <CoachScheduleNavigation
-              active={active}
-              date={berlinAvailabilityDate(new Date())}
-            />
-          )}
-          {children}
+          <CoachBookingsNavigation
+            active={active}
+            pendingCount={pendingCount}
+            newBookingHref={active === "new-booking" ? returnHref : undefined}
+          />
+          {content}
         </CoachWorkspaceFrame>
       )}
     </CoachWorkspaceOwnerBoundary>

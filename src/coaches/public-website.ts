@@ -34,6 +34,7 @@ export type CoachPublicGroupDate = Pick<
   | "startsAt"
   | "endsAt"
   | "priceCents"
+  | "priceMode"
   | "currency"
 > & { venue: Pick<GroupSession["venue"], "name" | "label"> };
 

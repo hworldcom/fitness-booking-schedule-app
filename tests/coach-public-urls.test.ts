@@ -58,6 +58,16 @@ test("redirects keep a single valid date or schedule section, discarding private
     "/@amy#private-schedule",
   );
   assert.equal(coachRedirectHref("/@amy", { section: "//evil.test" }), "/@amy");
+  const session = "20400000-0000-4000-8000-000000000001";
+  assert.equal(
+    coachRedirectHref("/@amy", { session, token: "secret" }),
+    `/@amy?session=${session}#private-schedule`,
+  );
+  assert.equal(
+    coachRedirectHref("/@amy", { session: [session, session] }),
+    "/@amy",
+  );
+  assert.equal(coachRedirectHref("/@amy", { session: "//evil.test" }), "/@amy");
   assert.equal(
     publicScheduleHref("legacy", "2026-10-20", "/@amy"),
     "/@amy?date=2026-10-20#private-schedule",

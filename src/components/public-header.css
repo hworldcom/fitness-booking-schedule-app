@@ -80,7 +80,6 @@
     .public-account-link,
     .auth-status-link,
     .public-get-started,
-    .public-mobile-account-link,
     summary
   ),
 .public-navigation > a {
@@ -98,7 +97,6 @@
     .public-navigation > a,
     .public-account-link,
     .auth-status-link,
-    .public-mobile-account-link,
     summary
   ):hover,
 .public-navigation > a[aria-current="page"] {
@@ -196,8 +194,7 @@
   line-height: 1.35;
 }
 
-.public-mobile-menu,
-.public-header .public-mobile-account-link {
+.public-mobile-menu {
   display: none;
 }
 body:has(.public-header[data-assistant-in-menu]) .assistant-entry-floating {
@@ -273,12 +270,6 @@ body:has(.public-header[data-assistant-in-menu]) .assistant-entry-floating {
   .public-header
     :is(.public-get-started, .auth-status-link, .public-account-link) {
     font-size: 11px;
-  }
-  .public-header .public-account-link-wide {
-    display: none;
-  }
-  .public-header .public-mobile-account-link {
-    display: inline-flex;
   }
 }
 

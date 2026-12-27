@@ -2,6 +2,9 @@ import type { ActorSnapshot } from "./actor-contracts";
 
 export type WorkspaceView = "athlete" | "coach";
 
+export const BUSINESS_WORKSPACE_LABEL = "Business workspace";
+export const PERSONAL_BOOKINGS_LABEL = "My bookings";
+
 export function hasCoachWorkspace(actor: ActorSnapshot) {
   return (
     actor.status === "authorized" &&
@@ -48,12 +51,12 @@ export function workspaceHref(view: WorkspaceView) {
   return view === "coach" ? "/coach" : "/sessions";
 }
 
-export function workspaceLabel(view: WorkspaceView) {
-  return view === "coach" ? "Trainings" : "My bookings";
+export function workspaceViewLabel(view: WorkspaceView) {
+  return view === "coach" ? BUSINESS_WORKSPACE_LABEL : "Personal workspace";
 }
 
-export function workspaceViewLabel(view: WorkspaceView) {
-  return view === "coach" ? "Community view" : "Personal view";
+export function workspaceSwitchLabel(target: WorkspaceView) {
+  return target === "coach" ? "Switch to business" : "Switch to personal";
 }
 
 export function workspaceProfileHref(

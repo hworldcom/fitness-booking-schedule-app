@@ -60,9 +60,28 @@ export async function ownedSessionTypes(
       throw new Error("Session type capability unavailable.");
   }
   const rows = await tx.execute<{ types: unknown }>(
-    sql`select coalesce(jsonb_agg(app.session_type_json(t) order by t.archived,t.name,t.id),'[]'::jsonb) as types from app.coach_session_types t where t.run_id=${actor.runId}::uuid and t.coach_profile_id=${actor.profileId}::uuid`,
+    sql`select coalesce(jsonb_agg(
+      app.session_type_json(t) || case
+        when jsonb_typeof(to_jsonb(t)->'private_settings') = 'object'
+          then jsonb_build_object('privateSettings', to_jsonb(t)->'private_settings')
+        else '{}'::jsonb
+      end
+      order by t.archived,t.name,t.id
+    ),'[]'::jsonb) as types
+    from app.coach_session_types t
+    where t.run_id=${actor.runId}::uuid and t.coach_profile_id=${actor.profileId}::uuid`,
   );
   return parseSessionTypes(rows[0].types);
+}
+export async function privateSessionSettingsEnabled(
+  tx: ActorDatabaseTransaction,
+) {
+  const [capability] = await tx.execute<{ enabled: boolean }>(
+    sql`select to_regprocedure('app.public_session_type_catalog_with_settings(text)') is not null as enabled`,
+  );
+  if (typeof capability?.enabled !== "boolean")
+    throw new Error("Could not verify private session settings capability.");
+  return capability.enabled;
 }
 export async function mutateSessionType(
   tx: ActorDatabaseTransaction,

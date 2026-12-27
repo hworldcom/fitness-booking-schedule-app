@@ -1,7 +1,6 @@
 import "server-only";
 import { ownedSessionTypes } from "@/server/db/coaches/session-type-repository";
 import {
-  isCoachGroupClass,
   parseGroupSessionCommand,
   type GroupCursor,
 } from "@/domain/group-sessions";
@@ -16,6 +15,7 @@ import {
   GroupSessionConflictError,
 } from "@/server/db/group-sessions/repository";
 import { ownedEventBannerRecord } from "@/server/db/group-sessions/banner-repository";
+import { eventPhotoRecord } from "@/server/db/group-sessions/event-photo-repository";
 import { cleanupCoachBanner } from "@/server/coaches/banner-workflow";
 import { profileImageStorage } from "@/server/storage/profile-images";
 
@@ -47,6 +47,7 @@ async function withOwner<T>(
           canDraft: ["approved", "demo"].includes(owner.coachAccess.status),
           supportsRecurring: features?.recurring === true,
           supportsCommunityAudience: features?.community === true,
+          supportsEventTerms: features?.eventTerms === true,
           canPublish:
             coach.visibility === "visible" &&
             ["approved", "demo"].includes(owner.coachAccess.status),
@@ -127,6 +128,7 @@ export async function changeOwnedGroupEvent(
     return { status: "invalid" as const };
   const mutation = parsed as OwnerMutation;
   let bannerPaths: string[] = [];
+  let galleryPaths: string[] = [];
   const result = await withOwner(async (tx, context) => {
     if (
       (mutation.action === "save-draft" &&
@@ -134,7 +136,10 @@ export async function changeOwnedGroupEvent(
           (mutation.args.recurrence !== undefined &&
             !context.supportsRecurring) ||
           (mutation.args.audience !== undefined &&
-            !context.supportsCommunityAudience))) ||
+            !context.supportsCommunityAudience) ||
+          ((mutation.args.priceMode === "donation" ||
+            mutation.args.maximumParticipants === null) &&
+            !context.supportsEventTerms))) ||
       ([
         "publish",
         "confirm",
@@ -144,24 +149,17 @@ export async function changeOwnedGroupEvent(
         !context.canPublish)
     )
       return { outcome: "forbidden" as const };
-    if (
-      mutation.action === "save-draft" &&
-      (mutation.args.recurrence || mutation.args.sessionTypeId)
-    )
-      return { outcome: "forbidden" as const };
-    if (mutation.action === "publish") {
-      const { session } = await groupSessionCommandRecord(tx, {
-        action: "detail",
-        args: { id: mutation.args.id },
-      });
-      if (!session.publishedAt && isCoachGroupClass(session))
-        return { outcome: "forbidden" as const };
-    }
     if (mutation.action === "delete-draft" && context.canDraft) {
       const banner = await ownedEventBannerRecord(tx, mutation.args.id);
       bannerPaths = [banner.card_path, banner.hero_path].filter(
         (path): path is string => path !== null,
       );
+      // The gallery is optional and its lookup must not block draft deletion.
+      // Isolate the lookup so an unavailable gallery cannot abort the parent transaction.
+      const gallery = await tx.transaction((nested) =>
+        eventPhotoRecord({ eventId: mutation.args.id }, nested),
+      ).catch(() => null);
+      galleryPaths = gallery?.photos.flatMap(({ path }) => path ? [path] : []) ?? [];
     }
     return groupSessionCommandRecord(tx, mutation);
   }, scope);
@@ -169,6 +167,7 @@ export async function changeOwnedGroupEvent(
     // Best effort after the deletion commits. Storage refuses to delete any
     // object that another current reference still uses, even after a race.
     await cleanupCoachBanner(profileImageStorage, bannerPaths, "event-banner");
+    await cleanupCoachBanner(profileImageStorage, galleryPaths, "event-photo");
   }
   return result;
 }

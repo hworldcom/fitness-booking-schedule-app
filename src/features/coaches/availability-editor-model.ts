@@ -1,3 +1,5 @@
+import { COACH_AVAILABILITY_HREF } from "@/domain/coach-workspace";
+import { calendarDates } from "@/domain/coach-calendar";
 import type {
   CoachAvailabilityIsoWeekday,
   CoachAvailabilityRuleInput,
@@ -10,6 +12,7 @@ import {
   expandAvailabilityRanges,
   isAvailabilityDate,
   type AvailabilityHour,
+  type AvailabilityDate,
   type EffectiveAvailabilityCommand,
   type EffectiveAvailabilityPolicy,
 } from "@/domain/effective-availability";
@@ -31,6 +34,40 @@ export type AvailabilityRange = Readonly<{
   locationUpdatedAt: string;
 }>;
 export type WeeklyRangeDraft = readonly (readonly AvailabilityRange[])[];
+export type DateOverrideRange = Omit<AvailabilityDate, "date"> &
+  Readonly<{ from: string; through: string }>;
+export const MAX_OVERRIDE_DATES = 31;
+
+export function availabilityDatesInRange(from: string, through: string) {
+  if (
+    !isAvailabilityDate(from) ||
+    !isAvailabilityDate(through) ||
+    through < from
+  )
+    throw new Error("Choose a valid date or date range.");
+  const days = (Date.parse(through) - Date.parse(from)) / 86_400_000 + 1;
+  if (days > MAX_OVERRIDE_DATES)
+    throw new Error("You can save up to 31 override dates at once.");
+  return calendarDates(from, through);
+}
+
+export function expandDateOverrideRanges(
+  ranges: readonly DateOverrideRange[],
+  today: string,
+): readonly AvailabilityDate[] {
+  const dates = new Map<string, AvailabilityDate>();
+  for (const { from, through, mode, hours } of ranges) {
+    if (from < today) throw new Error("Choose dates from today onwards.");
+    for (const date of availabilityDatesInRange(from, through)) {
+      if (dates.has(date))
+        throw new Error("This range overlaps dates you’ve already added.");
+      dates.set(date, { date, mode, hours });
+    }
+    if (dates.size > MAX_OVERRIDE_DATES)
+      throw new Error("You can save up to 31 override dates at once.");
+  }
+  return [...dates.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
 export function availabilityActorAccess(
   session: AuthSessionSnapshot,
   actor: ActorSnapshot,
@@ -68,7 +105,7 @@ export function availabilityMonth(date: string) {
   };
 }
 export function availabilityHref(date: string) {
-  return `/coach?view=schedule&section=availability&date=${date}`;
+  return `${COACH_AVAILABILITY_HREF}&date=${date}`;
 }
 export function rangesFromHours(
   hours: readonly AvailabilityHour[],
@@ -111,8 +148,10 @@ export function applyAvailabilityCommand(
   command: EffectiveAvailabilityCommand,
   revision: number,
 ): EffectiveAvailabilityPolicy {
+  const weeklyHours =
+    command.kind === "dates" ? policy.weeklyHours : command.hours;
   if (command.kind === "weekly")
-    return { ...policy, revision, weeklyHours: command.hours };
+    return { ...policy, revision, weeklyHours };
   const dates = new Map(policy.dates.map((d) => [d.date, d]));
   for (const date of command.dates) {
     if (date.mode === "weekly") dates.delete(date.date);
@@ -121,6 +160,7 @@ export function applyAvailabilityCommand(
   return {
     ...policy,
     revision,
+    weeklyHours,
     dates: [...dates.values()].sort((a, b) => a.date.localeCompare(b.date)),
   };
 }
@@ -171,28 +211,32 @@ export function parseAvailabilityCommand(
 ): EffectiveAvailabilityCommand | null {
   if (
     !object(value) ||
+    (value.kind !== "weekly" &&
+      value.kind !== "dates" &&
+      value.kind !== "combined") ||
     !uuid(value.operationId) ||
     !Number.isInteger(value.expectedRevision) ||
     Number(value.expectedRevision) < 0 ||
     Number(value.expectedRevision) > 999999999
   )
     return null;
+  const includesWeek = value.kind !== "dates";
+  const includesDates = value.kind !== "weekly";
   if (
-    value.kind === "weekly" &&
-    Object.keys(value).every((k) =>
-      ["kind", "operationId", "expectedRevision", "hours"].includes(k),
-    ) &&
-    hoursValid(value.hours, true)
-  )
-    return value as EffectiveAvailabilityCommand;
-  if (
-    value.kind !== "dates" ||
     Object.keys(value).some(
-      (k) => !["kind", "operationId", "expectedRevision", "dates"].includes(k),
+      (key) =>
+        !["kind", "operationId", "expectedRevision"].includes(key) &&
+        !(includesWeek && key === "hours") &&
+        !(includesDates && key === "dates"),
     ) ||
+    (includesWeek && !hoursValid(value.hours, true))
+  )
+    return null;
+  if (!includesDates) return value as EffectiveAvailabilityCommand;
+  if (
     !Array.isArray(value.dates) ||
     value.dates.length < 1 ||
-    value.dates.length > 31
+    value.dates.length > MAX_OVERRIDE_DATES
   )
     return null;
   const dates = new Set<string>();
@@ -203,7 +247,7 @@ export function parseAvailabilityCommand(
       typeof d.date !== "string" ||
       !isAvailabilityDate(d.date) ||
       dates.has(d.date) ||
-      !["custom", "unavailable", "weekly"].includes(String(d.mode)) ||
+      (d.mode !== "custom" && d.mode !== "unavailable" && d.mode !== "weekly") ||
       !hoursValid(d.hours, false) ||
       !Array.isArray(d.hours) ||
       (d.mode === "custom" ? d.hours.length === 0 : d.hours.length !== 0)

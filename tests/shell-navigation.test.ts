@@ -12,7 +12,6 @@ import {
   isProfilePath,
   mobileNavigationForActor,
   navigationForActor,
-  publicAccountNavigationForActor,
   shouldRenderMobileNavigation,
   workspaceRoleLabel,
 } from "@/components/shell";
@@ -39,15 +38,18 @@ function authorizedActor(coachAccessStatus: CoachAccessStatus): ActorSnapshot {
 }
 
 test("the shared header gives guests Get Started and keeps verified or recovering identities on their account path", () => {
-  function header(actor: ActorSnapshot, initialSession: AuthSessionSnapshot) {
+  function header(
+    actor: ActorSnapshot,
+    initialSession: AuthSessionSnapshot,
+    pathname = "/explore",
+  ) {
     return renderToStaticMarkup(
       // eslint-disable-next-line react/no-children-prop -- The provider's typed props require children.
       createElement(AuthSessionProvider, {
         initialSession,
         children: createElement(PublicHeader, {
           actor,
-          pathname: "/explore",
-          accountLinks: publicAccountNavigationForActor(actor),
+          pathname,
         }),
       }),
     );
@@ -77,6 +79,13 @@ test("the shared header gives guests Get Started and keeps verified or recoverin
   assert.match(pendingCoach, /Account menu for Daniel Park/);
   assert.match(pendingCoach, /href="\/messages"/);
   assert.doesNotMatch(pendingCoach, /Get Started/);
+
+  for (const pathname of ["/", "/explore", "/sign-in"]) {
+    const coach = header(authorizedActor("approved"), session, pathname);
+    assert.match(coach, /Account menu for Daniel Park/);
+    assert.match(coach, /href="\/messages"/);
+    assert.doesNotMatch(coach, /Coach workspace/);
+  }
 
   const pendingEnrollment = header({ status: "forbidden" }, session);
   assert.match(pendingEnrollment, /href="\/account"/);
@@ -150,7 +159,7 @@ test("coach view exclusively exposes its existing authorized workspace", () => {
       const expected = [
         { label: "Activities", href: "/coach/events" },
         { label: "Calendar", href: "/coach?view=schedule" },
-        { label: "Bookings", href: "/coach?view=bookings" },
+        { label: "Appointments", href: "/coach/session-types" },
         { label: "Customers", href: "/coach/athletes" },
       ];
       if (status !== "suspended")
@@ -255,36 +264,6 @@ test("public shell mode is restricted to the adopted marketplace routes", () => 
   }
 });
 
-test("public header follows the selected mode without granting coach capability", () => {
-  for (const status of [
-    "preview",
-    "signed-out",
-    "forbidden",
-    "unavailable",
-  ] as const)
-    assert.deepEqual(publicAccountNavigationForActor({ status }, "coach"), []);
-  for (const status of [
-    "not-applied",
-    "pending",
-    "rejected",
-    "approved",
-    "demo",
-    "suspended",
-  ] as const) {
-    const actor = authorizedActor(status);
-    assert.deepEqual(
-      publicAccountNavigationForActor(actor).map(({ href }) => href),
-      ["/messages"],
-    );
-    assert.deepEqual(
-      publicAccountNavigationForActor(actor, "coach").map(({ href }) => href),
-      ["approved", "demo", "suspended"].includes(status)
-        ? ["/messages", "/coach"]
-        : ["/messages"],
-    );
-  }
-});
-
 test("unauthorized mobile preview retains public navigation", () => {
   assert.deepEqual(
     mobileNavigationForActor({ status: "preview" }).map(({ href }) => href),
@@ -296,15 +275,15 @@ test("workspace role label describes the view and preserves pending/suspended no
   assert.equal(workspaceRoleLabel({ status: "signed-out" }), "MovX preview");
   assert.equal(
     workspaceRoleLabel(authorizedActor("not-applied")),
-    "Personal view",
+    "Personal workspace",
   );
   assert.equal(
     workspaceRoleLabel(authorizedActor("approved")),
-    "Personal view",
+    "Personal workspace",
   );
   assert.equal(
     workspaceRoleLabel(authorizedActor("approved"), "coach"),
-    "Community view",
+    "Business workspace",
   );
   assert.equal(
     workspaceRoleLabel(authorizedActor("suspended"), "coach"),

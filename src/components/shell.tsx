@@ -12,7 +12,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   ArrowLeft,
-  BriefcaseBusiness,
   BookOpenCheck,
   House,
   Info,
@@ -27,10 +26,10 @@ import { useActor } from "@/auth/client/actor-provider";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
 import { useWorkspaceView } from "@/auth/client/use-workspace-view";
 import {
+  PERSONAL_BOOKINGS_LABEL,
   hasCoachWorkspace as hasCoachWorkspaceNavigation,
   resolveWorkspaceView,
   workspaceHref,
-  workspaceLabel,
   workspaceViewLabel,
   type WorkspaceView,
 } from "@/auth/workspace-view";
@@ -44,6 +43,7 @@ import { PublicHeader } from "./public-header";
 import { GET_STARTED_PATH } from "@/auth/return-to";
 import { WorkspaceNavigation } from "./workspace-navigation";
 import { WorkspaceViewSwitch } from "./workspace-view-switch";
+import { CommunitiesSelector } from "./communities-selector";
 import { COACH_WORKSPACE_DESTINATIONS } from "./coach-workspace-destinations";
 import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
 import {
@@ -87,15 +87,9 @@ const myCommunitiesNavigation = {
 };
 
 const athleteBookingsNavigation = {
-  label: workspaceLabel("athlete"),
+  label: PERSONAL_BOOKINGS_LABEL,
   href: workspaceHref("athlete"),
   Icon: BookOpenCheck,
-};
-
-const coachNavigation = {
-  label: "Coach workspace",
-  href: "/coach",
-  Icon: BriefcaseBusiness,
 };
 
 const messagesNavigation = {
@@ -134,7 +128,7 @@ const publicAuthenticationPaths = new Set([
 
 function isCoachWorkspacePath(path: string) {
   return (
-    isNavigationHrefActive(path, coachNavigation.href) ||
+    isNavigationHrefActive(path, workspaceHref("coach")) ||
     isNavigationHrefActive(path, coachProfileNavigation.href)
   );
 }
@@ -239,16 +233,6 @@ export function workspaceRoleLabel(
   }
 }
 
-export function publicAccountNavigationForActor(
-  actor: ActorSnapshot,
-  view: WorkspaceView = "athlete",
-) {
-  if (actor.status !== "authorized") return [];
-  return hasCoachWorkspaceNavigation(actor) && view === "coach"
-    ? [messagesNavigation, coachNavigation]
-    : [messagesNavigation];
-}
-
 export function isPublicBrowsingPath(path: string) {
   const eventSlug = path.startsWith("/events/")
     ? path.slice("/events/".length)
@@ -266,6 +250,7 @@ export function isPublicMarketplacePath(path: string) {
   return (
     path === "/create-community/gym" ||
     path === GYM_WORKSPACE_PATH ||
+    path.startsWith(`${GYM_WORKSPACE_PATH}/`) ||
     path.startsWith(GYM_INVITATION_PREFIX) ||
     publicAuthenticationPaths.has(path) ||
     isPublicBrowsingPath(path)
@@ -302,7 +287,7 @@ export function MessageShell({
   const profile = actor.status === "authorized" ? actor.profile : null;
   const view = useWorkspaceView(actor, "/messages");
   const returnLabel =
-    view === "coach" ? "Coach workspace" : workspaceLabel(view);
+    view === "coach" ? "Coach workspace" : PERSONAL_BOOKINGS_LABEL;
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -457,7 +442,6 @@ function WorkspaceShell({
   const currentProfile = actor.status === "authorized" ? actor.profile : null;
   const visibleNavigation = navigationForActor(actor, path, view);
   const mobileNavigation = mobileNavigationForActor(actor, path, view);
-  const publicAccountNavigation = publicAccountNavigationForActor(actor, view);
   const roleLabel = workspaceRoleLabel(actor, view);
   const coachView = resolveWorkspaceView(actor, path, view) === "coach";
   const canUseCoachTools =
@@ -465,6 +449,8 @@ function WorkspaceShell({
     actor.status === "authorized" &&
     (actor.coachAccessStatus === "approved" ||
       actor.coachAccessStatus === "demo");
+  const showCommunitiesSelector =
+    canUseCoachTools && isCoachWorkspacePath(path);
   const customerWorkspace =
     isNavigationHrefActive(path, athleteBookingsNavigation.href) ||
     isNavigationHrefActive(path, myCommunitiesNavigation.href);
@@ -510,6 +496,9 @@ function WorkspaceShell({
                 : "Private workspace"}
             </span>
           </div>
+          {showCommunitiesSelector && (
+            <CommunitiesSelector current={{ kind: "coach" }} />
+          )}
           {canUseCoachTools && <CoachSetupLink path={path} />}
           <nav aria-label="Main navigation">
             <span className="authenticated-nav-label">Navigate</span>
@@ -522,7 +511,6 @@ function WorkspaceShell({
                 ) : undefined
               }
             />
-            <WorkspaceViewSwitch actor={actor} pathname={path} view={view} />
           </nav>
           <div className="sidebar-bottom">
             <button
@@ -548,7 +536,6 @@ function WorkspaceShell({
             actor={actor}
             accountEntry={accountEntry}
             pathname={path}
-            accountLinks={publicAccountNavigation}
             messageBadge={messageBadge}
           />
         ) : (
@@ -598,6 +585,11 @@ function WorkspaceShell({
           } ${path === "/" ? "home-page-content" : ""} ${path === "/explore" || path === "/explore/communities" ? "explore-page-content" : ""}`}
           tabIndex={-1}
         >
+          {showCommunitiesSelector && (
+            <div className="mobile-communities-selector">
+              <CommunitiesSelector current={{ kind: "coach" }} />
+            </div>
+          )}
           {children}
         </main>
         <footer

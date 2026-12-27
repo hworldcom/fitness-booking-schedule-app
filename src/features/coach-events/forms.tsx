@@ -1,13 +1,7 @@
 "use client";
 import Link from "next/link";
-import {
-  AlignLeft,
-  CalendarDays,
-  ImageIcon,
-  MapPin,
-  Tag,
-  UsersRound,
-} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlignLeft, MapPin, Tag } from "lucide-react";
 import {
   useActionState,
   useId,
@@ -19,6 +13,7 @@ import { useFormStatus } from "react-dom";
 import {
   saveCoachEventDraftAction,
   decideCoachEventAction,
+  publishCoachActivityWithPhotos,
 } from "@/app/coach/events/actions";
 import {
   coachEventHref,
@@ -26,18 +21,33 @@ import {
   type DraftFormState,
   type DraftValues,
   berlinLocalInstant,
+  euroCents,
   submittedDraftValues,
 } from "./contract";
 import type { CoachEventContext } from "@/events/contracts";
+import { GROUP_PRICE_MODES, groupPriceMode } from "@/domain/group-sessions";
 import type { EventBannerResult } from "@/domain/event-banners";
+import { eventPrice } from "@/features/events/event-contract";
 import {
   SessionCreationControls,
   SessionCreationDisclosure,
   SessionCreationViewSwitch,
   type SessionCreationView,
   SessionCreationPreview,
+  ACTIVITY_PREVIEW_COVER,
 } from "@/features/session-types/session-creation-layout";
-import { EventBannerEditor } from "./banner-editor";
+import { DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
+import {
+  ActivityCoverControl,
+  ActivityGalleryControls,
+  useActivityPhotoRail,
+  useActivityPhotoSubmission,
+} from "@/features/event-photos/activity-rail";
+import {
+  EventCapacitySection,
+  EventPricingSection,
+} from "./event-terms-sections";
+import { EventTimingSection } from "./event-timing-section";
 import { SessionDescriptionTools } from "@/features/session-types/session-description-tools";
 
 const subscribeToHydration = () => () => {};
@@ -73,19 +83,24 @@ export function CoachEventDraftForm({
   initial,
   permalink,
   banner,
+  kind = "event",
 }: {
   id: string;
   banner?: EventBannerResult;
+  kind?: "class" | "event";
   revision: number | null;
   context: CoachEventContext;
   initial: DraftValues;
   permalink: string;
 }) {
-  const [state, action, submitting] = useActionState<DraftFormState, FormData>(
+  const [formState, action, submitting] = useActionState<DraftFormState, FormData>(
     saveCoachEventDraftAction,
     { issue: null },
     permalink,
   );
+  const router = useRouter();
+  const [photoState, setPhotoState] = useState<DraftFormState | null>(null);
+  const state = photoState ?? formState;
   const interactive = useSyncExternalStore(
     subscribeToHydration,
     () => true,
@@ -115,11 +130,51 @@ export function CoachEventDraftForm({
       timeStyle: "short",
     }).format(new Date(startsAt));
   const creating = revision === null;
-  const booking = preview.maximumParticipants
-    ? `${preview.minimumParticipants}–${preview.maximumParticipants} participants · ${Number(preview.price) === 0 ? "Free" : `€${preview.price} per person`}`
-    : undefined;
+  const label = kind === "class" ? "Class" : "Event";
+  const cents = euroCents(preview.price);
+  const mode =
+    GROUP_PRICE_MODES.find((option) => option === preview.priceMode) ??
+    groupPriceMode(cents ?? 0);
+  const price =
+    cents === null ||
+    (mode === "paid" && cents === 0) ||
+    (mode === "free" && cents !== 0)
+      ? "Set the price per person"
+      : eventPrice(cents, mode);
+  const capacity =
+    preview.maximumParticipants === "unlimited"
+      ? `No limit · Minimum ${preview.minimumParticipants} to confirm`
+      : preview.minimumParticipants &&
+          preview.maximumParticipants &&
+          Number(preview.minimumParticipants) <=
+            Number(preview.maximumParticipants)
+        ? `${preview.minimumParticipants}–${preview.maximumParticipants} participants`
+        : undefined;
+  const rail = useActivityPhotoRail({ eventId: id }, !creating, banner);
+  const photos = useActivityPhotoSubmission(
+    rail,
+    async (payload, retry) => {
+      const form = new FormData();
+      for (const [key, value] of payload) form.append(key, value);
+      form.set("photoStage", "yes");
+      if (retry) form.set("resumePhotoStage", "yes");
+      const result = await saveCoachEventDraftAction({ issue: null }, form);
+      setPhotoState(result);
+      return { revision: result.photoRevision, retry: !!result.pending };
+    },
+    async (form, savedRevision) => {
+      const path = form.get("submission") === "submit"
+        ? await publishCoachActivityWithPhotos(id, context.scope, savedRevision)
+        : coachEventHref(id);
+      router.push(path);
+    },
+  );
+  const locked = !!state.pending || photos.busy || photos.retrying;
   const sectionsOpen =
     !interactive || revision !== null || Boolean(state.issue);
+  function applySettings(next: Partial<DraftValues>) {
+    setChanged((current) => ({ ...(current ?? values), ...next }));
+  }
   if (
     state.issue &&
     ["actor-changed", "forbidden", "signed-out"].includes(state.issue)
@@ -136,15 +191,16 @@ export function CoachEventDraftForm({
   return (
     <form
       action={action}
+      onSubmit={(event) => {
+        if (rail.working && !photos.retrying) {
+          event.preventDefault();
+          return;
+        }
+        photos.onSubmit(event);
+        if (!event.defaultPrevented) setPhotoState(null);
+      }}
       className={`coach-event-form session-creation-layout${creating ? " coach-event-creation session-creation-focused" : ""}`}
       data-mobile-view={interactive ? mobileView : undefined}
-      onInvalidCapture={(event) => {
-        if (!(event.target instanceof HTMLElement)) return;
-        const section = event.target.closest<HTMLDetailsElement>(
-          ".session-creation-disclosure",
-        );
-        if (section) section.open = true;
-      }}
       onChange={(event) => {
         if (
           event.target instanceof HTMLInputElement &&
@@ -160,7 +216,7 @@ export function CoachEventDraftForm({
           editorId={editorId}
           previewId={previewId}
           onChange={setMobileView}
-          previewDisabled={submitting}
+          previewDisabled={submitting || photos.busy}
         />
       )}
       <div
@@ -168,13 +224,13 @@ export function CoachEventDraftForm({
         className="session-creation-main coach-event-editor-panel"
       >
         <SessionCreationControls
-          format="group"
-          locked={!!state.pending}
+          format={kind}
+          locked={locked}
           hasChanges={!!changed}
           showFormats={creating}
           audience={selectedAudience}
           onAudienceChange={
-            context.supportsCommunityAudience && !state.pending
+            context.supportsCommunityAudience && !locked
               ? (audience) => {
                   setSelectedAudience(audience);
                   setChanged({ ...preview, audience });
@@ -192,7 +248,7 @@ export function CoachEventDraftForm({
         )}
         <fieldset
           className="coach-event-draft-fields"
-          disabled={!!state.pending}
+          disabled={locked}
         >
           <input type="hidden" name="intent" value="save-draft" />
           <input type="hidden" name="sessionId" value={id} />
@@ -219,7 +275,7 @@ export function CoachEventDraftForm({
               required
               minLength={3}
               maxLength={120}
-              placeholder="Enter event name"
+              placeholder={`Enter ${kind} name`}
               defaultValue={values.title}
             />
           </label>
@@ -296,119 +352,59 @@ export function CoachEventDraftForm({
               ))}
             </select>
           </label>
-          <SessionCreationDisclosure
-            title="Date & time"
-            summary={timing ?? "Set the schedule and registration deadline"}
-            icon={CalendarDays}
-            open={sectionsOpen}
-          >
-            <p className="coach-event-hint">
-              All times use Europe/Berlin. Choose a decision deadline before the
-              session starts. Times skipped or repeated when clocks change
-              cannot be used.
-            </p>
-            <div className="coach-event-fields">
-              <label>
-                Starts at
-                <input
-                  type="datetime-local"
-                  name="startsAt"
-                  required
-                  defaultValue={values.startsAt}
-                />
-              </label>
-              <label>
-                Ends at
-                <input
-                  type="datetime-local"
-                  name="endsAt"
-                  required
-                  defaultValue={values.endsAt}
-                />
-              </label>
-            </div>
-            <label>
-              Coach decision deadline
-              <input
-                type="datetime-local"
-                name="decisionDeadlineAt"
-                aria-label="Coach decision deadline"
-                aria-describedby="coach-event-deadline-help"
-                required
-                defaultValue={values.decisionDeadlineAt}
-              />
-              <small id="coach-event-deadline-help">
-                Without your explicit confirmation before this time, the session
-                becomes Not confirmed.
-              </small>
-            </label>
-          </SessionCreationDisclosure>
-          <SessionCreationDisclosure
-            title="Participants & price"
-            summary={booking ?? "Set capacity and the price per person"}
-            icon={UsersRound}
-            open={sectionsOpen}
-          >
-            <div className="coach-event-fields">
-              <label>
-                Minimum participants
-                <input
-                  type="number"
-                  name="minimumParticipants"
-                  required
-                  min={1}
-                  max={100}
-                  step={1}
-                  defaultValue={values.minimumParticipants}
-                />
-              </label>
-              <label>
-                Maximum participants
-                <input
-                  type="number"
-                  name="maximumParticipants"
-                  required
-                  min={1}
-                  max={100}
-                  step={1}
-                  defaultValue={values.maximumParticipants}
-                />
-              </label>
-            </div>
-            <label>
-              Price per person (EUR)
-              <input
-                name="price"
-                aria-label="Price per person (EUR)"
-                aria-describedby="coach-event-price-help"
-                inputMode="decimal"
-                required
-                pattern="(?:0|[1-9][0-9]{0,7})(?:\.[0-9]{1,2})?"
-                defaultValue={values.price}
-              />
-              <small id="coach-event-price-help">
-                Enter 0 for Free, or an amount such as 15.50. Include all
-                required venue/participation costs. Athletes pay you at the
-                session; MovX does not collect or verify payment.
-              </small>
-            </label>
-          </SessionCreationDisclosure>
+          <div className={interactive ? "private-session-sections" : undefined}>
+            <EventTimingSection
+              kind={kind}
+              timing={preview}
+              summary={timing ?? "Set the schedule and registration deadline"}
+              saved={initial}
+              interactive={interactive}
+              onSave={applySettings}
+            />
+            <EventPricingSection
+              eyebrow={label}
+              price={preview.price}
+              mode={mode}
+              summary={price}
+              interactive={interactive}
+              extended={context.supportsEventTerms === true}
+              onSave={applySettings}
+            />
+            <EventCapacitySection
+              eyebrow={label}
+              capacity={preview}
+              summary={capacity ?? "Set the participant limits"}
+              interactive={interactive}
+              extended={context.supportsEventTerms === true}
+              onSave={applySettings}
+            />
+          </div>
         </fieldset>
+        {(photos.message || photos.draftSaved && photos.retrying && !photos.busy) && (
+          <p role="alert">
+            {photos.message || rail.message}{" "}
+            {photos.draftSaved && <Link href={coachEventHref(id)}>Open saved draft</Link>}
+          </p>
+        )}
         <footer
           className="coach-event-editor-footer session-creation-submit"
-          aria-label="Event actions"
+          aria-label={`${label} actions`}
         >
           <div className="coach-event-actions coach-event-editor-actions">
-            {state.pending ? (
+            {photos.busy ? (
+              <span role="status">Saving activity and photos…</span>
+            ) : photos.retrying ? (
+              <Submit value="draft">Retry photo save</Submit>
+            ) : state.pending ? (
               <Submit value={state.pending.submission ?? "draft"}>
                 Retry same submission
               </Submit>
             ) : (
               <>
-                <Submit value="draft" secondary>
+                <Submit value="draft" disabled={rail.working} secondary>
                   Save draft
                 </Submit>
-                <Submit value="submit" disabled={!context.canPublish}>
+                <Submit value="submit" disabled={!context.canPublish || rail.working}>
                   Publish
                 </Submit>
               </>
@@ -417,33 +413,24 @@ export function CoachEventDraftForm({
           </div>
         </footer>
         <p className="coach-event-editor-note">
-          Publishing opens registration and reserves the time. Confirm the
-          event separately after reviewing requests.
+          Publishing opens registration and reserves the time. Confirm the{" "}
+          {kind} separately after reviewing requests.
         </p>
       </div>
       <SessionCreationPreview
         id={previewId}
-        kind="Event"
+        kind={label}
         title={preview.title}
         description={preview.description}
         venue={venue?.name}
         timing={timing || "Set a date and time"}
-        booking={booking}
-      >
-        {banner && !state.pending ? (
-          <EventBannerEditor eventId={id} initial={banner} />
-        ) : (
-          creating && (
-            <div className="coach-event-cover-note">
-              <ImageIcon size={22} aria-hidden="true" />
-              <div>
-                <strong>Cover photo</strong>
-                <p>Save a draft to add your photo.</p>
-              </div>
-            </div>
-          )
-        )}
-      </SessionCreationPreview>
+        price={price}
+        capacity={capacity}
+        cover={rail.cover ?? undefined}
+        fallbackCover={kind === "event" ? DEFAULT_EVENT_COVER : ACTIVITY_PREVIEW_COVER}
+        coverAction={interactive && <ActivityCoverControl rail={rail} disabled={locked || submitting} />}
+        photoControls={interactive && <ActivityGalleryControls rail={rail} disabled={locked || submitting} />}
+      />
     </form>
   );
 }

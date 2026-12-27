@@ -14,8 +14,12 @@ export async function publicSessionCatalogRecord(
   return withDatabaseConnection(async ({ db }) => {
     // A confirmed absent rollout capability is different from an installed
     // catalog that cannot be read. Do not cache absence across requests.
-    const capabilities = await db.execute<{ installed: boolean }>(
-      sql`select to_regprocedure('app.public_session_type_catalog(text)') is not null as installed`,
+    const capabilities = await db.execute<{
+      installed: boolean;
+      private_settings: boolean;
+    }>(
+      sql`select to_regprocedure('app.public_session_type_catalog(text)') is not null as installed,
+        to_regprocedure('app.public_session_type_catalog_with_settings(text)') is not null as private_settings`,
     );
     if (capabilities.length !== 1)
       throw new Error("Session catalog capability unavailable.");
@@ -25,7 +29,9 @@ export async function publicSessionCatalogRecord(
       throw new Error("Invalid session catalog capability.");
 
     const rows = await db.execute<{ catalog: unknown }>(
-      sql`select app.public_session_type_catalog(${slug}::text) as catalog`,
+      capabilities[0].private_settings
+        ? sql`select app.public_session_type_catalog_with_settings(${slug}::text) as catalog`
+        : sql`select app.public_session_type_catalog(${slug}::text) as catalog`,
     );
     if (rows.length !== 1) throw new Error("Session catalog unavailable.");
     const value = rows[0].catalog;

@@ -19,11 +19,22 @@ const expect = playwrightExpect.configure({ timeout: 15000 });
 
 const refreshOnly = process.argv.includes("--refresh-recovery");
 const completionOnly = process.argv.includes("--booking-site-completion");
+const locationOnly = process.argv.includes("--booking-site-location");
 const privateCreationOnly = process.argv.includes("--private-session-creation");
 const checklistOnly = process.argv.includes("--setup-checklist");
 const settingsOnly = process.argv.includes("--business-settings");
 const marketingOnly = process.argv.includes("--marketing");
-const guideOnly = completionOnly || privateCreationOnly || checklistOnly || settingsOnly || process.argv.includes("--get-started");
+const reviewedGymId = "20400000-0000-4000-8000-000000000002";
+const geoapifyFeatures = Object.fromEntries(
+  [
+    ["Fixture Gym", "Fixture Gym, Berlin", "amenity", "Fixture Gym"],
+    ["Fixture Street Berlin", "Fixture Street, Berlin", "building", ""],
+  ].map(([query, formatted, result_type, name]) => [query, [{
+    geometry: { type: "Point", coordinates: [13.4, 52.51] },
+    properties: { name, formatted, street: "Fixture Street", city: "Berlin", country_code: "de", result_type },
+  }]]),
+);
+const guideOnly = completionOnly || locationOnly || privateCreationOnly || checklistOnly || settingsOnly || process.argv.includes("--get-started");
 const root = process.cwd(),
   port = 3196,
   base = `http://127.0.0.1:${port}`;
@@ -34,6 +45,7 @@ const output = path.join(root, "test-results", marketingOnly
   ? "coach-business-settings"
   : checklistOnly
   ? "coach-setup-checklist"
+  : locationOnly ? "booking-site-location"
   : completionOnly ? "booking-site-completion"
   : privateCreationOnly ? "private-session-creation" : "coach-schedule-tabs");
 const coverPreviewUrl = "data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAADQCwCdASpAAXgAPm02mUmkIyKhIEgAgA2JaW7hdrEbQBPa9FXCDIIaqk122i4QZBDVUmu20XCDIIaqk122i4QZBDVUmu20XCDIIaqk122i4QZBDVUmu20XCDIIaqk122i4QZBDVTYAAP7/ii3/ztWx8mP/+tvor97YfXcD/QFAAAAAAAA=";
@@ -66,6 +78,14 @@ rehearsal: try {
     await cp(path.join(root, name), path.join(checkout, name), {
       recursive: true,
     });
+  if (locationOnly || privateCreationOnly) {
+    const configFile = path.join(checkout, "next.config.ts");
+    const config = await readFile(configFile, "utf8");
+    await writeFile(configFile, config.replace(
+      "const nextConfig: NextConfig = {",
+      "const nextConfig: NextConfig = { webpack(config) { config.cache = false; return config; },",
+    ));
+  }
   await symlink(
     path.join(root, "node_modules"),
     path.join(checkout, "node_modules"),
@@ -76,6 +96,27 @@ rehearsal: try {
     path.join(checkout, "src/tests-fixtures"),
     { recursive: true },
   );
+  if (locationOnly) {
+    const searchFile = path.join(checkout, "src/server/location-address-search.ts");
+    const searchSource = await readFile(searchFile, "utf8");
+    await writeFile(searchFile, searchSource.replace(
+      'import "server-only";',
+      'import "server-only";\nimport { fixtureGeocoder } from "@/tests-fixtures/location-provider";',
+    ).replace("transport = fetch,", "transport = fixtureGeocoder,"));
+    await writeFile(
+      path.join(checkout, "src/tests-fixtures/location-provider.ts"),
+      `const features: Record<string, unknown> = ${JSON.stringify(geoapifyFeatures)};
+      export const fixtureGeocoder: typeof fetch = async (input) => {
+        const url = new URL(String(input));
+        if (url.origin !== "https://api.geoapify.com" || url.searchParams.get("apiKey") !== "fixture-server-geoapify-key-123")
+          return new Response(null, { status: 403 });
+        const query = url.searchParams.get("text") ?? "";
+        return query === "Unavailable lookup"
+          ? new Response(null, { status: 503 })
+          : Response.json({ features: features[query] ?? [] });
+      };`,
+    );
+  }
   let auth = await readFile(
     path.join(root, "tests/fixtures/coach-events-auth.ts"),
     "utf8",
@@ -115,7 +156,7 @@ rehearsal: try {
     import {parseBookingSiteImportRequest,mergeBookingSiteDetails} from "@/server/coaches/booking-site-import";
     import {suggestedBookingSiteUsername} from "@/domain/booking-site-import";
     import type {CoachProfileInput} from "@/domain/coaches";
-    export async function saveOwnedCoachProfile(input:CoachProfileInput,_contact:unknown,scope?:string){
+    export async function saveOwnedCoachProfile(input:CoachProfileInput,_contact:unknown,scope?:string,selection?:import("@/domain/booking-site-locations").BookingSiteLocationSelection){
       const state=await currentCoachAvailabilityWorkspace();
       if(state.status!=="authorized")return {status:"forbidden"} as const;
       if(scope!==state.actorScope || input.visibility!=="hidden")return {status:"authorized",outcome:"setup-access-changed"} as const;
@@ -124,6 +165,9 @@ rehearsal: try {
       jar.set("mov204-booking-site-writes",String(count));
       jar.set("mov204-booking-site-name",input.displayName);
       jar.set("mov204-booking-site-bio",input.bio);
+      ${locationOnly ? 'jar.set("mov204-booking-site-location", input.selectedGymId ?? input.independentLocation?.source ?? "missing");' : ""}
+      ${locationOnly ? 'jar.set("mov204-booking-site-location-label", input.independentLocation?.label ?? "reviewed");' : ""}
+      ${locationOnly ? 'jar.set("mov204-booking-site-gyms", JSON.stringify(selection));' : ""}
       return {status:"authorized",outcome:"saved",slug:"schedule-coach",contactRevision:undefined,bookingSiteVersion:"a".repeat(64)} as const;
     }
     export async function publishOwnedBookingSite(scope:string, version:string|null){
@@ -159,7 +203,12 @@ rehearsal: try {
         actorIdentity:[actor.profile.slug,actor.demoRun.slug,actor.role].join(":"),ownerDisplayName:actor.profile.slug==="fixture-other"?"Other owner":"Schedule Coach",
         coachAccess:{status:actor.coachAccessStatus,submittedAt:null,decisionReason:null,verificationPolicyVersion:null}};
     }
-    export async function currentCoachEditor(){return {...await currentCoachAvailabilityWorkspace(),gyms:[]};}
+    export async function currentCoachEditor(){return {...await currentCoachAvailabilityWorkspace(),gyms:${JSON.stringify(locationOnly ? [{
+      id: reviewedGymId,
+      name: "Reviewed fixture gym",
+      locationLabel: "Berlin",
+      timezone: "Europe/Berlin",
+    }] : [])}};}
     export async function currentCoachAccess(){return currentCoachAvailabilityWorkspace();}
     export async function currentCoachPublicHandle(){
       const {fault}=await fixtureScenario();
@@ -189,7 +238,14 @@ rehearsal: try {
       };
       return {status:parsed.instagram==="unavailable_studio" ? "instagram-unavailable" : "no-details"};
     }
-    export async function loadAvailabilityEditor(){const state=await currentCoachAvailabilityWorkspace();return {status:"ready",data:{scope:state.actorScope,actorIdentity:state.actorIdentity,today:berlinAvailabilityDate(new Date()),locations:AVAILABILITY_COACH.locations,policy:{revision:0,weeklyHours:[],dates:[]}}};}
+    export async function loadAvailabilityEditor(){
+      const state=await currentCoachAvailabilityWorkspace(),{fault}=await fixtureScenario();
+      if(state.status!=="authorized")return {status:"denied",message:"Coach access changed."} as const;
+      if(fault==="availability-unavailable")return {status:"unavailable",message:"Fixture availability could not be loaded."} as const;
+      const jar=await cookies();
+      const policy=JSON.parse(jar.get("mov496-availability")?.value||'{"revision":0,"weeklyHours":[],"dates":[]}');
+      return {status:"ready",data:{scope:state.actorScope,actorIdentity:state.actorIdentity,today:berlinAvailabilityDate(new Date()),locations:AVAILABILITY_COACH.locations,policy}} as const;
+    }
     export async function loadCoachCalendar(query:any){const state=await currentCoachAvailabilityWorkspace();return {status:"ready",data:{...calendarFixture(query),scope:state.actorScope,actorIdentity:state.actorIdentity}};}
     export async function protectedPageAccess(returnHref:string){const {session,actor}=await initialAuthorizationState(),{fault}=await fixtureScenario();if(session.status==="signed-out")redirect(signInHref(returnHref));if(fault==="workspace-forbidden")redirect(signInHref(returnHref)+"&reason=forbidden");return {status:fault==="workspace-unavailable"?"unavailable":actor.status};}
     export async function currentClientCoachMarketplaceWorkspace(){const {session,actor}=await initialAuthorizationState(),{fault}=await fixtureScenario();if(session.status!=="signed-in"||actor.status!=="authorized")return {status:actor.status};if(fault==="workspace-unavailable")return {status:"unavailable"};return {status:"authorized",subject:session.subject,actorIdentity:[actor.profile.slug,actor.demoRun.slug,actor.role].join(":"),actorProfileId:"profile-id",bookings:[],pendingRequests:[]};}
@@ -419,7 +475,16 @@ rehearsal: try {
         : source;
     await writeFile(
       file,
-      fixtureSource
+      (locationOnly && name === "src/app/profile/coach/page.tsx"
+        ? 'import { cookies } from "next/headers";\n' +
+          fixtureSource.replaceAll(
+            "process.env.NEXT_PUBLIC_GEOAPIFY_API_KEY",
+            '(await cookies()).has("mov204-location-search") ? "fixture-geoapify-key-123" : undefined',
+          ).replaceAll(
+            "process.env.GEOAPIFY_API_KEY",
+            '(await cookies()).has("mov204-server-location-search") ? process.env.GEOAPIFY_API_KEY : undefined',
+          )
+        : fixtureSource)
         .replaceAll(
           'from "@/server/coaches/public-url-service"',
           'from "@/tests-fixtures/schedule-services"',
@@ -436,7 +501,39 @@ rehearsal: try {
   );
   await writeFile(
     path.join(checkout, "src/app/coach/availability-actions.ts"),
-    `"use server";import{loadAvailabilityEditor}from"@/tests-fixtures/schedule-services";export async function loadAvailabilityEditorAction(){return loadAvailabilityEditor()}export async function changeAvailabilityEditorAction(){throw Error("This layout rehearsal never saves availability")}`,
+    `"use server";
+      import { cookies } from "next/headers";
+      import { loadAvailabilityEditor } from "@/tests-fixtures/schedule-services";
+      import { applyAvailabilityCommand, parseAvailabilityCommand } from "@/features/coaches/availability-editor-model";
+      export async function loadAvailabilityEditorAction(from:string, through:string, scope:string) {
+        const result = await loadAvailabilityEditor();
+        return result.status === "ready" && result.data.scope !== scope
+          ? { status:"denied", message:"Fixture scope changed." } : result;
+      }
+      export async function changeAvailabilityEditorAction(value:unknown, scope:string, preview:boolean) {
+        const command = parseAvailabilityCommand(value), result = await loadAvailabilityEditor();
+        if (result.status !== "ready") return result;
+        if (result.data.scope !== scope) return {status:"denied",message:"Fixture scope changed."};
+        if (!command || preview) return {status:"invalid",message:"Invalid fixture command."};
+        const jar = await cookies();
+        const retry = jar.get("mov501-availability-retry")?.value;
+        if (retry) {
+          if (retry !== JSON.stringify(command)) return {status:"invalid",message:"Retry changed the fixture command."};
+          jar.delete("mov501-availability-retry");
+          return {status:"ready",result:{outcome:"saved",revision:result.data.policy.revision,retainedSessions:[],closedRequestCount:0}};
+        }
+        const revision = result.data.policy.revision + 1;
+        jar.set("mov496-availability", JSON.stringify(applyAvailabilityCommand(result.data.policy, command, revision)));
+        if (jar.get("mov204-fault")?.value === "availability-save-unconfirmed") {
+          jar.set("mov501-availability-retry", JSON.stringify(command));
+          return {status:"unavailable",message:"Fixture save outcome could not be verified."};
+        }
+        const retainedSessions = command.kind !== "weekly" ? [{
+          kind:"group", id:"50100000-0000-4000-8000-000000000001",
+          startsAt:"2026-12-27T10:00:00Z", endsAt:"2026-12-27T11:00:00Z", venue:"Retained studio",
+        }] : [];
+        return { status:"ready", result:{outcome:"saved",revision,retainedSessions,closedRequestCount:retainedSessions.length} };
+      }`,
   );
   const detailRoute = path.join(
     checkout,
@@ -460,6 +557,7 @@ rehearsal: try {
     ),
   );
   env.NEXT_TELEMETRY_DISABLED = "1";
+  if (locationOnly) env.GEOAPIFY_API_KEY = "fixture-server-geoapify-key-123";
   server = spawn(
     process.execPath,
     [
@@ -482,8 +580,8 @@ rehearsal: try {
       throw Error(`Fixture server stopped: ${log.slice(-3000)}`);
     try {
       if ((await fetch(
-        base + (marketingOnly ? "/coach/marketing" : completionOnly ? "/profile/coach?setup=import" : "/coach/session-types"),
-        completionOnly ? { headers: { cookie: "mov204-actor=owner; mov204-fault=hidden-profile" } } : undefined,
+        base + (marketingOnly ? "/coach/marketing" : completionOnly || locationOnly ? "/profile/coach?setup=import" : "/coach/session-types"),
+        completionOnly || locationOnly ? { headers: { cookie: "mov204-actor=owner; mov204-fault=hidden-profile" } } : undefined,
       )).ok) break;
     } catch {}
     if (attempt === 119)
@@ -502,6 +600,32 @@ rehearsal: try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 1000 },
   });
+  let rejectNextMap = false;
+  await page.route("https://tiles.openfreemap.org/styles/liberty", (route) => {
+    if (rejectNextMap) {
+      rejectNextMap = false;
+      return route.fulfill({ status: 503 });
+    }
+    return route.fulfill({
+      json: {
+        version: 8,
+        sources: {},
+        layers: [
+          { id: "background", type: "background", paint: { "background-color": "#e8eee3" } },
+        ],
+      },
+    });
+  });
+  if (locationOnly) {
+    await page.route("https://api.geoapify.com/**", (route) => {
+      const url = new URL(route.request().url());
+      const query = url.searchParams.get("text");
+      if (query === "Unavailable lookup") return route.fulfill({ status: 503 });
+      return route.fulfill({
+        json: { features: geoapifyFeatures[query] ?? [] },
+      });
+    });
+  }
   page.setDefaultNavigationTimeout(60_000);
   page.setDefaultTimeout(15_000);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -531,6 +655,13 @@ rehearsal: try {
     catalogReads = 0,
     bookingSiteRequests = 0;
   const catalogCommands = [];
+  const photoFixture = path.join(root, "public/images/default-event-cover.webp");
+  const appointmentPhotoWrites = [];
+  const appointmentSlots = [];
+  let verifyAppointmentPhotos = false;
+  let rejectAppointmentGallery = true;
+  let stagedAppointment;
+
   const usernameWrites = [];
   const publicUrlWrites = [];
   let accountUsername = null;
@@ -559,6 +690,30 @@ rehearsal: try {
   await page.route("**/api/**", async (route) => {
     const request = route.request(),
       url = new URL(request.url());
+    if (verifyAppointmentPhotos && url.pathname.startsWith("/api/event-photos/")) {
+      assert.equal(url.searchParams.get("appointment"), "owned");
+      assert.equal(url.pathname.split("/").at(-1), stagedAppointment?.id);
+      if (url.searchParams.has("v")) return route.fulfill({ path: photoFixture });
+      const slot = Number(url.searchParams.get("slot"));
+      if (request.method() === "POST") {
+        assert.equal(stagedAppointment.bookable, false);
+        assert.equal(request.headers()["if-match"], '"0"');
+        appointmentPhotoWrites.push(slot);
+        if (slot === 1 && rejectAppointmentGallery) {
+          rejectAppointmentGallery = false;
+          return route.fulfill({ status: 503, json: { status: "unavailable" } });
+        }
+        const imageQuery = new URLSearchParams({ appointment: "owned", slot, v: "1" });
+        appointmentSlots.push({ slot, revision: 1, image: {
+          url: `${url.pathname}?${imageQuery}`, width: 1200, height: 802,
+        } });
+      }
+      return route.fulfill({ json: {
+        status: request.method() === "POST" ? "saved" : "ready",
+        media: { editable: true, photos: appointmentSlots },
+        cleanupPending: false,
+      } });
+    }
     if (url.pathname.startsWith("/api/auth/")) return route.continue();
     if (
       url.pathname === "/api/coach/external-clients" &&
@@ -616,12 +771,40 @@ rehearsal: try {
     ) {
       const command = request.postDataJSON();
       catalogCommands.push(command);
-      if ((completionOnly || privateCreationOnly) && catalogCommands.length === 2) {
+      if (verifyAppointmentPhotos) {
+        const { commandId, action, expectedRevision, ...type } = command;
+        assert.equal(action, "save");
+        if (!stagedAppointment) {
+          assert.equal(expectedRevision, -1);
+          assert.equal(type.bookable, false);
+          assert.deepEqual(appointmentPhotoWrites, []);
+          stagedAppointment = { ...type, archived: false, revision: 1 };
+          return route.fulfill({ json: { status: "saved", types: [stagedAppointment] } });
+        }
+        assert.equal(url.searchParams.get("publication"), "1");
+        assert.equal(expectedRevision, 1);
+        assert.equal(type.id, stagedAppointment.id);
+        assert.notEqual(commandId, catalogCommands.at(-2).commandId);
+        assert.equal(type.bookable, true);
+        assert.deepEqual(appointmentPhotoWrites, [0, 1, 1]);
+        assert.deepEqual(appointmentSlots.map(({ slot }) => slot), [0, 1]);
+        return route.fulfill({ json: {
+          status: "saved", types: [{ ...type, archived: false, revision: 2 }],
+          publishedListingHref: `/coaches/schedule-coach?session=${type.id}#private-schedule`,
+        } });
+      }
+      if ((completionOnly && catalogCommands.length === 2) || (privateCreationOnly && catalogCommands.length !== 2)) {
         const { commandId, action, expectedRevision, ...type } = command;
         assert.match(commandId, /^[0-9a-f-]{36}$/);
         assert.equal(action, "save");
         assert.equal(expectedRevision, -1);
-        return route.fulfill({ json: { status: "saved", types: [{ ...type, archived: false, revision: 1 }] } });
+        return route.fulfill({ json: {
+          status: "saved",
+          types: [{ ...type, archived: false, revision: 1 }],
+          ...(privateCreationOnly ? {
+            publishedListingHref: `/coaches/schedule-coach?session=${type.id}#private-schedule`,
+          } : {}),
+        } });
       }
       return route.fulfill({ status: 503, json: { status: "unavailable" } });
     }
@@ -727,6 +910,7 @@ rehearsal: try {
               status: "ready",
               types: [type],
               locations: [{ id, name: "Fixture studio" }],
+              privateSettingsEnabled: true,
             },
       });
     }
@@ -757,8 +941,8 @@ rehearsal: try {
     return route.fulfill({ status: 503, json: { status: "unavailable" } });
   });
   const nav = () =>
-    page.getByRole("navigation", { name: /^(Schedule|Bookings) sections$/ });
-  const open = (href) => page.goto(base + href, { waitUntil: completionOnly || privateCreationOnly || marketingOnly ? "domcontentloaded" : "networkidle" });
+    page.getByRole("navigation", { name: /^(Schedule|Appointment) sections$/ });
+  const open = (href) => page.goto(base + href, { waitUntil: completionOnly || locationOnly || privateCreationOnly || marketingOnly ? "domcontentloaded" : "networkidle" });
   const cookie = async (actor = "owner", fault = "none") =>
     page.context().addCookies([
       { name: "mov204-actor", value: actor, url: base },
@@ -777,30 +961,242 @@ rehearsal: try {
       await open("/coach/get-started");
       const chooser = page.locator(".coach-guide-steps summary");
       await chooser.press("Enter");
-      const entry = page.getByRole("link", { name: /^Private session/ });
+      const choices = page.locator(".coach-guide-steps .booking-site-session-choices");
+      const entry = choices.getByRole("link", { name: /^Appointment\b/ });
       await expect(entry).toHaveAttribute("href", creationHref);
+      await expect(choices.getByRole("link", { name: /^Class\b/ })).toHaveAttribute("href", "/coach/events/new?kind=class");
+      await expect(choices.getByRole("link", { name: /^Event\b/ })).toHaveAttribute("href", "/coach/events/new?kind=event");
       failCatalog = width === 375;
-      await entry.press("Enter");
+      if (failCatalog) await open(creationHref);
+      else await entry.press("Enter");
       await expect(page).toHaveURL(base + creationHref, { timeout: 60000 });
-      await expect(page.getByRole("heading", { name: "Create a private session" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Create an appointment" })).toBeVisible();
       await expect(page.locator(".authenticated-sidebar, .authenticated-topbar, .authenticated-mobile-nav, .session-type-list")).toHaveCount(0);
       assert.ok(await page.locator(".coach-creation-content").evaluate((main) => Math.abs(main.getBoundingClientRect().width - innerWidth) <= 2));
       if (failCatalog) {
-        await expect(page.getByText("Session types could not be loaded. Try again.")).toBeVisible();
+        await expect(page.getByText("Session types could not be loaded. Try again.")).toBeVisible({ timeout: 45_000 });
         failCatalog = false;
         await page.getByRole("button", { name: "Try again", exact: true }).press("Enter");
       }
+      const formats = page.getByRole("navigation", { name: "Session format" });
+      await expect(formats.getByText("Appointment", { exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(formats.getByRole("link", { name: "Class", exact: true })).toHaveAttribute("href", "/coach/events/new?kind=class");
+      await expect(formats.getByRole("link", { name: "Event", exact: true })).toHaveAttribute("href", "/coach/events/new?kind=event");
       const name = page.getByRole("textbox", { name: "Name", exact: true });
       await expect(name).toHaveValue("");
       const commandCount = catalogCommands.length;
-      const save = page.getByRole("button", { name: "Save session", exact: true });
+      const save = page.getByRole("button", { name: "Save appointment", exact: true });
       await save.press("Enter");
       await expect(name).toBeFocused();
       assert.equal(catalogCommands.length, commandCount);
       await name.fill("Fixture one-to-one");
+      await expect(page.getByRole("textbox", { name: "Type", exact: true })).toHaveValue("Personal Training");
+      const durationField = page.getByRole("combobox", { name: "Duration", exact: true });
+      await expect(durationField).toHaveValue("60");
       await page.getByLabel("Default venue", { exact: true }).selectOption(id);
-      await page.locator("summary").filter({ has: page.getByText("Duration & availability", { exact: true }) }).press("Enter");
-      await page.getByLabel("Duration", { exact: true }).selectOption("75");
+      const timing = page.getByRole("button", { name: /^Date and time/ });
+      const sections = page.getByRole("region", { name: "Appointment settings" });
+      await expect(sections.getByText("Service provider", { exact: true })).toBeVisible();
+      await expect(sections.getByText("Schedule Coach", { exact: true })).toBeVisible();
+      const sectionRows = sections.getByRole("button");
+      await expect(sectionRows).toHaveCount(2);
+      await expect(timing).toHaveCount(0);
+      await expect(sections.getByRole("button", { name: /^Capacity/ })).toHaveCount(0);
+      assert.equal(await sectionRows.evaluateAll((rows) => {
+        const [first, ...others] = rows.map((row) => row.getBoundingClientRect());
+        return others.every((row) => Math.abs(row.left - first.left) < 1 && Math.abs(row.right - first.right) < 1);
+      }), true);
+      const availability = sections.getByRole("button", { name: /^Availability/ });
+      if (width === 375) await cookie("owner", "availability-unavailable");
+      await availability.press("Enter");
+      const availabilityDrawer = page.getByRole("dialog", { name: "Availability", exact: true });
+      if (width === 375) {
+        await expect(availabilityDrawer.getByRole("alert")).toHaveText("Fixture availability could not be loaded.");
+        await cookie("owner", "hidden-profile");
+        await availabilityDrawer.getByRole("button", { name: "Try again" }).press("Enter");
+      }
+      const tabs = availabilityDrawer.getByRole("tablist", { name: "Availability sections" });
+      const scheduleTab = tabs.getByRole("tab", { name: "Schedule", exact: true });
+      const overridesTab = tabs.getByRole("tab", { name: "Date overrides", exact: true });
+      const overridesPanel = availabilityDrawer.getByRole("tabpanel", { name: "Date overrides", exact: true });
+      const addOverride = overridesPanel.getByRole("button", { name: "Add exception", exact: true });
+      const draftList = overridesPanel.getByRole("list", { name: "Overrides to save" });
+      await expect(scheduleTab).toHaveAttribute("aria-selected", "true", { timeout: 45_000 });
+      await expect(overridesTab).toHaveAttribute("tabindex", "-1");
+      await expect(availabilityDrawer.getByRole("tabpanel", { name: "Schedule" })).toBeVisible();
+      await expect(overridesPanel).toBeHidden();
+      const saveAvailability = availabilityDrawer.getByRole("button", { name: "Save", exact: true });
+      const saveSummary = availabilityDrawer.getByLabel("Availability save summary", { exact: true });
+      await expect(saveAvailability).toBeVisible();
+      await availabilityDrawer.evaluate((drawer) =>
+        Promise.all(drawer.getAnimations().map((animation) => animation.finished)),
+      );
+      const savePosition = await saveAvailability.boundingBox();
+      assert.ok(savePosition && savePosition.y + savePosition.height <= 900);
+      const assertSavePosition = async (expected = savePosition) => {
+        const bounds = await saveAvailability.boundingBox();
+        assert.ok(bounds && Math.abs(bounds.x - expected.x) <= 1 &&
+          Math.abs(bounds.y - expected.y) <= 1, `Save moved from ${JSON.stringify(expected)} to ${JSON.stringify(bounds)}`);
+      };
+      await expect(saveSummary).toContainText("No date overrides to save");
+      await overridesTab.click();
+      await assertSavePosition();
+      await scheduleTab.click();
+      await assertSavePosition();
+      if (width === 375) {
+        await page.setViewportSize({ width, height: 600 });
+        const shortPosition = await saveAvailability.boundingBox();
+        assert.ok(shortPosition && shortPosition.y + shortPosition.height <= 600);
+        const panel = availabilityDrawer.locator(".availability-fields");
+        assert.ok(await panel.evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+          return element.scrollTop > 0;
+        }), "Schedule content scrolls independently on a short screen");
+        await assertSavePosition(shortPosition);
+        await overridesTab.click();
+        await assertSavePosition(shortPosition);
+        await page.setViewportSize({ width, height: 900 });
+        await scheduleTab.click();
+        await assertSavePosition();
+      }
+      const monday = availabilityDrawer.getByRole("switch", { name: "Monday available" });
+      const overrideDialog = page.getByRole("dialog", { name: "Add availability override", exact: true });
+      if (width === 1440) {
+        await monday.press("Space");
+        await expect(monday).toBeChecked();
+        await scheduleTab.press("End");
+        await expect(overridesTab).toBeFocused();
+        await expect(overridesTab).toHaveAttribute("aria-selected", "true");
+        await overridesTab.press("Tab");
+        await expect(overridesPanel).toBeFocused();
+        await expect(overridesPanel.getByText("No exceptions added yet.")).toBeVisible();
+        await addOverride.press("Enter");
+        await overrideDialog.locator('[aria-current="date"]').click();
+        await overrideDialog.getByRole("button", { name: "Add", exact: true }).press("Enter");
+        await expect(draftList.getByRole("listitem")).toHaveCount(1);
+        await expect(draftList.getByText("All day unavailable")).toBeVisible();
+        const stagedDay = await draftList.locator("strong").textContent();
+        await expect(saveSummary).toContainText("1 date override to save");
+        await expect(saveSummary).toContainText(stagedDay);
+        await expect(saveSummary).toContainText("All day unavailable");
+        await assertSavePosition();
+        await overridesTab.press("Home");
+        await expect(scheduleTab).toBeFocused();
+        await expect(monday).toBeChecked();
+        await expect(saveSummary).toContainText(stagedDay);
+        await expect(saveSummary).toContainText("per week");
+        await assertSavePosition();
+        await scheduleTab.press("ArrowRight");
+        await expect(draftList.getByRole("listitem")).toHaveCount(1);
+        await overridesTab.press("ArrowLeft");
+        await expect(scheduleTab).toBeFocused();
+        await expect(availabilityDrawer.getByText("Unsaved schedule and date overrides")).toBeVisible();
+        page.once("dialog", (dialog) => dialog.dismiss());
+        await page.keyboard.press("Escape");
+        await expect(availabilityDrawer).toBeVisible();
+        await cookie("owner", "availability-save-unconfirmed");
+        await saveAvailability.press("Enter");
+        await expect(availabilityDrawer.getByRole("alert")).toHaveText("Fixture save outcome could not be verified.");
+        await expect(monday).toBeChecked();
+        await expect(availabilityDrawer).toBeVisible();
+        await cookie("owner", "hidden-profile");
+        const retry = (await page.context().cookies(base))
+          .find(({ name }) => name === "mov501-availability-retry");
+        assert.ok(retry);
+        const operation = JSON.parse(decodeURIComponent(retry.value));
+        assert.equal(operation.kind, "combined");
+        assert.equal(operation.dates.length, 1);
+        await availabilityDrawer.getByRole("button", { name: "Retry same save" }).press("Enter");
+        await expect(availabilityDrawer).toHaveCount(0);
+        await expect(availability).toBeFocused();
+        await expect(sections.getByRole("status")).toHaveText("Availability saved.");
+        await expect(name).toHaveValue("Fixture one-to-one");
+        await availability.press("Enter");
+      }
+      await expect(monday).toBeChecked();
+      await overridesTab.click();
+      await expect(availabilityDrawer.getByRole("heading", { name: "Saved exceptions" })).toHaveCount(0);
+      await expect(overridesPanel.getByText("No exceptions added yet.")).toBeVisible();
+      await expect(addOverride).toBeVisible();
+      if (width === 375) {
+        await scheduleTab.click();
+        const tuesday = availabilityDrawer.getByRole("switch", { name: "Tuesday available" });
+        await tuesday.press("Space");
+        await overridesTab.click();
+        await addOverride.press("Enter");
+        await expect(overrideDialog).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(overrideDialog).toHaveCount(0);
+        await expect(addOverride).toBeFocused();
+        const stageTomorrow = async (withNextDay = false) => {
+          await addOverride.press("Enter");
+          const today = overrideDialog.locator('[aria-current="date"]');
+          await today.focus();
+          await today.press("ArrowRight");
+          await page.keyboard.press("Enter");
+          if (withNextDay) {
+            await page.keyboard.press("ArrowRight");
+            await page.keyboard.press("Enter");
+          }
+          await overrideDialog.getByRole("button", { name: "Add", exact: true }).press("Enter");
+          await expect(overrideDialog).toHaveCount(0);
+        };
+        await stageTomorrow();
+        await expect(draftList.getByRole("listitem")).toHaveCount(1);
+        await draftList.getByRole("button", { name: /^Remove override/ }).press("Enter");
+        await expect(addOverride).toBeFocused();
+        await expect(overridesPanel.getByText("No exceptions added yet.")).toBeVisible();
+        await expect(saveSummary).toContainText("No date overrides to save");
+        await assertSavePosition();
+        await stageTomorrow(true);
+        await expect(draftList.getByRole("listitem")).toHaveCount(1);
+        const stagedRange = await draftList.locator("strong").textContent();
+        await expect(saveSummary).toContainText("2 date overrides to save");
+        await expect(saveSummary).toContainText(stagedRange);
+        await assertSavePosition();
+        await expect(addOverride).toBeFocused();
+        await overridesTab.press("ArrowLeft");
+        await expect(scheduleTab).toBeFocused();
+        await expect(saveSummary).toContainText(stagedRange);
+        await assertSavePosition();
+        await scheduleTab.press("ArrowRight");
+        await availabilityDrawer.screenshot({ path: path.join(output, "availability-overrides-tabs-mobile.png") });
+        await expect(overridesTab).toBeFocused();
+        await expect(availabilityDrawer.getByText("Unsaved schedule and date overrides")).toBeVisible();
+        await saveAvailability.press("Enter");
+        await expect(availabilityDrawer).toHaveCount(0);
+        await expect(availability).toBeFocused();
+        await expect(sections.getByRole("status")).toHaveText("Availability saved.");
+        await expect(sections.getByText("1 pending request", { exact: true })).toBeVisible();
+        await expect(sections.getByText("Group session · Retained studio")).toBeVisible();
+        await expect(sections.getByRole("link", { name: /group session in a new tab/ })).toHaveAttribute("href", "/coach/events/50100000-0000-4000-8000-000000000001");
+        await expect(name).toHaveValue("Fixture one-to-one");
+        await availability.press("Enter");
+        await expect(tuesday).toBeChecked();
+        await overridesTab.click();
+        const policyCookie = (await page.context().cookies(base))
+          .find(({ name }) => name === "mov496-availability");
+        assert.ok(policyCookie);
+        assert.equal(JSON.parse(decodeURIComponent(policyCookie.value)).dates.length, 3);
+      }
+      await expect(availabilityDrawer.getByRole("button", { name: "Next override month" })).toHaveCount(0);
+      await expect(overridesTab).toHaveAttribute("aria-selected", "true");
+      assert.equal(page.url(), base + creationHref);
+      assert.ok(await availabilityDrawer.evaluate((drawer) => drawer.scrollWidth <= drawer.clientWidth + 1));
+      await page.keyboard.press("Escape");
+      await expect(availabilityDrawer).toHaveCount(0);
+      await expect(availability).toBeFocused();
+      await expect(name).toHaveValue("Fixture one-to-one");
+      if (width === 320) await durationField.selectOption("75");
+      const duration = width === 320 ? 75 : 60;
+      const pricing = page.getByRole("button", { name: /^Rates/ });
+      await pricing.press("Enter");
+      const priceDrawer = page.getByRole("dialog", { name: "Rates" });
+      await priceDrawer.getByRole("radio", { name: /^Paid/ }).press("Space");
+      await priceDrawer.getByLabel("Price per appointment (€)", { exact: true }).fill("47.50");
+      await priceDrawer.getByRole("button", { name: "Save", exact: true }).press("Enter");
+      await expect(pricing).toBeFocused();
+      assert.equal(catalogCommands.length, commandCount);
       await page.locator("summary").filter({ has: page.getByText("Description", { exact: true }) }).press("Enter");
       const description = page.getByRole("textbox", { name: "Description", exact: true });
       await description.fill("Bring gloves.");
@@ -825,37 +1221,296 @@ rehearsal: try {
       }
       const preview = page.getByRole("complementary", { name: "Booking page preview" });
       await expect(preview.getByRole("heading", { name: "Fixture one-to-one" })).toBeVisible();
+      const previewCover = preview.locator(".session-creation-preview-photo");
+      const previewImage = previewCover.locator("img");
+      await expect(previewImage).toBeVisible();
+      await expect(previewImage).toHaveAttribute("src", "/images/default-appointment-cover.webp");
+      await expect(previewImage).toHaveJSProperty("naturalWidth", 1200);
+      await expect(previewCover.getByText("Let’s move together", { exact: true })).toBeVisible();
       await expect(preview.getByText("Fixture studio", { exact: true })).toBeVisible();
-      await expect(preview.getByText("75 minutes · One-to-one training")).toBeVisible();
+      await expect(preview.getByText(`${duration} min`, { exact: false })).toBeVisible();
+      await expect(preview.getByText(/bookings total|No total limit/)).toHaveCount(0);
+      await expect(preview.getByText("€47.50 per session")).toBeVisible();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await preview.screenshot({path: path.join(output, `preview-${width}.png`)});
       if (width < 760) {
         await page.getByRole("button", { name: "Edit session", exact: true }).press("Enter");
         await expect(name).toHaveValue("Fixture one-to-one");
         await expect(description).toHaveValue("Bring gloves.");
       }
       await page.screenshot({path: path.join(output, `edit-${width}.png`), fullPage: true});
-      if (width === 375) {
+      if (width === 1440 || width === 375) {
+        await page.evaluate((clipboardFails) => {
+          window.openedShareUrls = [];
+          window.copiedListingUrl = null;
+          window.open = (url) => { window.openedShareUrls.push(url); return null; };
+          Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+            writeText: async (url) => {
+              if (clipboardFails) throw new DOMException("Clipboard denied", "NotAllowedError");
+              window.copiedListingUrl = url;
+            },
+          } });
+        }, width === 375);
         await save.press("Enter");
+      }
+      if (width === 375) {
         const retry = page.getByRole("button", { name: "Retry the same save", exact: true });
         await expect(retry).toBeEnabled();
+        await expect(page.getByRole("dialog", { name: "Your appointment is live!" })).toHaveCount(0);
         await expect(save).toBeDisabled();
         await retry.press("Enter");
-        await expect(page.getByRole("heading", { name: "Fixture one-to-one" })).toBeVisible();
-        assert.deepEqual(catalogCommands[1], catalogCommands[0]);
-        assert.equal(catalogCommands[0].durationMinutes, 75);
-        assert.equal(catalogCommands[0].defaultLocationId, id);
-        await expect(page.getByRole("link", { name: "Manage working hours" })).toHaveAttribute("href", "/coach?view=schedule&section=availability");
+        const recurring = catalogCommands.at(-1);
+        assert.deepEqual(recurring, catalogCommands.at(-2));
+        assert.equal(recurring.durationMinutes, 60);
+        assert.equal(recurring.defaultLocationId, id);
+        assert.deepEqual(recurring.privateSettings, {
+          startsAt: null,
+          priceMode: "paid",
+          amountCents: 4750,
+          totalCapacity: null,
+        });
+      }
+      if (width === 1440 || width === 375) {
+        const live = page.getByRole("dialog", { name: "Your appointment is live!" });
+        await expect(live.getByRole("heading", { name: "Fixture one-to-one" })).toBeVisible();
+        await expect(live.getByRole("heading", { name: "Fixture one-to-one" })).toHaveCSS("text-align", "center");
+        const cover = live.locator(".listing-published-cover img");
+        await expect(cover).toHaveAttribute("src", "/images/default-appointment-cover.webp");
+        await expect(cover).toHaveJSProperty("naturalWidth", 1200);
+        await expect(live.getByText("Let’s move together", { exact: true })).toBeVisible();
+        await expect(live.getByText("€47.50 per session · Everyone", { exact: true })).toBeVisible();
+        const row = live.getByRole("group", { name: "Share listing" });
+        const assertActionRow = async () => {
+          const actions = row.locator("button, a");
+          await expect(actions).toHaveCount(5);
+          const layout = await actions.evaluateAll((elements) => ({
+            boxes: elements.map((element) => element.getBoundingClientRect().toJSON()),
+            row: elements[0].parentElement.getBoundingClientRect().toJSON(),
+          }));
+          assert.ok(layout.boxes.every((box) => box.width >= 44 && box.height >= 44 &&
+            Math.abs(box.top - layout.boxes[0].top) < 1 && box.left >= layout.row.left - 1 && box.right <= layout.row.right + 1),
+          `Share row fits the dialog: ${JSON.stringify(layout)}`);
+        };
+        await assertActionRow();
+        for (const name of ["LinkedIn", "Facebook", "Instagram"]) {
+          const social = row.getByRole("button", { name, exact: true });
+          await expect(social).toHaveText("");
+          await expect(social.locator("svg")).toHaveCount(1);
+        }
+        if (width === 375) {
+          await expect(row.getByText("Copy link", { exact: true })).toBeVisible();
+          await expect(row.getByText("View listing", { exact: true })).toBeVisible();
+          await page.setViewportSize({ width: 320, height: 900 });
+          await assertActionRow();
+          await expect(row.getByRole("button", { name: "Copy link" })).toBeVisible();
+          await expect(row.getByRole("link", { name: "View listing" })).toBeVisible();
+          await page.setViewportSize({ width, height: 900 });
+          await expect(row.getByText("View listing", { exact: true })).toBeVisible();
+        }
+        await page.screenshot({path: path.join(output, `published-${width}.png`)});
+        assert.ok(await live.evaluate((dialog) => {
+          const box = dialog.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth && dialog.scrollWidth <= dialog.clientWidth;
+        }));
+        const listingHref = `/coaches/schedule-coach?session=${catalogCommands.at(-1).id}#private-schedule`;
+        const listingUrl = new URL(listingHref, base).href;
+        const listing = live.getByRole("link", { name: "View listing" });
+        await expect(listing).toHaveAttribute("href", listingHref);
+        await expect(live.getByRole("button", { name: "Close dialog" })).toBeFocused();
+        await page.keyboard.press("Shift+Tab");
+        await expect(listing).toBeFocused();
+        await live.getByRole("button", { name: "LinkedIn" }).click();
+        await live.getByRole("button", { name: "Facebook" }).click();
+        const destinations = await page.evaluate(() => window.openedShareUrls);
+        assert.deepEqual(destinations.map((destination) => {
+          const url = new URL(destination);
+          return [url.origin, url.searchParams.get("url") ?? url.searchParams.get("u")];
+        }), [["https://www.linkedin.com", listingUrl], ["https://www.facebook.com", listingUrl]]);
+        await live.getByRole("button", { name: "Copy link" }).click();
+        if (width === 375)
+          await expect(live.getByRole("textbox", { name: "Listing link" })).toHaveValue(listingUrl);
+        else {
+          await expect(live.getByRole("status")).toHaveText("Link copied.");
+          assert.equal(await page.evaluate(() => window.copiedListingUrl), listingUrl);
+        }
+        await live.getByRole("button", { name: "Instagram" }).click();
+        await expect(live.getByText(/Link sticker/)).toBeVisible();
+        await expect(live.getByRole("link", { name: "Open Instagram" })).toHaveAttribute("href", "https://www.instagram.com/");
+        await page.keyboard.press("Escape");
+        await expect(live).toHaveCount(0);
+        await expect(page.locator(".session-types-page [role=status]", { hasText: "Saved." })).toBeFocused();
+        await expect(page.getByRole("region", { name: "Saved appointment" })).toBeVisible();
+        await page.reload();
+        await expect(page.getByRole("dialog", { name: "Your appointment is live!" })).toHaveCount(0);
+        await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("");
+        record(`${width}px publication dialog preserves the exact listing, share destinations, clipboard, Instagram help and keyboard return`);
       }
       const returnLink = width === 320 ? "Discard changes" : "Back to Session types";
       await page.getByRole("link", { name: returnLink }).press("Enter");
       await expect(page).toHaveURL(base + catalogHref);
       await expect(nav()).toBeVisible();
       await expect(page.getByRole("heading", { name: "Layout fixture" })).toBeVisible();
-      record(`${width}px Private Session opens from Get Started with editable fields, live preview and a return to the ordinary catalog`);
+      record(`${width}px Appointment opens from Get Started with editable fields, live preview and a return to the ordinary catalog`);
+      const workspaceNavigation = page.getByRole("navigation", {
+        name: width > 760 ? "Main navigation" : "Mobile navigation",
+        exact: true,
+      });
+      const appointments = workspaceNavigation.getByRole("link", {
+        name: "Appointments",
+        exact: true,
+      });
+      await appointments.press("Enter");
+      await expect(page).toHaveURL(base + catalogHref);
+      await expect(appointments).toHaveAttribute("aria-current", "page");
+      await expect(nav().getByRole("link", { name: "Appointment types", exact: true })).toHaveAttribute("aria-current", "page");
+      const create = page.locator(".appointment-types-heading summary");
+      await create.press("Enter");
+      await expect(page.getByRole("link", { name: /^Appointment type Offer/ })).toHaveAttribute("href", creationHref);
+      await expect(page.getByRole("link", { name: /^Book a client Schedule/ })).toHaveAttribute("href", "/coach/bookings/new");
+      await page.keyboard.press("Escape");
+      const fixtureCard = page.locator(".session-type-card", { has: page.getByRole("heading", { name: "Layout fixture" }) });
+      if (width !== 320) {
+        await fixtureCard.getByRole("button", { name: "Edit", exact: true }).press("Enter");
+        await page.getByRole("combobox", { name: "Duration", exact: true }).selectOption("60");
+        await page.getByRole("combobox", { name: "Default venue", exact: true }).selectOption(id);
+        await timing.press("Enter");
+        const timingDrawer = page.getByRole("dialog", { name: "Date and time" });
+        await expect(timingDrawer.getByRole("radio", { name: /^Recurring/ })).toBeChecked();
+        await timingDrawer.evaluate((drawer) =>
+          Promise.all(drawer.getAnimations().map((animation) => animation.finished))
+        );
+        assert.ok(await timingDrawer.evaluate((drawer) => {
+          const bounds = drawer.getBoundingClientRect();
+          return Math.abs(bounds.right - innerWidth) <= 2 && bounds.left >= 0;
+        }));
+        const sessionDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+        const startDate = timingDrawer.getByLabel("Starts at date", { exact: true });
+        const endDate = timingDrawer.getByLabel("Ends at date", { exact: true });
+        const startTime = timingDrawer.getByLabel("Starts at time", { exact: true });
+        const endTime = timingDrawer.getByLabel("Ends at time", { exact: true });
+        if (width === 1440) {
+          await timingDrawer.getByRole("radio", { name: /^Specific date/ }).press("Space");
+          for (const time of [startTime, endTime]) {
+            await expect(time.locator('option:not([value=""])')).toHaveCount(96);
+            await expect(time.locator('option[value="20:16"]')).toHaveCount(0);
+          }
+          assert.ok(await startTime.evaluate((input) => input.validity.valueMissing));
+          await startDate.fill(sessionDate);
+          await timingDrawer.getByRole("button", { name: "Save", exact: true }).click();
+          await expect(timingDrawer).toBeVisible();
+          await startTime.selectOption("20:15");
+          await expect(endDate).toHaveValue(sessionDate);
+          await expect(endTime).toHaveValue("21:15");
+          await endTime.selectOption("20:00");
+          await timingDrawer.getByRole("button", { name: "Save", exact: true }).press("Enter");
+          await expect(timingDrawer.getByRole("alert")).toHaveText("Choose an end after the start on a 15-minute interval.");
+          const nextDate = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10);
+          await startTime.selectOption("23:15");
+          await expect(endDate).toHaveValue(sessionDate);
+          await expect(endTime).toHaveValue("");
+          await endDate.fill(nextDate);
+          await endTime.selectOption("00:30");
+          await timingDrawer.getByRole("button", { name: "Save", exact: true }).press("Enter");
+          await expect(timingDrawer.getByRole("alert")).toHaveText("Choose a session that ends on the same day at a valid Berlin time.");
+          await timingDrawer.getByRole("radio", { name: /^Recurring/ }).press("Space");
+        }
+        if (width === 375) {
+          await timingDrawer.getByRole("radio", { name: /^Specific date/ }).press("Space");
+          await startDate.fill(sessionDate);
+          await startTime.selectOption("20:30");
+          await expect(endTime).toHaveValue("21:30");
+          await endTime.selectOption("22:15");
+          const venue = timingDrawer.getByLabel("Venue for this time slot", { exact: true });
+          await endTime.press("Tab");
+          await expect(venue).toBeFocused();
+          await expect(venue).toHaveValue(id);
+          await timingDrawer.screenshot({path: path.join(output, "timing-375.png")});
+        }
+        await timingDrawer.getByRole("button", { name: "Save", exact: true }).press("Enter");
+        const duration = width === 375 ? 105 : 60;
+        await expect(timing).toContainText(`${duration} min`);
+        await expect(timing).toBeFocused();
+        if (width === 375) {
+          await timing.press("Enter");
+          await expect(startDate).toHaveValue(sessionDate);
+          await expect(startTime).toHaveValue("20:30");
+          await expect(endDate).toHaveValue(sessionDate);
+          await expect(endTime).toHaveValue("22:15");
+          await endTime.selectOption("22:00");
+          await timingDrawer.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
+          await timing.press("Enter");
+          await expect(endTime).toHaveValue("22:15");
+          await page.keyboard.press("Escape");
+        }
+        const capacity = page.getByRole("button", { name: /^Capacity/ });
+        await capacity.press("Enter");
+        const capacityDrawer = page.getByRole("dialog", { name: "Capacity" });
+        await expect(capacityDrawer.getByRole("radio", { name: /^No limit/ })).toBeChecked();
+        await capacityDrawer.getByRole("radio", { name: /^Set a limit/ }).press("Space");
+        await capacityDrawer.getByLabel("Maximum bookings", { exact: true }).fill("0");
+        await capacityDrawer.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(capacityDrawer).toBeVisible();
+        await capacityDrawer.getByLabel("Maximum bookings", { exact: true }).fill("8");
+        await capacityDrawer.getByRole("button", { name: "Save", exact: true }).press("Enter");
+        await expect(capacity).toContainText("8 bookings total");
+        await capacity.press("Enter");
+        await capacityDrawer.getByRole("radio", { name: /^No limit/ }).press("Space");
+        await page.keyboard.press("Escape");
+        await expect(capacity).toContainText("8 bookings total");
+        await page.getByRole("button", { name: "Discard changes", exact: true }).press("Enter");
+        record(`${width}px the saved type editor still stages dates and capacity`);
+      }
+      await fixtureCard.getByRole("link", { name: "Book a client", exact: true }).press("Enter");
+      await expect(page).toHaveURL(base + "/coach/bookings/new?typeId=" + id);
+      await expect(page.getByRole("combobox", { name: "Appointment type", exact: true })).toHaveValue(id);
+      await expect(nav().getByRole("link", { name: "Book a client", exact: true })).toHaveAttribute("aria-current", "page");
+      await nav().getByRole("link", { name: "Booked appointments" }).press("Enter");
+      await expect(page).toHaveURL(base + "/coach?view=bookings");
+      await expect(page.locator("#client-bookings")).toBeVisible();
+      const requests = nav().getByRole("link", { name: /^Appointment requests/ });
+      await requests.press("Enter");
+      await expect(page).toHaveURL(base + "/coach?view=bookings&section=requests");
+      await expect(requests).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("#booking-requests")).toBeVisible();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      record(`${width}px Studio lists appointment types, preselects the type for a client booking, and keeps booked appointments and requests reachable`);
     }
-    assert.equal(catalogCommands.length, 2);
+    assert.equal(catalogCommands.length, 3);
+    verifyAppointmentPhotos = true;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(creationHref);
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill("Appointment with photos");
+    const photoPreview = page.getByRole("complementary", { name: "Booking page preview" });
+    const coverPicker = photoPreview.getByLabel("Change cover", { exact: true });
+    const galleryPicker = photoPreview.getByLabel("Add photos", { exact: true });
+    await coverPicker.focus();
+    await page.keyboard.press("Tab");
+    await expect(galleryPicker).toBeFocused();
+    await coverPicker.setInputFiles(photoFixture);
+    await galleryPicker.setInputFiles(photoFixture);
+    await expect(photoPreview.locator(".session-creation-preview-photo img")).toHaveAttribute("src", /^blob:/);
+    await expect(photoPreview.getByRole("list", { name: "Additional photos" }).getByRole("listitem")).toHaveCount(1);
+    assert.deepEqual(appointmentPhotoWrites, []);
+    await page.getByRole("button", { name: "Save appointment", exact: true }).press("Enter");
+    await expect(page.getByRole("link", { name: "Open appointment types" })).toBeVisible();
+    const photoLive = page.getByRole("dialog", { name: "Your appointment is live!" });
+    await expect(photoLive).toHaveCount(0);
+    await page.getByRole("button", { name: "Retry the same save" }).press("Enter");
+    await expect(photoLive.getByRole("link", { name: "View listing" })).toHaveAttribute(
+      "href", `/coaches/schedule-coach?session=${stagedAppointment.id}#private-schedule`,
+    );
+    await expect(photoLive.locator(".listing-published-cover img")).toHaveAttribute("src", /\/api\/event-photos\/coach\//);
+    await expect(photoLive.locator(".listing-published-cover img")).toHaveJSProperty("naturalWidth", 1200);
+    record("coach appointment stages photos, saves a private draft, and retries the failed photo before showing the exact live listing");
+    verifyAppointmentPhotos = false;
+
     await open(`${catalogHref}?create=private&create=private`);
     await expect(nav()).toBeVisible();
+    await cookie("owner", "count-unavailable");
+    await open("/coach?view=bookings&section=requests");
+    await expect(
+      nav().getByRole("link", { name: "Appointment requests, pending count unavailable" }),
+    ).toHaveAttribute("aria-current", "page");
     await cookie("signed-out");
     const guest = await page.request.get(base + creationHref, { maxRedirects: 0 });
     assert.equal(guest.status(), 307);
@@ -997,50 +1652,224 @@ rehearsal: try {
     success = true;
     break rehearsal;
   }
-  if (completionOnly) {
-    for (const [width, fault] of [[1440, "hidden-profile"], [375, "missing-profile"]]) {
+  if (completionOnly || locationOnly) {
+    if (locationOnly) {
+      const request = {
+        data: { action: "search-location", query: "Fixture Gym", kind: "facility" },
+      };
+      await cookie("signed-out");
+      const signedOut = await page.request.post(base + "/api/coach/booking-site-import", {
+        ...request, headers: { origin: base },
+      });
+      assert.equal(signedOut.status(), 401);
+      await cookie("owner");
+      const wrongOrigin = await page.request.post(base + "/api/coach/booking-site-import", {
+        ...request, headers: { origin: "http://localhost:3100" },
+      });
+      assert.equal(wrongOrigin.status(), 403);
+      const invalid = await page.request.post(base + "/api/coach/booking-site-import", {
+        data: { ...request.data, kind: "city" },
+        headers: { origin: base },
+      });
+      assert.equal(invalid.status(), 400);
+    }
+    for (const width of locationOnly ? [1440, 1024, 375, 390] : [1440, 375]) {
+      const publishReviewedGym = locationOnly && width === 390;
+      const serverLookup = locationOnly && width === 1024;
+      const externalSearch = locationOnly && (width === 1440 || serverLookup);
       await page.setViewportSize({ width, height: 900 });
-      await cookie("owner", fault);
+      await cookie("owner", locationOnly || width === 375 ? "missing-profile" : "hidden-profile");
       await page.context().addCookies([
         { name: "mov204-booking-site-writes", value: "0", url: base },
         { name: "mov204-booking-site-logo", value: "0", url: base },
         { name: "mov204-booking-site-public", value: "0", url: base },
       ]);
-      await open("/profile/coach?setup=import");
+      if (locationOnly) {
+        await page.context().clearCookies({ name: "mov204-location-search" });
+        await page.context().clearCookies({ name: "mov204-server-location-search" });
+        if (externalSearch) {
+          await page.context().addCookies([{
+            name: serverLookup ? "mov204-server-location-search" : "mov204-location-search",
+            value: "1",
+            url: base,
+          }]);
+        }
+      }
+      const setupPage = await open("/profile/coach?setup=import");
+      if (serverLookup) {
+        const html = await setupPage.text();
+        assert.ok(!html.includes("fixture-server-geoapify-key-123"));
+      }
       const dialog = page.getByRole("dialog");
-      await expect(dialog.getByRole("heading", { name: "Create your booking site" })).toBeVisible();
+      await expect(dialog.getByRole("heading", { name: "Create a booking site for your community", exact: true })).toBeVisible();
       await dialog.getByRole("button", { name: "Continue", exact: true }).press("Enter");
       await dialog.getByRole("textbox", { name: "Website" }).fill("http://coach.example.com");
       await expect(dialog.getByRole("textbox", { name: "Instagram" })).toHaveValue("");
       await dialog.getByRole("button", { name: "Import details" }).press("Enter");
       await expect(dialog.getByRole("heading", { name: "Review imported details" })).toBeVisible();
       await expect(dialog.getByText("Creating your booking site makes it public", { exact: false })).toBeVisible();
-      rejectNextBanner = width === 1440;
+      rejectNextBanner = !locationOnly && width === 1440;
+      rejectNextMap = locationOnly && width === 375;
       await dialog.getByRole("button", { name: "Create booking site" }).click();
-      if (width === 375) {
+      if (locationOnly || width === 375) {
         await expect(dialog.getByRole("heading", { name: "Finish your booking site" })).toBeVisible();
+        if (locationOnly) {
+          await dialog.getByRole("textbox", { name: /^Description/ }).fill(
+            "Private coaching sessions for strength, balance, and confident movement.",
+          );
+          const logoFile = dialog.getByLabel("Choose logo file");
+          if (await logoFile.count()) {
+            await logoFile.setInputFiles({
+              name: "fixture-logo.png",
+              mimeType: "image/png",
+              buffer: replacementLogo,
+            });
+            await expect(logoFile).toHaveCount(0);
+          }
+        }
         const discipline = dialog.getByRole("checkbox", { name: "Muay Thai" });
         await discipline.press("Space");
         await expect(discipline).toBeChecked();
-        await dialog.getByRole("spinbutton", { name: "Latitude" }).fill("52.51");
-        await dialog.getByRole("spinbutton", { name: "Longitude" }).fill("13.4");
-        await dialog.getByRole("button", { name: "Confirm public location" }).click();
-        await dialog.getByRole("button", { name: "Create booking site" }).click();
+        await expect(dialog.getByRole("spinbutton", { name: /Latitude|Longitude/ })).toHaveCount(0);
+        const addGym = dialog.getByRole("button", { name: "Add to your gyms", exact: true });
+        const yourGyms = dialog.getByRole("region", { name: "Your gyms" });
+        const usedGym = yourGyms.getByRole("listitem").filter({ hasText: "Used for this booking site" });
+        const selection = dialog.locator('input[name="bookingSiteLocations"]');
+        const search = dialog.getByRole("textbox", { name: "Search for a gym" });
+        const reviewedList = dialog.getByRole("combobox", { name: "Select an existing MovX gym" });
+        const enterAddress = dialog.getByRole("button", { name: "Enter address", exact: true });
+        const create = dialog.getByRole("button", { name: "Create booking site" });
+        await expect(search).toHaveValue("");
+        await expect(enterAddress).toBeVisible();
+        if (locationOnly) await expect(reviewedList).toContainText("Reviewed fixture gym");
+        if (externalSearch) {
+          await search.fill("re");
+          await search.press("Enter");
+          await expect(dialog.getByRole("button", { name: /^Reviewed fixture gym/ })).toBeVisible();
+          await search.fill("Unavailable lookup");
+          await search.press("Enter");
+          await expect(dialog.getByRole("alert")).toContainText("Enter address");
+          await search.fill("Missing venue");
+          await search.press("Enter");
+          await expect(dialog.getByRole("status").filter({ hasText: "No gyms or venues match" })).toBeVisible();
+          await search.fill("Fixture Gym");
+          await search.press("Enter");
+          await dialog.getByRole("button", { name: /Fixture Gym, Berlin/ }).press("Enter");
+          await expect(addGym).toBeEnabled();
+          await expect(selection).toHaveCount(0);
+          await create.press("Enter");
+          await expect(dialog.getByRole("alert")).toContainText("Add a gym to Your gyms");
+          assert.equal((await page.context().cookies(base)).find(({ name }) => name === "mov204-booking-site-writes")?.value, "0");
+          await addGym.press("Enter");
+          await expect(dialog.getByRole("alert")).toHaveCount(0);
+          await expect(usedGym).toContainText("Fixture Gym");
+          await expect(selection).toHaveValue(/permanent-geocoding/);
+        }
+        if (publishReviewedGym) {
+          await reviewedList.selectOption(reviewedGymId);
+          await expect(search).toHaveValue("");
+          await expect(selection).toHaveCount(0);
+          await addGym.press("Enter");
+          await expect(usedGym).toContainText("Reviewed fixture gym");
+          await dialog.getByRole("button", { name: "Use gym", exact: true }).press("Enter");
+          await expect(yourGyms.getByRole("listitem")).toHaveCount(1);
+        } else if (locationOnly && !externalSearch) {
+          await search.fill("Fixture Berlin");
+          await search.press("Enter");
+          const reviewed = dialog.getByRole("button", { name: /^Reviewed fixture gym/ });
+          await reviewed.press("Enter");
+          await expect(reviewed).toHaveAttribute("aria-pressed", "true");
+          await expect(selection).toHaveCount(0);
+          await search.fill("New community gym");
+          await search.press("Enter");
+          await expect(dialog.getByRole("status").filter({ hasText: "No reviewed gyms match" })).toBeVisible();
+          await expect(addGym).toHaveCount(0);
+        }
+        if (!publishReviewedGym) {
+          await enterAddress.press("Enter");
+          const manualGym = dialog.getByRole("textbox", { name: "Gym name", exact: true });
+          await expect(manualGym).toBeFocused();
+          if (width !== 375 || !locationOnly) await manualGym.fill("New community gym");
+          if (locationOnly && width === 375) {
+            await expect(manualGym).toHaveValue("New community gym");
+            await expect(dialog.getByText("The map could not load.", { exact: false })).toBeVisible();
+            await dialog.getByRole("button", { name: "Retry map" }).press("Enter");
+          }
+          const useMapCenter = dialog.getByRole("button", { name: "Use map center" });
+          await expect(useMapCenter).toBeEnabled();
+          if (serverLookup) {
+            const address = dialog.getByRole("textbox", { name: /^Street address/ });
+            await address.fill("Unavailable lookup");
+            await address.press("Enter");
+            await expect(dialog.getByRole("alert")).toContainText("place a pin on the map");
+            await address.fill("Fixture Street Berlin");
+            await address.press("Enter");
+            const match = dialog.getByRole("button", { name: "Fixture Street, Berlin" });
+            await match.press("Enter");
+            await expect(addGym).toBeEnabled();
+            await address.fill("Another Street Berlin");
+            await expect(addGym).toHaveCount(0);
+            await address.fill("Fixture Street Berlin");
+            await address.press("Enter");
+            rejectNextMap = true;
+            await match.press("Enter");
+            await expect(dialog.getByText("You can still add the selected address.", { exact: false })).toBeVisible();
+            await expect(manualGym).toHaveValue("New community gym");
+          } else if (locationOnly && width === 375) {
+            await dialog.getByLabel(/Venue map/).click({ position: { x: 70, y: 120 } });
+          } else {
+            if (locationOnly) await dialog.getByLabel(/Venue map/).press("ArrowRight");
+            await useMapCenter.press("Enter");
+          }
+          if (locationOnly && !externalSearch) {
+            await create.press("Enter");
+            await expect(dialog.getByRole("alert")).toContainText("Add a gym to Your gyms");
+            assert.equal((await page.context().cookies(base)).find(({ name }) => name === "mov204-booking-site-writes")?.value, "0");
+            await expect(dialog.getByText(/Latitude|Longitude|Enter coordinates manually/)).toHaveCount(0);
+            const mapWidth = await dialog.getByLabel(/Venue map/).boundingBox();
+            assert.ok(mapWidth && mapWidth.width <= width);
+          }
+          await addGym.press("Enter");
+          await expect(usedGym).toContainText("New community gym");
+          if (locationOnly && externalSearch) {
+            await yourGyms.getByRole("button", { name: "Use gym: Fixture Gym" }).press("Enter");
+            await expect(usedGym).toContainText("Fixture Gym");
+            await yourGyms.getByRole("button", { name: "Use gym: New community gym" }).press("Enter");
+            await expect(usedGym).toContainText("New community gym");
+          }
+          await expect(dialog.getByRole("alert")).toHaveCount(0);
+        }
+        await create.press("Enter");
       } else {
         await expect(dialog.getByRole("alert")).toContainText("cover photo save");
         assert.equal((await page.context().cookies(base)).find(({ name }) => name === "mov204-booking-site-public")?.value, "0");
         await dialog.getByRole("button", { name: "Retry save" }).click();
       }
       await expect(dialog.getByRole("heading", { name: "Your booking site is live" })).toBeFocused();
+      if (locationOnly) {
+        const cookies = await page.context().cookies(base);
+        assert.equal(cookies.find(({ name }) => name === "mov204-booking-site-writes")?.value, "1");
+        assert.equal(cookies.find(({ name }) => name === "mov204-booking-site-location")?.value, publishReviewedGym ? reviewedGymId : serverLookup ? "permanent-geocoding" : "manual");
+        if (serverLookup) {
+          const label = cookies.find(({ name }) => name === "mov204-booking-site-location-label")?.value;
+          assert.equal(decodeURIComponent(label ?? ""), "New community gym — Fixture Street, Berlin");
+        }
+        const gyms = JSON.parse(decodeURIComponent(cookies.find(({ name }) => name === "mov204-booking-site-gyms")?.value ?? ""));
+        assert.equal(gyms.newLocations.length, externalSearch ? 2 : 1);
+        assert.equal(gyms.primary, gyms.newLocations.length - 1);
+        if (!publishReviewedGym) assert.equal(gyms.newLocations[gyms.primary].publicName, "New community gym");
+        record(width + "px finish step " + (publishReviewedGym ? "publishes directly from the reviewed gym list without searching" : serverLookup ? "publishes a named manual gym through address lookup with the map unavailable" : "publishes a confirmed map pin without coordinate inputs"));
+        continue;
+      }
       await expect(dialog.getByRole("link", { name: "View booking site" })).toHaveAttribute("href", "/coaches/schedule-coach");
       await expect(dialog.getByRole("link", { name: "Set working hours" })).toHaveCount(0);
       const chooser = dialog.getByText("Create your first session", { exact: true });
       await chooser.press("Enter");
-      const privateSession = dialog.getByRole("link", { name: /^Private session/ });
-      const groupClass = dialog.getByRole("link", { name: /^Group class/ });
+      const privateSession = dialog.getByRole("link", { name: /^Appointment\b/ });
+      const groupClass = dialog.getByRole("link", { name: /^Class\b/ });
       const event = dialog.getByRole("link", { name: /^Event/ });
       await expect(privateSession).toHaveAttribute("href", "/coach/session-types?create=private");
-      await expect(groupClass).toHaveCount(0);
+      await expect(groupClass).toHaveAttribute("href", "/coach/events/new?kind=class");
       await expect(event).toHaveAttribute("href", "/coach/events/new?kind=event");
       await expect(dialog.getByRole("link", { name: /Retreat/ })).toHaveCount(0);
       await privateSession.focus();
@@ -1074,13 +1903,13 @@ rehearsal: try {
       await dialog.getByRole("link", { name: "Back to Get Started" }).press("Enter");
       await expect(page).toHaveURL(base + "/coach/get-started");
       await expect(page.locator(".coach-guide").getByRole("progressbar")).toHaveAttribute("value", "1");
-      await expect(page.locator(".coach-guide-steps").locator('a[href="/coach?view=schedule&section=availability"]')).toBeVisible();
+      await expect(page.locator(".coach-guide-steps").locator('a[href="/coach?view=bookings&section=availability"]')).toBeVisible();
       if (width === 1440) {
         await open("/coach/session-types?create=private");
-        await expect(page.getByRole("heading", { name: "Create a private session" })).toBeVisible();
-        await expect(page.getByRole("navigation", { name: "Session format" }).getByText("Private", { exact: true })).toHaveAttribute("aria-current", "page");
+        await expect(page.getByRole("heading", { name: "Create an appointment" })).toBeVisible();
+        await expect(page.getByRole("navigation", { name: "Session format" }).getByText("Appointment", { exact: true })).toHaveAttribute("aria-current", "page");
         await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("");
-        await expect(page.getByRole("button", { name: "Save session", exact: true })).toBeEnabled();
+        await expect(page.getByRole("button", { name: "Save appointment", exact: true })).toBeEnabled();
         assert.deepEqual(catalogCommands, []);
         await page.getByRole("textbox", { name: "Name", exact: true }).fill("Fixture private footwork");
         await page.locator("summary").filter({ has: page.getByText("Description", { exact: true }) }).press("Enter");
@@ -1096,8 +1925,8 @@ rehearsal: try {
         await expect(description).toHaveValue("Practice balanced movement with focused one-to-one drills.");
         await page.getByRole("button", { name: "Undo AI draft" }).click();
         await expect(description).toHaveValue("Bring gloves.");
-        await page.getByRole("button", { name: "Save session", exact: true }).click();
-        await expect(page.getByRole("button", { name: "Save session", exact: true })).toBeDisabled();
+        await page.getByRole("button", { name: "Save appointment", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Save appointment", exact: true })).toBeDisabled();
         await page.getByRole("button", { name: "Retry the same save" }).click();
         await expect(page.getByRole("heading", { name: "Fixture private footwork" })).toBeVisible();
         assert.equal(catalogCommands.length, 2);
@@ -1331,12 +2160,13 @@ rehearsal: try {
       const optionsBox = await sessionOptions.boundingBox();
       assert.ok(optionsBox && optionsBox.x >= 0 && optionsBox.x + optionsBox.width <= width + 1);
       for (const [label, href] of [
-        ["Private session", "/coach/session-types?create=private"],
+        ["Appointment", "/coach/session-types?create=private"],
+        ["Class", "/coach/events/new?kind=class"],
         ["Event", "/coach/events/new?kind=event"],
       ]) {
         await expect(sessionOptions.getByRole("link", { name: new RegExp(`^${label}`) })).toHaveAttribute("href", href);
       }
-      const privateSession = sessionOptions.getByRole("link", { name: /^Private session/ });
+      const privateSession = sessionOptions.getByRole("link", { name: /^Appointment\b/ });
       await page.keyboard.press("Tab");
       await expect(privateSession).toBeFocused();
       await page.keyboard.press("Escape");
@@ -1393,7 +2223,7 @@ rehearsal: try {
       ).toHaveCount(["session-read-unavailable", "session-scope-changed"].includes(fault) ? 1 : 0);
       if (fault === "hidden-profile") {
         await expect(
-          guide.getByRole("link", { name: /Review booking requests/ }),
+          guide.getByRole("link", { name: /Review appointment requests/ }),
         ).toHaveCount(0);
       }
       if (fault === "inactive-venue") {
@@ -1431,11 +2261,11 @@ rehearsal: try {
       }
     }
     for (const [name, href] of [
-      ["Edit availability", "/coach?view=schedule&section=availability"],
+      ["Edit availability", "/coach?view=bookings&section=availability"],
       ["Add an external athlete", "/coach/athletes/external"],
       ["Schedule a client", "/coach/bookings/new"],
-      ["Review booking requests", "/coach?view=bookings&section=requests"],
-      ["Session types", "/coach/session-types"],
+      ["Review appointment requests", "/coach?view=bookings&section=requests"],
+      ["Appointment types", "/coach/session-types"],
       ["Events", "/coach/events/new?kind=event"],
       ["Google Calendar", "/account?section=connected-calendars"],
     ]) {
@@ -1445,7 +2275,7 @@ rehearsal: try {
     }
     await guide.getByRole("link", { name: "Edit availability" }).focus();
     await page.keyboard.press("Enter");
-    await page.waitForURL(base + "/coach?view=schedule&section=availability");
+    await page.waitForURL(base + "/coach?view=bookings&section=availability");
     await expect(
       nav().getByRole("link", { name: "Availability" }),
     ).toHaveAttribute("aria-current", "page");
@@ -1453,7 +2283,7 @@ rehearsal: try {
     await expectSetupSteps([true, false, false]);
     await open("/coach?view=bookings&section=requests");
     await expect(
-      nav().getByRole("link", { name: /^Booking requests/ }),
+      nav().getByRole("link", { name: /^Appointment requests/ }),
     ).toHaveAttribute("aria-current", "page");
     await open(guideHref);
     record(
@@ -1486,7 +2316,8 @@ rehearsal: try {
         .press("Enter");
       await page.waitForURL(base + "/profile/coach?setup=import");
       const setupChoice = page.getByRole("dialog", {
-        name: "Create your booking site",
+        name: "Create a booking site for your community",
+        exact: true,
       });
       const importMethod = setupChoice.getByRole("radio", {
         name: "Import from your links",
@@ -1970,14 +2801,15 @@ rehearsal: try {
         await review.getByRole("button", { name: "Create booking site" }).click();
         const finish = fieldEditor("Finish your booking site");
         await expect(finish.getByRole("textbox", { name: "Public name" })).toHaveValue(editedName);
-        await expect(finish.getByRole("textbox", { name: "Public location label" })).toHaveValue(editedAddress);
-        await expect(finish.locator('input[name="locationConfirmation"]')).not.toHaveValue("confirmed");
+        await finish.getByRole("button", { name: "Enter address", exact: true }).press("Enter");
+        await expect(finish.getByRole("textbox", { name: /^Street address/ })).toHaveValue(editedAddress);
+        await finish.getByRole("textbox", { name: "Gym name", exact: true }).fill("Fixture training venue");
+        await expect(finish.locator('input[name="bookingSiteLocations"]')).toHaveCount(0);
         const discipline = finish.getByRole("checkbox", { name: "Muay Thai" });
         await discipline.press("Space");
         await expect(discipline).toBeChecked();
-        await finish.getByRole("spinbutton", { name: "Latitude" }).fill("52.51");
-        await finish.getByRole("spinbutton", { name: "Longitude" }).fill("13.4");
-        await finish.getByRole("button", { name: "Confirm public location" }).click();
+        await finish.getByRole("button", { name: "Use map center" }).press("Enter");
+        await finish.getByRole("button", { name: "Add to your gyms", exact: true }).click();
         await finish.getByRole("button", { name: "Create booking site" }).click();
       } else {
         const writesBeforeGuide = usernameWrites.length;
@@ -2106,11 +2938,8 @@ rehearsal: try {
     for (const width of [1440, 375, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       await open("/coach/session-types");
-      const create = page.getByRole("button", {
-        name: "Create session type",
-        exact: true,
-      });
-      await expect(create).toBeEnabled();
+      const editType = page.locator(".session-type-card").getByRole("button", { name: "Edit", exact: true }).first();
+      await expect(editType).toBeEnabled();
       await expect(
         page.getByRole("button", { name: "Reload catalog", exact: true }),
       ).toHaveCount(0);
@@ -2118,9 +2947,9 @@ rehearsal: try {
         beforeWrites = catalogCommands.length;
       await returnToVisiblePage(page);
       await expect.poll(() => catalogReads).toBe(beforeReturn + 1);
-      await expect(create).toBeEnabled();
+      await expect(editType).toBeEnabled();
       assert.equal(catalogCommands.length, beforeWrites);
-      await create.click();
+      await editType.click();
       await page
         .getByLabel("Name", { exact: true })
         .fill("Retained catalog draft");
@@ -2154,7 +2983,7 @@ rehearsal: try {
       await page
         .getByRole("button", { name: "Try again", exact: true })
         .click();
-      await expect(create).toBeEnabled();
+      await expect(editType).toBeEnabled();
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -2173,20 +3002,22 @@ rehearsal: try {
   if (!refreshOnly) {
     const tabs = [
       ["Schedule", "/coach?view=schedule&section=calendar"],
-      ["Availability", "/coach?view=schedule&section=availability"],
-      ["Session types", "/coach/session-types"],
-      ["Schedule a client", "/coach/bookings/new"],
+      ["Availability", "/coach?view=bookings&section=availability"],
+      ["Appointment types", "/coach/session-types"],
+      ["Book a client", "/coach/bookings/new"],
     ];
     const bookingTabs = [
-      ["Booked sessions", "/coach?view=bookings"],
-      ["Booking requests, 55 pending", "/coach?view=bookings&section=requests"],
+      ["Booked appointments", "/coach?view=bookings"],
+      ["Appointment requests, 55 pending", "/coach?view=bookings&section=requests"],
       tabs[3],
     ];
     for (const width of [1440, 375, 320]) {
       await page.setViewportSize({ width, height: 1000 });
+      await open(tabs[0][1]);
+      await expect(page.getByRole("heading", { name: "Calendar", exact: true })).toBeVisible();
+      await expect(nav()).toHaveCount(0);
       for (const [group, primary] of [
-        [tabs.slice(0, 3), "Calendar"],
-        [bookingTabs, "Bookings"],
+        [[tabs[2], ...bookingTabs, tabs[1]], "Appointments"],
       ]) {
         let reference;
         await open(group[0][1]);
@@ -2200,7 +3031,7 @@ rehearsal: try {
           await expect(
             nav().getByRole("link", { name, exact: true }),
           ).toHaveAttribute("aria-current", "page");
-          assert.equal(await nav().getByRole("link").count(), 3);
+          assert.equal(await nav().getByRole("link").count(), 5);
           await expect(
             page.getByRole("heading", {
               level: 1,
@@ -2233,11 +3064,11 @@ rehearsal: try {
                 `${width} ${name} header ${key}`,
               );
           reference = frame;
-          if (name === "Booked sessions") {
+          if (name === "Booked appointments") {
             await expect(page.locator("#client-bookings")).toBeVisible();
             await expect(page.locator("#booking-requests")).toHaveCount(0);
           }
-          if (name.startsWith("Booking requests")) {
+          if (name.startsWith("Appointment requests")) {
             await expect(page.locator("#booking-requests")).toBeVisible();
             await expect(page.locator("#client-bookings")).toHaveCount(0);
           }
@@ -2251,15 +3082,15 @@ rehearsal: try {
         }
         await page.goBack({ waitUntil: "networkidle" });
         await expect(
-          nav().getByRole("link", { name: group[1][0], exact: true }),
+          nav().getByRole("link", { name: group.at(-2)[0], exact: true }),
         ).toHaveAttribute("aria-current", "page");
         await page.goForward({ waitUntil: "networkidle" });
         await expect(
-          nav().getByRole("link", { name: group[2][0], exact: true }),
+          nav().getByRole("link", { name: group.at(-1)[0], exact: true }),
         ).toHaveAttribute("aria-current", "page");
       }
       record(
-        `${width}px ordered Calendar/Bookings sections, default sessions, one panel, active primary, frame, keyboard, history, overflow`,
+        `${width}px ordered Calendar/Appointment sections, default sessions, one panel, active primary, frame, keyboard, history, overflow`,
       );
     }
     const occurrence = "20800000-0000-4000-8000-000000000001";
@@ -2272,7 +3103,7 @@ rehearsal: try {
       await expect(page.locator("#booking-requests")).toBeVisible();
       await expect(
         nav().getByRole("link", {
-          name: "Booking requests, 55 pending",
+          name: "Appointment requests, 55 pending",
           exact: true,
         }),
       ).toHaveAttribute("aria-current", "page");
@@ -2287,7 +3118,7 @@ rehearsal: try {
       await page.getByRole("button", { name: action, exact: true }).click();
       await expect(
         nav().getByRole("link", {
-          name: "Booking requests, 54 pending",
+          name: "Appointment requests, 54 pending",
           exact: true,
         }),
       ).toBeVisible();
@@ -2299,14 +3130,14 @@ rehearsal: try {
       if (fault === "count-unavailable")
         await expect(
           nav().getByRole("link", {
-            name: "Booking requests, pending count unavailable",
+            name: "Appointment requests, pending count unavailable",
             exact: true,
           }),
         ).toBeVisible();
       else {
         await expect(
           nav().getByRole("link", {
-            name: "Booking requests, 55 pending",
+            name: "Appointment requests, 55 pending",
             exact: true,
           }),
         ).toBeVisible();
@@ -2538,7 +3369,7 @@ rehearsal: try {
     failCatalog = false;
     await page.getByRole("button", { name: "Try again", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "Create session type", exact: true }),
+      page.locator(".session-type-card").getByRole("button", { name: "Edit", exact: true }).first(),
     ).toBeEnabled();
     await expect(
       page.getByRole("button", { name: "Reload catalog", exact: true }),
@@ -2548,7 +3379,7 @@ rehearsal: try {
     );
     await open(tabs[2][1]);
     await page
-      .getByRole("button", { name: "Create session type", exact: true })
+      .locator(".session-type-card").getByRole("button", { name: "Edit", exact: true }).first()
       .click();
     await page
       .getByLabel("Name", { exact: true })
@@ -2575,7 +3406,7 @@ rehearsal: try {
       await cookie();
       await open(tabs[2][1]);
       await page
-        .getByRole("button", { name: "Create session type", exact: true })
+        .locator(".session-type-card").getByRole("button", { name: "Edit", exact: true }).first()
         .click();
       await page
         .getByLabel("Name", { exact: true })
@@ -2592,7 +3423,7 @@ rehearsal: try {
       await cookie("owner", fault);
       await open(tabs[2][1]);
       await expect(
-        page.getByRole("button", { name: "Create session type", exact: true }),
+        page.locator(".session-type-card").getByRole("button", { name: "Edit", exact: true }).first(),
       ).toBeEnabled();
       await expect(nav()).toBeVisible();
     }
@@ -2600,7 +3431,12 @@ rehearsal: try {
       await cookie(actor);
       for (const [, href] of tabs.slice(2)) {
         await open(href);
-        await expect(nav()).toHaveCount(0);
+        if (actor === "suspended" && href === "/coach/session-types") {
+          await expect(page).toHaveURL(base + "/coach?view=bookings");
+          await expect(nav()).toBeVisible();
+        } else {
+          await expect(nav()).toHaveCount(0);
+        }
         await expect(page.locator(".schedule-tab-content")).toHaveCount(0);
         await expect(page.locator(".coach-activation-gate")).toBeVisible();
       }
@@ -2639,7 +3475,10 @@ rehearsal: try {
       ).toBeVisible();
       await expect(nav()).toHaveCount(0);
       await expect(
-        page.getByRole("link", { name: "← Bookings", exact: true }),
+        page.getByRole("link", {
+          name: href.startsWith("/coach/") ? "← Appointments" : "← Bookings",
+          exact: true,
+        }),
       ).toBeVisible();
     }
 

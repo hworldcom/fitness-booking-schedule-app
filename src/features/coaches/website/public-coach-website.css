@@ -262,11 +262,11 @@
   letter-spacing: -0.035em;
   margin: 8px 0 17px;
 }
-.coach-website-section h3 {
+.coach-website-section h3:where(:not(.explore-card *)) {
   font-size: 17px;
   margin: 8px 0;
 }
-.coach-website-section p {
+.coach-website-section p:where(:not(.explore-card *)) {
   line-height: 1.8;
   white-space: pre-line;
   color: var(--website-muted);
@@ -306,42 +306,50 @@
   justify-content: center;
 }
 .coach-website-services {
-  display: grid;
-  gap: 14px;
+  --explore-ink: var(--website-ink);
+  --explore-muted: var(--website-muted);
+  --explore-accent: var(--website-purple);
+  --explore-line: var(--website-line);
+  --explore-surface: #fff;
+  color: var(--explore-ink);
 }
-.coach-website-services > div {
-  padding: 20px;
-  border: 1px solid var(--website-line);
-  border-radius: 14px;
-  background: #fff;
+.public-app-main .coach-website-services {
+  --public-services-grid-width: min(
+    calc(100vw - var(--explore-grid-gutter)),
+    var(--explore-grid-width)
+  );
+  width: var(--public-services-grid-width);
+  margin-inline: calc((100% - var(--public-services-grid-width)) / 2);
 }
-.coach-website-services a,
+.coach-website-services .explore-card-media {
+  background: #eee7f5;
+}
+.coach-website-services .event-photos-default-cover {
+  height: 100%;
+  border-radius: 0;
+}
+.coach-website-services .event-photos-default-cover img {
+  height: 100%;
+  object-fit: cover;
+  object-position: center 38%;
+}
+.coach-website-services .activity-cover-slogan {
+  inset: auto 0 0;
+  padding: 16px 8px 8px;
+  background: linear-gradient(0deg, #21152ade, #21152a00);
+  font-size: 0.8rem;
+}
+.coach-website-services .explore-card-title {
+  color: var(--explore-accent);
+  font-weight: 790;
+  text-underline-offset: 3px;
+}
 .coach-website-external-links a {
   font-size: 13px;
   font-weight: 800;
   color: #61417b;
   text-decoration: underline;
   text-underline-offset: 4px;
-}
-.coach-public-review {
-  padding: 20px 0;
-  border-bottom: 1px solid var(--website-line);
-}
-.coach-public-review > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  font-size: 13px;
-}
-.coach-public-review > div > span {
-  color: #61417b;
-  letter-spacing: 2px;
-}
-.coach-public-review time {
-  font-size: 11px;
-  color: var(--website-muted);
 }
 .coach-personal-website button {
   border: 1px solid #d3c6de;

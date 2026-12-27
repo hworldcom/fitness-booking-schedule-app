@@ -7,7 +7,7 @@ import {
   type CoachDirectoryEntry,
 } from "@/domain/coaches";
 import { berlinWeekStart } from "@/domain/group-recurrence";
-import type { GroupCursor } from "@/domain/group-sessions";
+import { isCoachGroupClass, type GroupCursor } from "@/domain/group-sessions";
 import { compareEventCursors } from "@/events/parsers";
 import {
   gymCommunityPath,
@@ -177,7 +177,10 @@ function gymCard(gym: PublicGymCommunity): ExploreCommunity {
   };
 }
 
-async function coachEvents(filters: ExploreFilters, week: string | undefined) {
+async function coachActivities(
+  filters: ExploreFilters,
+  week: string | undefined,
+) {
   const items: ExploreActivity[] = [];
   let after: GroupCursor | null = null;
   for (let index = 0; index < MAX_ACTIVITY_PAGES; index++) {
@@ -189,7 +192,7 @@ async function coachEvents(filters: ExploreFilters, week: string | undefined) {
         after,
         ...(week ? { week } : {}),
       },
-      { includeCommunity: false, eventsOnly: true },
+      { includeCommunity: false },
     );
     if (result.status !== "ready") break;
     for (const session of result.page.items) {
@@ -201,7 +204,7 @@ async function coachEvents(filters: ExploreFilters, week: string | undefined) {
       const id = `activity-${session.seriesId ?? session.id}`;
       const item: ExploreActivity = {
         id,
-        kind: "event",
+        kind: isCoachGroupClass(session) ? "group" : "event",
         dates,
         title: session.title,
         description: session.description,
@@ -214,6 +217,7 @@ async function coachEvents(filters: ExploreFilters, week: string | undefined) {
         categories: [session.discipline],
         place: session.venue.name,
         priceCents: session.priceCents,
+        ...(session.priceMode ? { priceMode: session.priceMode } : {}),
         organizer: {
           name: session.coach.name,
           avatar: media?.portraitUrl ?? null,
@@ -353,9 +357,11 @@ export async function publicExplore(
   const includeGymActivities =
     !filters.formats.length ||
     filters.formats.some((format) => format !== "private");
-  const includeCoachEvents =
+  const includeCoachActivities =
     !filters.sessionTypeId &&
-    (!filters.formats.length || filters.formats.includes("event"));
+    (!filters.formats.length ||
+      filters.formats.includes("event") ||
+      filters.formats.includes("group"));
   const weeks = filters.dates.length
     ? [
         ...new Set(
@@ -366,8 +372,8 @@ export async function publicExplore(
       ]
     : [undefined];
   const [groups, gymClasses, directory] = await Promise.all([
-    includeCoachEvents
-      ? readInBatches(weeks, (week) => coachEvents(filters, week))
+    includeCoachActivities
+      ? readInBatches(weeks, (week) => coachActivities(filters, week))
       : [],
     !filters.sessionTypeId && includeGymActivities
       ? gymActivities(filters)

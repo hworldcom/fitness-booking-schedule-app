@@ -109,6 +109,47 @@
   padding: clamp(16px, 4vw, 44px);
 }
 
+.gym-appointment-basics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gym-appointment-windows {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  gap: 8px;
+}
+
+.gym-appointment-window {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+
+.gym-assigned-classes {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gym-assigned-classes > li + li {
+  border-top: 1px solid var(--gym-line);
+  padding-top: 14px;
+}
+
+.gym-workspace-frame .gym-assigned-classes h2 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
 .gym-workspace-heading {
   display: flex;
   justify-content: space-between;
@@ -223,6 +264,19 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+.gym-activity-creation {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+
+@media (max-width: 900px) {
+  .gym-activity-creation {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .gym-inline-field {

@@ -150,6 +150,26 @@ try {
       .getByRole("button", { name: "Send request", exact: true })
       .click();
   }
+  const sharedSession = "b0399000-0000-4000-8000-000000000090";
+  const sharedPath = `/coaches/schedule-coach?session=${sharedSession}#private-schedule`;
+  await page.goto(base + sharedPath);
+  await expect(
+    area().getByRole("combobox", { name: "Session type" }),
+  ).toHaveValue(sharedSession);
+  await control("Guest").click();
+  await expect(
+    area().getByText("Technique deep dive", { exact: true }),
+  ).toBeVisible();
+  const shareReturn = await area()
+    .getByRole("link", { name: "Sign in to view schedule" })
+    .getAttribute("href");
+  assert.equal(
+    new URL(shareReturn, base).searchParams.get("returnTo"),
+    sharedPath,
+  );
+  record(
+    "shared private offering selects the exact type and preserves it when visitors sign in",
+  );
   await open();
   await expect(cards()).toHaveCount(7);
   const heroScheduleLink = page.getByRole("link", {
@@ -161,11 +181,21 @@ try {
   await expect(area()).toBeFocused();
   await expect(activeTimes().first()).toBeVisible();
   const gymSchedule = page.locator("#gym-schedule");
-  await expect(gymSchedule.getByRole("heading")).toHaveText("You can find me here");
-  await expect(gymSchedule.getByRole("link", { name: /Evening boxing class.*Fixture Gym/ }))
-    .toHaveAttribute("href", "/gyms/b0399000-0000-4000-8000-000000000034/classes/b0399000-0000-4000-8000-000000000033");
+  await expect(gymSchedule.getByRole("heading")).toHaveText(
+    "You can find me here",
+  );
+  await expect(
+    gymSchedule.getByRole("link", {
+      name: /Evening boxing class.*Fixture Gym/,
+    }),
+  ).toHaveAttribute(
+    "href",
+    "/gyms/b0399000-0000-4000-8000-000000000034/classes/b0399000-0000-4000-8000-000000000033",
+  );
   await expect(page.locator("#events")).toHaveText("Events");
-  await expect(page.getByRole("link", { name: /Boxing seminar/ })).toHaveAttribute("href", "/events/public-schedule-event");
+  await expect(
+    page.getByRole("link", { name: /Boxing seminar/ }),
+  ).toHaveAttribute("href", "/events/public-schedule-event");
   await expect(area()).toBeVisible();
   const days = area().getByRole("group", { name: "Choose a day" });
   const emptyDay = days.getByRole("button", { name: /Sunday.*18 October/ });

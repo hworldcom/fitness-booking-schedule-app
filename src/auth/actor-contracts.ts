@@ -2,6 +2,7 @@ import type { CoachAccessStatus } from "@/domain/coaches";
 import { isPublicCoachPortraitUrl } from "@/profile-images/contracts";
 
 export type ActorRole = "member" | "operator";
+export const ACTOR_COACH_DISPLAY_NAME_HEADER = "x-movx-coach-display-name";
 
 export type ActorSnapshot =
   | Readonly<{ status: "preview" }>
@@ -12,6 +13,7 @@ export type ActorSnapshot =
         displayName: string;
         avatarUrl: string | null;
         coachPortraitUrl: string | null;
+        coachDisplayName?: string;
       }>;
       demoRun: Readonly<{ slug: string; name: string }>;
       role: ActorRole;
@@ -93,14 +95,19 @@ export function isActorSnapshot(value: unknown): value is ActorSnapshot {
   ) {
     return false;
   }
+  if (!isRecord(value.profile)) return false;
+  const profileKeys = ["slug", "displayName", "avatarUrl", "coachPortraitUrl"];
+  if ("coachDisplayName" in value.profile) {
+    if (
+      !isName(value.profile.coachDisplayName) ||
+      (value.coachAccessStatus !== "approved" &&
+        value.coachAccessStatus !== "demo")
+    )
+      return false;
+    profileKeys.push("coachDisplayName");
+  }
   return (
-    isRecord(value.profile) &&
-    hasExactKeys(value.profile, [
-      "slug",
-      "displayName",
-      "avatarUrl",
-      "coachPortraitUrl",
-    ]) &&
+    hasExactKeys(value.profile, profileKeys) &&
     isSlug(value.profile.slug) &&
     isName(value.profile.displayName) &&
     (value.profile.avatarUrl === null ||

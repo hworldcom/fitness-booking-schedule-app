@@ -3,12 +3,15 @@ import sharp from "sharp";
 import {
   COACH_BANNER_MAX_SOURCE_BYTES,
   COACH_BANNER_VARIANTS,
-  type CoachBannerVariant,
 } from "@/domain/coach-website";
+import { EVENT_PHOTO_SIZE } from "@/domain/event-photos";
 
 export class InvalidCoachBannerError extends Error {}
 
-export async function normalizeCoachBanner(input: Uint8Array) {
+async function normalizeImages<Variant extends string>(
+  input: Uint8Array,
+  variants: Readonly<Record<Variant, { width: number; height: number; maxBytes: number }>>,
+) {
   if (!input.byteLength || input.byteLength > COACH_BANNER_MAX_SOURCE_BYTES)
     throw new InvalidCoachBannerError();
   try {
@@ -31,11 +34,11 @@ export async function normalizeCoachBanner(input: Uint8Array) {
     )
       throw new InvalidCoachBannerError();
     const normalized = {} as Record<
-      CoachBannerVariant,
+      Variant,
       Uint8Array<ArrayBuffer>
     >;
-    for (const variant of ["card", "hero"] as const) {
-      const dimensions = COACH_BANNER_VARIANTS[variant];
+    for (const variant of Object.keys(variants) as Variant[]) {
+      const dimensions = variants[variant];
       const { data, info } = await source
         .clone()
         .rotate()
@@ -59,4 +62,13 @@ export async function normalizeCoachBanner(input: Uint8Array) {
     if (error instanceof InvalidCoachBannerError) throw error;
     throw new InvalidCoachBannerError();
   }
+}
+
+export function normalizeCoachBanner(input: Uint8Array) {
+  return normalizeImages(input, COACH_BANNER_VARIANTS);
+}
+
+export async function normalizeEventPhoto(input: Uint8Array) {
+  const { photo } = await normalizeImages(input, { photo: EVENT_PHOTO_SIZE });
+  return photo;
 }

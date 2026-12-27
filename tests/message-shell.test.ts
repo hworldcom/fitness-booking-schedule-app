@@ -54,7 +54,7 @@ test("coach-capable message accounts default to athlete view until a browser pre
     const html = render(actor(status));
     assert.match(html, /href="\/coach"/);
     assert.match(html, /aria-label="Back to My bookings"/);
-    assert.match(html, /Switch to community view/);
+    assert.match(html, />Switch to business<\/span>/);
     assert.match(html, /href="\/account"/);
     assert.match(html, /aria-label="Account menu for Message Athlete"/);
     assert.match(html, /href="\/sessions"/);

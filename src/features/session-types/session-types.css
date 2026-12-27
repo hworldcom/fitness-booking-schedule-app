@@ -509,6 +509,17 @@
   padding: 0;
   border: 0;
 }
+.session-type-fields.appointment-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.session-type-fields.appointment-details label {
+  align-content: start;
+  min-width: 0;
+}
+.appointment-details input[readonly] {
+  background: #f7f5fa;
+}
 .private-session-fields .private-session-venue {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
@@ -570,4 +581,12 @@
     flex-wrap: wrap;
     gap: 8px;
   }
+}
+
+.appointment-types-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
 }

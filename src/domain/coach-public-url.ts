@@ -1,3 +1,5 @@
+import { sessionUuid } from "./session-types";
+
 /** Public routing never accepts an email, private name, or arbitrary return URL. */
 export function publicCoachHandle(segment: string): string | null {
   // Next.js 16 supplies the leading at-sign as %40 in this dynamic param.
@@ -26,7 +28,11 @@ export function coachRedirectHref(path: string, query: PublicCoachQuery) {
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
     Number.isFinite(Date.parse(date)) &&
     new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
-  return `${path}${validDate ? `?date=${date}` : ""}${validDate || query.section === "private-schedule" ? "#private-schedule" : ""}`;
+  const search = new URLSearchParams();
+  if (validDate) search.set("date", date);
+  if (sessionUuid(query.session))
+    search.set("session", query.session.toLowerCase());
+  return `${path}${search.size ? `?${search}` : ""}${search.size || query.section === "private-schedule" ? "#private-schedule" : ""}`;
 }
 export type OwnedCoachPublicHandle = Readonly<{
   status: "ready";

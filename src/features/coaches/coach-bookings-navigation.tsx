@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { CalendarCheck, ClipboardList, UserPlus } from "lucide-react";
+import {
+  CalendarCheck,
+  ClipboardList,
+  Clock3,
+  List,
+  UserPlus,
+} from "lucide-react";
 import {
   coachBookingsHref,
   type CoachBookingsSection,
@@ -9,42 +15,62 @@ export function CoachBookingsNavigation({
   active,
   pendingCount,
   newBookingHref = coachBookingsHref("new-booking"),
+  allowManagement = true,
 }: {
   active: CoachBookingsSection;
   pendingCount: number | null;
   newBookingHref?: string;
+  allowManagement?: boolean;
 }) {
   return (
     <nav
       className="workspace-section-navigation"
-      aria-label="Bookings sections"
+      aria-label="Appointment sections"
     >
+      {allowManagement && (
+        <Link
+          href={coachBookingsHref("types")}
+          aria-current={active === "types" ? "page" : undefined}
+        >
+          <List size={16} aria-hidden="true" /> Appointment types
+        </Link>
+      )}
       <Link
         href={coachBookingsHref("sessions")}
         aria-current={active === "sessions" ? "page" : undefined}
       >
-        <CalendarCheck size={16} aria-hidden="true" /> Booked sessions
+        <CalendarCheck size={16} aria-hidden="true" /> Booked appointments
       </Link>
       <Link
         href={coachBookingsHref("requests")}
         aria-current={active === "requests" ? "page" : undefined}
         aria-label={
           pendingCount === null
-            ? "Booking requests, pending count unavailable"
-            : `Booking requests, ${pendingCount} pending`
+            ? "Appointment requests, pending count unavailable"
+            : `Appointment requests, ${pendingCount} pending`
         }
       >
-        <ClipboardList size={16} aria-hidden="true" /> Booking requests
+        <ClipboardList size={16} aria-hidden="true" /> Appointment requests
         <span className="workspace-section-count" aria-hidden="true">
           {pendingCount ?? "—"}
         </span>
       </Link>
-      <Link
-        href={newBookingHref}
-        aria-current={active === "new-booking" ? "page" : undefined}
-      >
-        <UserPlus size={16} aria-hidden="true" /> Schedule a client
-      </Link>
+      {allowManagement && (
+        <>
+          <Link
+            href={newBookingHref}
+            aria-current={active === "new-booking" ? "page" : undefined}
+          >
+            <UserPlus size={16} aria-hidden="true" /> Book a client
+          </Link>
+          <Link
+            href={coachBookingsHref("availability")}
+            aria-current={active === "availability" ? "page" : undefined}
+          >
+            <Clock3 size={16} aria-hidden="true" /> Availability
+          </Link>
+        </>
+      )}
     </nav>
   );
 }

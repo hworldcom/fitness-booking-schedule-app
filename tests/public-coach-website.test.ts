@@ -10,7 +10,6 @@ import {
 } from "@/domain/coach-website";
 import { publicCoachStartingRate } from "@/domain/coach-starting-rate";
 import { publicWebsiteIdentity } from "@/coaches/public-website";
-import { parsePublicReviewPage } from "@/features/coaches/website/public-website-model";
 import type { SessionType } from "@/domain/session-types";
 
 const content = {
@@ -45,20 +44,6 @@ const page = (
       ...options,
     }),
   );
-const review = {
-  rating: 5,
-  comment: "Public feedback",
-  attribution: "Consented athlete",
-  createdAt: "2026-10-18T12:00:00Z",
-  updatedAt: "2026-10-18T12:00:00Z",
-};
-const reviews = {
-  status: "ready",
-  summary: { count: 1, mean: 5, fictional: true },
-  reviews: [review],
-  nextCursor: null,
-} as const;
-
 test("explicit public social links and languages render only when supplied; legacy website links survive", () => {
   const html = page({
     state: {
@@ -139,16 +124,14 @@ test("training media stays within the About section with no separate media navig
   assert.match(html, /loading="lazy"/);
 });
 
-test("the public profile keeps schedule, sessions and reviews in the simplified layout", () => {
-  const html = page({ reviews });
+test("the public profile keeps schedule and sessions without reviews", () => {
+  const html = page();
   for (const text of [
     content.brandLabel,
     coach.bio,
     content.focusLabels[0],
     "Sessions start from",
     "45",
-    "Consented athlete",
-    "Fictional demo reviews",
   ])
     assert.ok(html.includes(text), text);
   assert.match(
@@ -157,7 +140,10 @@ test("the public profile keeps schedule, sessions and reviews in the simplified 
   );
   assert.match(html, /rel="noopener noreferrer"/);
   assert.equal((html.match(/id="private-schedule"/g) ?? []).length, 1);
-  assert.equal((html.match(/id="reviews"/g) ?? []).length, 1);
+  for (const markup of [html, page({ ownerPreview: true })]) {
+    assert.match(markup, /<h2>Training with /);
+    assert.doesNotMatch(markup, /id="reviews"|href="#reviews"|public reviews/i);
+  }
   for (const id of ["about", "services", "locations", "groups", "membership"]) {
     assert.ok(html.includes(`id="${id}"`), id);
   }
@@ -277,20 +263,35 @@ test("only actual active bookable types render with real duration; no default of
     color: "#61417b",
     defaultLocationId: null,
   } as SessionType;
-  const html = page({
-    catalog: {
-      enabled: true,
-      types: [
-        type,
-        { ...type, id: "hidden", name: "HiddenTypeCanary", bookable: false },
-        { ...type, id: "archived", name: "ArchivedTypeCanary", archived: true },
-      ],
-      locations: [],
+  const catalog = {
+    enabled: true,
+    types: [
+      type,
+      { ...type, id: "hidden", name: "HiddenTypeCanary", bookable: false },
+      { ...type, id: "archived", name: "ArchivedTypeCanary", archived: true },
+    ],
+    locations: [],
+  };
+  const html = page({ catalog });
+  assert.match(html, /Actual 75 minute session/);
+  assert.match(html, /75(?:<!-- -->)? min/);
+  assert.doesNotMatch(html, /HiddenTypeCanary|ArchivedTypeCanary/);
+  const serviceImage = (markup: string) => {
+    const services = markup.match(/<section id="services"[\s\S]*?<\/section>/)?.[0];
+    assert.ok(services);
+    assert.match(services, /<article class="explore-card">/);
+    assert.equal((services.match(/<img\b/g) ?? []).length, 1);
+    assert.match(services, /href="#private-schedule"/);
+    return services;
+  };
+  assert.match(serviceImage(html), /src="\/images\/default-appointment-cover.webp"/);
+  const withCover = page({
+    catalog,
+    appointmentCovers: {
+      [type.id]: { url: "/images/coach-appointment-cover.webp", width: 1200, height: 800 },
     },
   });
-  assert.match(html, /Actual 75 minute session/);
-  assert.match(html, /75/);
-  assert.doesNotMatch(html, /HiddenTypeCanary|ArchivedTypeCanary/);
+  assert.match(serviceImage(withCover), /src="\/images\/coach-appointment-cover.webp"/);
   assert.match(
     page({ catalog: { enabled: true, types: [], locations: [] } }),
     /No publicly bookable private sessions/,
@@ -301,52 +302,13 @@ test("only actual active bookable types render with real duration; no default of
   );
   assert.match(page(), /Session types are unavailable/);
 });
-test("review empty and failure anchors stay stable and self-profile never offers self messaging", () => {
-  const empty = page({
-    ownProfile: true,
-    reviews: {
-      ...reviews,
-      reviews: [],
-      summary: { count: 0, mean: null, fictional: false },
-    },
-  });
-  assert.match(empty, /id="reviews"/);
-  assert.match(empty, /No public reviews yet/);
-  assert.doesNotMatch(empty, /href="\/messages/);
-  assert.match(page(), /Reviews are unavailable/);
-  assert.match(page(), /Retry reviews/);
+test("event empty and failure states stay stable and self-profile never offers self messaging", () => {
+  assert.doesNotMatch(page({ ownProfile: true }), /href="\/messages/);
   assert.match(
     page({ groups: { status: "ready", sessions: [] } }),
     /No upcoming events/,
   );
   assert.match(page(), /couldn’t load this coach’s events/);
-});
-test("review response parser bounds pages and strips private identity even from malformed extra fields", () => {
-  const parsed = parsePublicReviewPage({
-    ...reviews,
-    reviews: [{ ...review, email: "private@example.test", avatar: "private" }],
-  });
-  assert.ok(parsed);
-  assert.doesNotMatch(JSON.stringify(parsed), /private/);
-  assert.equal(
-    parsePublicReviewPage({ ...reviews, reviews: Array(21).fill(review) }),
-    null,
-  );
-  assert.equal(
-    parsePublicReviewPage({ ...reviews, nextCursor: "javascript:bad" }),
-    null,
-  );
-  assert.equal(
-    parsePublicReviewPage({ ...reviews, reviews: [], nextCursor: "abc" }),
-    null,
-  );
-  assert.equal(
-    parsePublicReviewPage({
-      ...reviews,
-      summary: { count: 1, mean: 6, fictional: false },
-    }),
-    null,
-  );
 });
 
 test("Memberships links to the Membership placeholder without opening a signup", () => {

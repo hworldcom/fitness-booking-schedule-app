@@ -6,7 +6,7 @@ import { coachBookingsSection } from "@/domain/coach-bookings-navigation";
 import { CoachBookingsNavigation } from "@/features/coaches/coach-bookings-navigation";
 
 const occurrence = "20800000-0000-4000-8000-000000000001";
-test("Booked sessions is default; explicit sections and legacy occurrence links retain intent", () => {
+test("Booked appointments is the default and explicit sections and legacy occurrence links retain intent", () => {
   for (const value of [
     undefined,
     "",
@@ -16,14 +16,21 @@ test("Booked sessions is default; explicit sections and legacy occurrence links 
   ])
     assert.equal(coachBookingsSection(value), "sessions");
   assert.equal(coachBookingsSection("requests"), "requests");
+  assert.equal(coachBookingsSection("availability"), "availability");
   assert.equal(coachBookingsSection(undefined, occurrence), "requests");
   assert.equal(coachBookingsSection("sessions", occurrence), "sessions");
   for (const invalid of ["bad", [occurrence, occurrence], undefined])
     assert.equal(coachBookingsSection(undefined, invalid), "sessions");
 });
 
-test("Bookings tabs have ordered destinations, one current tab and truthful full/zero/unavailable counts", () => {
-  for (const active of ["sessions", "requests", "new-booking"] as const)
+test("Appointment tabs have ordered destinations, one current tab and truthful full/zero/unavailable counts", () => {
+  for (const active of [
+    "types",
+    "sessions",
+    "requests",
+    "new-booking",
+    "availability",
+  ] as const)
     for (const pendingCount of [72, 0, null]) {
       const html = renderToStaticMarkup(
         createElement(CoachBookingsNavigation, { active, pendingCount }),
@@ -31,16 +38,19 @@ test("Bookings tabs have ordered destinations, one current tab and truthful full
       assert.deepEqual(
         [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]),
         [
+          "/coach/session-types",
           "/coach?view=bookings",
           "/coach?view=bookings&amp;section=requests",
           "/coach/bookings/new",
+          "/coach?view=bookings&amp;section=availability",
         ],
       );
       assert.ok(
-        html.indexOf("Booked sessions") < html.indexOf("Booking requests"),
+        html.indexOf("Booked appointments") <
+          html.indexOf("Appointment requests"),
       );
       assert.ok(
-        html.indexOf("Booking requests") < html.indexOf("Schedule a client"),
+        html.indexOf("Appointment requests") < html.indexOf("Book a client"),
       );
       assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
       assert.ok(

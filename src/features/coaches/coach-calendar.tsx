@@ -10,11 +10,9 @@ import {
   CalendarDays,
   Clock3,
   MapPin,
-  Plus,
   UsersRound,
 } from "lucide-react";
 import {
-  addCalendarDays,
   calendarDate,
   calendarDates,
   calendarHref,
@@ -26,7 +24,6 @@ import {
   type CalendarItem,
   type CalendarSelection,
 } from "@/domain/coach-calendar";
-import { availabilityHref } from "./availability-editor-model";
 import { AvailabilityDialog } from "./availability-editor-controls";
 import {
   calendarDetailHref,
@@ -56,11 +53,7 @@ const timeLabel = (value: string) =>
     hourCycle: "h23",
   }).format(new Date(value));
 const kindLabel = (item: CalendarItem) =>
-  item.source === "group"
-    ? "Group"
-    : item.source === "booking"
-      ? "Private session"
-      : "Private availability";
+  item.source === "group" ? "Group" : "Appointment";
 const itemLabel = (item: CalendarItem, now: string) =>
   `${kindLabel(item)}: ${item.title}, ${dayLabel(calendarDate(item.startsAt))} ${calendarItemRange(item)}, ${item.venueName}, ${calendarStatusLabel(item, now)}${item.pendingCount ? `, ${item.pendingCount} pending requests` : ""}`;
 
@@ -184,13 +177,6 @@ function TimedCalendar({
               key={date}
               className={`coach-calendar-day-column${date === today ? " today" : ""}`}
             >
-              {data.mayEditAvailability && (
-                <Link
-                  className="coach-calendar-empty-date"
-                  href={availabilityHref(date)}
-                  aria-label={`Edit availability for ${dayLabel(date, true)}`}
-                />
-              )}
               {calendarLanes(
                 data.page.items.filter((item) =>
                   itemOnCalendarDate(item, date),
@@ -321,7 +307,6 @@ export function CoachCalendar({
       </section>
     );
   const today = calendarDate(data.page.now);
-  const throughHorizon = addCalendarDays(today, 29);
   const rangeTitle =
     selection.view === "month"
       ? new Intl.DateTimeFormat("en-GB", {
@@ -407,7 +392,7 @@ export function CoachCalendar({
               {type === "all"
                 ? "All sessions"
                 : type === "private"
-                  ? "Private"
+                  ? "Appointments"
                   : "Group"}
             </Link>
           ))}
@@ -462,7 +447,7 @@ export function CoachCalendar({
               value="1"
               defaultChecked={selection.history}
             />
-            Show cancelled / withdrawn
+            Show cancelled
           </label>
           <button className="coach-calendar-apply" type="submit">
             Apply filters
@@ -473,7 +458,7 @@ export function CoachCalendar({
         <p>
           <span className="coach-calendar-dot available" />
           Available <span className="coach-calendar-dot booking" />
-          Private session <span className="coach-calendar-dot group" />
+          Appointment <span className="coach-calendar-dot group" />
           Group
         </p>
       </div>
@@ -548,14 +533,6 @@ export function CoachCalendar({
                         >
                           {Number(date.slice(8))}
                         </Link>
-                        {data.mayEditAvailability && (
-                          <Link
-                            href={availabilityHref(date)}
-                            aria-label={`Edit availability for ${dayLabel(date, true)}`}
-                          >
-                            <Plus size={13} />
-                          </Link>
-                        )}
                       </header>
                       <div>
                         {day?.previews.map((item) => (
@@ -605,8 +582,8 @@ export function CoachCalendar({
                   {selection.view === "day" ? "Day agenda" : "Period agenda"}
                 </h3>
                 <p>
-                  {data.page.items.length} of {data.page.total} times and
-                  sessions shown
+                  {data.page.items.length} of {data.page.total} scheduled
+                  activities shown
                 </p>
               </div>
               <CalendarDays size={21} />
@@ -614,16 +591,8 @@ export function CoachCalendar({
             {data.page.total === 0 ? (
               <div className="coach-calendar-empty">
                 <CalendarDays size={28} />
-                <h3>No matching times or sessions</h3>
+                <h3>No scheduled activities match</h3>
                 <p>Try another period or change the filters.</p>
-                {data.mayEditAvailability && (
-                  <Link
-                    className="button secondary"
-                    href={availabilityHref(selection.date)}
-                  >
-                    Edit this date’s availability
-                  </Link>
-                )}
               </div>
             ) : (
               dates.map((date) => {
@@ -672,11 +641,6 @@ export function CoachCalendar({
           </section>
         </>
       )}
-      <p className="coach-calendar-horizon">
-        Private availability: {dayLabel(today)} through{" "}
-        {dayLabel(throughHorizon)}. Existing sessions and independently
-        scheduled groups can appear outside this window.
-      </p>
       {selected && (
         <AvailabilityDialog
           title={selected.title}
@@ -722,7 +686,7 @@ export function CoachCalendar({
               Date.parse(selected.endsAt) < Date.parse(data.page.now) && (
                 <p>
                   This booking remains Confirmed until you explicitly complete
-                  it in Bookings.
+                  it in Appointments.
                 </p>
               )}
           </div>
@@ -735,16 +699,10 @@ export function CoachCalendar({
                 ? "View group details"
                 : selected.source === "booking"
                   ? "View original booking"
-                  : "View booking requests"}
+                  : selected.source === "offering"
+                    ? "View appointment types"
+                    : "View appointment requests"}
             </Link>
-            {data.mayEditAvailability && selected.source === "availability" && (
-              <Link
-                className="button dark"
-                href={availabilityHref(calendarDate(selected.startsAt))}
-              >
-                Edit date hours
-              </Link>
-            )}
           </div>
         </AvailabilityDialog>
       )}

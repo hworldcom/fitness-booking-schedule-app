@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import {
   CalendarDays,
   ChevronDown,
@@ -10,10 +11,52 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { GroupAudience } from "@/domain/group-sessions";
-import type { ReactNode } from "react";
+import type { CoachBannerImage } from "@/domain/coach-website";
+import { useState, type ReactNode } from "react";
+import { DEFAULT_COVER_SLOGAN } from "./activity-cover";
+import "./activity-cover.css";
 import "./session-creation-layout.css";
 
 export type SessionCreationView = "edit" | "preview";
+
+export const ACTIVITY_PREVIEW_COVER: CoachBannerImage = {
+  url: "/images/default-activity-preview.webp",
+  width: 1200,
+  height: 800,
+};
+
+export function ActivityPriceChoice({
+  paid,
+  onChange,
+}: {
+  paid: boolean;
+  onChange: (paid: boolean) => void;
+}) {
+  return (
+    <div
+      className="activity-price-options"
+      role="group"
+      aria-label="Price type"
+    >
+      <button
+        type="button"
+        className="button secondary"
+        aria-pressed={!paid}
+        onClick={() => onChange(false)}
+      >
+        Free
+      </button>
+      <button
+        type="button"
+        className="button secondary"
+        aria-pressed={paid}
+        onClick={() => onChange(true)}
+      >
+        Paid
+      </button>
+    </div>
+  );
+}
 
 export function SessionCreationViewSwitch({
   view,
@@ -75,6 +118,9 @@ export function SessionCreationDisclosure({
       className="session-creation-disclosure"
       data-compact={compact || undefined}
       open={open}
+      onInvalidCapture={(event) => {
+        event.currentTarget.open = true;
+      }}
     >
       <summary>
         <Icon size={20} aria-hidden="true" />
@@ -101,7 +147,7 @@ export function SessionCreationControls({
   audience = "everyone",
   onAudienceChange,
 }: {
-  format: "group" | "private";
+  format: "class" | "event" | "private";
   locked?: boolean;
   hasChanges?: boolean;
   showFormats?: boolean;
@@ -133,10 +179,11 @@ export function SessionCreationControls({
         <nav className="session-creation-formats" aria-label="Session format">
           {(
             [
-              ["group", "Event", "/coach/events/new?kind=event", CalendarDays],
+              ["class", "Class", "/coach/events/new?kind=class", UsersRound],
+              ["event", "Event", "/coach/events/new?kind=event", CalendarDays],
               [
                 "private",
-                "Private",
+                "Appointment",
                 "/coach/session-types?create=private",
                 UserRound,
               ],
@@ -253,7 +300,13 @@ export function SessionCreationPreview({
   description,
   venue,
   timing,
+  price,
+  capacity,
   booking,
+  cover,
+  fallbackCover,
+  coverAction,
+  photoControls,
   children,
 }: {
   id?: string;
@@ -262,9 +315,17 @@ export function SessionCreationPreview({
   description: string;
   venue?: string;
   timing?: string;
+  price?: string;
+  capacity?: string;
   booking?: string;
+  cover?: CoachBannerImage;
+  fallbackCover?: CoachBannerImage;
+  coverAction?: ReactNode;
+  photoControls?: ReactNode;
   children?: ReactNode;
 }) {
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string>();
+  const image = cover && cover.url !== failedCoverUrl ? cover : fallbackCover;
   return (
     <aside
       id={id}
@@ -273,13 +334,42 @@ export function SessionCreationPreview({
     >
       <h2>Booking page preview</h2>
       <div className="session-creation-preview-card">
-        <div className="session-creation-preview-cover">
+        <div
+          className="session-creation-preview-cover"
+          data-photo={image ? true : undefined}
+        >
+          {image && (
+            <div className="session-creation-preview-photo">
+              <Image
+                key={image.url}
+                src={image.url}
+                width={image.width}
+                height={image.height}
+                unoptimized
+                alt=""
+                onError={
+                  image === cover
+                    ? () => setFailedCoverUrl(image.url)
+                    : undefined
+                }
+              />
+              {image === fallbackCover && (
+                <span className="activity-cover-slogan">
+                  {DEFAULT_COVER_SLOGAN}
+                </span>
+              )}
+              {coverAction}
+            </div>
+          )}
+          {photoControls}
           <span>{kind}</span>
           <h3>{title.trim() || `Untitled ${kind.toLowerCase()}`}</h3>
         </div>
         <div className="session-creation-preview-details">
           {venue && <p className="session-creation-preview-venue">{venue}</p>}
           {timing && <p>{timing}</p>}
+          {price && <p>{price}</p>}
+          {capacity && <p>{capacity}</p>}
           {booking && <p>{booking}</p>}
           {description.trim() && (
             <p className="session-creation-preview-description">

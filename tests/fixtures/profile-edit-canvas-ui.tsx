@@ -79,12 +79,6 @@ function Canvas() {
                     banner: null,
                   },
                 },
-                reviews: {
-                  status: "ready",
-                  summary: { count: 0, mean: null, fictional: true },
-                  reviews: [],
-                  nextCursor: null,
-                },
                 groups: { status: "ready", sessions: [] },
                 marketplace: (
                   <CoachMarketplace

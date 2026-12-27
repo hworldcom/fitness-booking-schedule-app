@@ -151,6 +151,35 @@ test("actor responses accept only the bounded public shape", () => {
   assert.equal(isActorSnapshot({ status: "authorized" }), false);
 });
 
+test("actor responses accept a coaching display name only for eligible coaches", () => {
+  const actor = {
+    status: "authorized",
+    profile: {
+      slug: "daniel-park",
+      displayName: "Daniel Park",
+      avatarUrl: null,
+      coachPortraitUrl: "/images/coaches/daniel-park.webp",
+      coachDisplayName: "Park Strength",
+    },
+    demoRun: { slug: "local-foundation-2030", name: "Local foundation run" },
+    role: "member",
+    coachAccessStatus: "approved",
+  };
+  assert.equal(isActorSnapshot(actor), true);
+  assert.equal(isActorSnapshot({ ...actor, coachAccessStatus: "demo" }), true);
+  assert.equal(
+    isActorSnapshot({ ...actor, coachAccessStatus: "pending" }),
+    false,
+  );
+  assert.equal(
+    isActorSnapshot({
+      ...actor,
+      profile: { ...actor.profile, coachDisplayName: "" },
+    }),
+    false,
+  );
+});
+
 test("return destinations preserve safe internal state and reject redirects", () => {
   const origin = "http://localhost:3100";
   assert.equal(safeReturnTo(undefined, origin), "/");

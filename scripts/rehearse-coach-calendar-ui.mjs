@@ -39,6 +39,10 @@ await symlink(
   "dir",
 );
 await writeFile(
+  path.join(checkout, "next.config.mjs"),
+  "export default { webpack(config) { config.cache = false; return config; } };\n",
+);
+await writeFile(
   path.join(checkout, "src/app/coach/page.tsx"),
   `import {CoachCalendarHarness} from "../../tests-fixtures/coach-calendar-harness";
 export default async function Page({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {return <CoachCalendarHarness params={await searchParams}/>;}`,
@@ -238,6 +242,11 @@ try {
       .filter({ hasText: "Ready" })
       .waitFor();
   };
+  const openAvailability = async () => {
+    await page.goto(base + "/coach?view=bookings&section=availability");
+    await page.getByTestId("fixture-ready").filter({ hasText: "Ready" }).waitFor();
+    await page.getByRole("heading", { name: "Availability", exact: true }).waitFor();
+  };
   const views = () =>
     page.getByRole("navigation", { name: "Calendar views", exact: true });
   const types = () =>
@@ -332,9 +341,26 @@ try {
   );
   await page.goBack();
   await page.waitForURL((url) => !url.searchParams.has("type"));
-  await agenda().locator(".coach-calendar-item.availability").first().waitFor();
+  await agenda().locator(".coach-calendar-item.booking").first().waitFor();
+  assert.equal(await agenda().locator(".coach-calendar-item.availability").count(), 0);
+  const datedOffer = agenda().getByRole("button", {
+    name: /Appointment: Dated private pads/,
+  });
+  await datedOffer.press("Enter");
+  const offeredDetails = page.getByRole("dialog", {
+    name: "Dated private pads",
+  });
+  await offeredDetails.getByText(/Appointment · Available/).waitFor();
+  assert.equal(
+    await offeredDetails
+      .getByRole("link", { name: "View appointment types" })
+      .getAttribute("href"),
+    "/coach/session-types",
+  );
+  await page.keyboard.press("Escape");
+  await datedOffer.waitFor();
   record(
-    "Week default, mixed states and canonical type filtering/browser Back",
+    "Week default, mixed states, unbooked private offering details and canonical type filtering/browser Back",
   );
 
   await views().getByRole("link", { name: "Month", exact: true }).click();
@@ -373,7 +399,7 @@ try {
       .click();
   assert.match(
     await agenda().locator("header p").first().textContent(),
-    /^(\d+) of \1 times/,
+    /^(\d+) of \1 scheduled activities/,
   );
   await day.getByRole("link", { name: /Show all 6 items/ }).click();
   await page.waitForURL(/calendarView=day/);
@@ -398,19 +424,19 @@ try {
   await page
     .getByLabel("Calendar venue", { exact: true })
     .selectOption("60000000-0000-4000-8000-000000000003");
-  await page.getByLabel("Show cancelled / withdrawn", { exact: true }).check();
+  await page.getByLabel("Show cancelled", { exact: true }).check();
   await page
     .getByRole("button", { name: "Apply filters", exact: true })
     .click();
   await page.waitForURL(/history=1/);
   await agenda()
-    .getByRole("button", { name: /Private session:.*Confirmed/ })
+    .getByRole("button", { name: /Appointment:.*Confirmed/ })
     .waitFor();
   await agenda()
-    .getByRole("button", { name: /Private session:.*Cancelled/ })
+    .getByRole("button", { name: /Appointment:.*Cancelled/ })
     .waitFor();
   await agenda()
-    .getByRole("button", { name: /Private session:.*Confirmed/ })
+    .getByRole("button", { name: /Appointment:.*Confirmed/ })
     .click();
   const dialog = page.getByRole("dialog");
   await dialog
@@ -488,7 +514,7 @@ try {
     await page.goto(`${base}${ownerHref}`);
     await page
       .getByRole("heading", {
-        name: "This coach event is not available to this account",
+        name: "This session is not available to this account",
         exact: true,
       })
       .waitFor();
@@ -528,7 +554,7 @@ try {
   await page.goto(`${base}${ownerHref}`);
   await page
     .getByRole("heading", {
-      name: "Coach Events could not be verified",
+      name: "Activities could not be verified",
       exact: true,
     })
     .waitFor();
@@ -537,7 +563,9 @@ try {
     0,
   );
   await cookie("fault", "none");
-  await page.getByRole("link", { name: "Reload Events", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Reload Activities", exact: true })
+    .click();
   await page
     .getByRole("heading", { name: "Winter technical workshop", exact: true })
     .waitFor();
@@ -605,20 +633,13 @@ try {
     "unavailable page preserves loaded data; changed-page version requires reload; revoked access clears the calendar",
   );
 
-  await open();
-  await page
-    .getByRole("navigation", { name: "Schedule sections", exact: true })
-    .getByRole("link", { name: "Availability", exact: true })
-    .click();
-  await page
-    .getByRole("heading", { name: "Availability", exact: true })
-    .waitFor();
+  await openAvailability();
   await page
     .getByLabel("Monday range 1 end", { exact: true })
     .selectOption("13:00");
   const calendar = page
-    .getByRole("navigation", { name: "Schedule sections", exact: true })
-    .getByRole("link", { name: "Schedule", exact: true });
+    .getByRole("navigation", { name: "Main navigation", exact: true })
+    .getByRole("link", { name: "Calendar", exact: true });
   await calendar.click();
   await page
     .getByRole("dialog")
@@ -640,14 +661,7 @@ try {
 
   for (const width of [1440, 375, 430]) {
     await page.setViewportSize({ width, height: 1000 });
-    await open();
-    await page
-      .getByRole("navigation", { name: "Schedule sections", exact: true })
-      .getByRole("link", { name: "Availability", exact: true })
-      .click();
-    await page
-      .getByRole("heading", { name: "Availability", exact: true })
-      .waitFor();
+    await openAvailability();
     await page
       .getByLabel("Monday range 1 end", { exact: true })
       .selectOption("13:00");
@@ -773,9 +787,10 @@ try {
       path: path.join(output, `mobile-${width}-month.png`),
       fullPage: true,
     });
-    await agenda().getByRole("button").first().focus();
-    await page.keyboard.press("Enter");
-    await page.getByRole("dialog").waitFor();
+    await agenda()
+      .getByRole("button", { name: /Appointment: Dated private pads/ })
+      .press("Enter");
+    await page.getByRole("dialog", { name: "Dated private pads" }).waitFor();
     for (let n = 0; n < 5; n++) {
       await page.keyboard.press("Tab");
       assert.equal(
@@ -796,26 +811,21 @@ try {
     await page.setViewportSize({ width, height: 1040 });
     await open();
     assert.equal(await page.locator(".coach-calendar-feedback").count(), 0);
-    if (width === 1440) {
-      assert.ok(
-        (await page
-          .getByRole("link", { name: /Edit availability for/ })
-          .count()) > 0,
-      );
-    }
+    assert.equal(
+      await page.getByRole("link", { name: /Edit availability for/ }).count(),
+      0,
+    );
     await open("&historyOnly=1");
     const notice = page.locator(".coach-calendar-feedback");
     assert.equal(
       await notice.count(),
       0,
-      "Private approved coaches retain availability editing",
+      "Private approved coaches can still see their scheduled activities",
     );
-    if (width === 1440)
-      assert.ok(
-        (await page
-          .getByRole("link", { name: /Edit availability for/ })
-          .count()) > 0,
-      );
+    assert.equal(
+      await page.getByRole("link", { name: /Edit availability for/ }).count(),
+      0,
+    );
     assert.ok((await agenda().getByRole("button").count()) > 0);
     assert.equal(
       await page.evaluate(

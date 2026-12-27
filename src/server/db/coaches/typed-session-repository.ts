@@ -13,7 +13,10 @@ import type {
   CoachSessionCommand,
   SessionBookingDetail,
 } from "@/domain/typed-sessions";
-import { sessionUuid } from "@/domain/session-types";
+import {
+  isQuarterHourSessionDuration,
+  sessionUuid,
+} from "@/domain/session-types";
 import { sessionMutationError } from "./session-type-repository";
 
 export async function typedSessionWeekRecord(
@@ -76,7 +79,7 @@ export async function typedSessionTimesRecord(
           !t ||
           !Number.isFinite(Date.parse(t.startsAt)) ||
           !Number.isFinite(Date.parse(t.endsAt)) ||
-          ![60, 75, 90].includes(
+          !isQuarterHourSessionDuration(
             (Date.parse(t.endsAt) - Date.parse(t.startsAt)) / 60000,
           ),
       )

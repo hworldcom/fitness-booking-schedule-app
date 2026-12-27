@@ -2,7 +2,14 @@
 import Link from "next/link";
 import { COACH_CALENDAR_HREF } from "@/domain/coach-workspace";
 import { coachEventHref } from "@/features/coach-events/contract";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import type {
   AvailabilityEditorActions,
   AvailabilityEditorData,
@@ -17,38 +24,55 @@ import {
   Copy,
   Plus,
   Save,
-  X,
 } from "lucide-react";
-import {
-  expandAvailabilityRanges,
-  isAvailabilityDate,
-  type AvailabilityDate,
-  type EffectiveAvailabilityCommand,
-  type EffectiveAvailabilityPolicy,
-  type EffectiveAvailabilityResult,
+import type {
+  AvailabilityHour,
+  EffectiveAvailabilityCommand,
+  EffectiveAvailabilityPolicy,
+  EffectiveAvailabilityResult,
 } from "@/domain/effective-availability";
 import {
   AVAILABILITY_DAYS,
   applyAvailabilityCommand,
   availabilityHref,
   availabilityMonth,
+  expandDateOverrideRanges,
   rangesFromHours,
   weeklyHours,
   weeklyRanges,
   copyAvailabilityDay,
   type AvailabilityRange,
+  type DateOverrideRange,
   type WeeklyRangeDraft,
 } from "./availability-editor-model";
 import {
   AvailabilityDialog,
   AvailabilityRanges,
 } from "./availability-editor-controls";
+import {
+  AvailabilityOverrideDialog,
+  overrideModes,
+  overrideRangeLabel,
+} from "./availability-override-dialog";
 import "./availability-editor.css";
 
-type SavedProjection = Extract<
+export type SavedAvailability = Extract<
   EffectiveAvailabilityResult,
   { outcome: "saved" }
 >;
+type AvailabilityTab = "weekly" | "dates";
+
+function describeOverrideHours(
+  hours: readonly AvailabilityHour[],
+  locations: AvailabilityEditorData["locations"],
+) {
+  return rangesFromHours(hours)
+    .map(
+      (range) =>
+        `${range.startTime}–${range.endTime} · ${locations.find(({ id }) => id === range.locationId)?.publicName ?? "Inactive venue"}`,
+    )
+    .join("; ");
+}
 const timeLabel = (value: string) =>
   new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Berlin",
@@ -80,11 +104,11 @@ const signature = (
     .sort()
     .join(";");
 
-function RetainedSessions({
+export function RetainedSessions({
   result,
   preview = true,
 }: {
-  result: SavedProjection;
+  result: SavedAvailability;
   preview?: boolean;
 }) {
   return (
@@ -151,11 +175,17 @@ export function AvailabilityEditor({
   initial,
   initialDate,
   initialTab = "weekly",
+  embedded = false,
+  onEditingChange,
+  onSaved,
   actions,
 }: {
   initial: AvailabilityEditorData;
   initialDate: string;
-  initialTab?: "weekly" | "dates";
+  initialTab?: AvailabilityTab;
+  embedded?: boolean;
+  onEditingChange?: (state: "clean" | "dirty" | "busy") => void;
+  onSaved?: (result: SavedAvailability) => void;
   actions: AvailabilityEditorActions;
 }) {
   const [data, setData] = useState<AvailabilityEditorData | null>(initial);
@@ -166,24 +196,19 @@ export function AvailabilityEditor({
     weeklyRanges(initial.policy.weeklyHours),
   );
   const weekStash = useRef<WeeklyRangeDraft>(week);
-  const [tab, setTab] = useState<"weekly" | "dates">(initialTab);
-  const existing = initial.policy.dates.find((d) => d.date === initialDate);
-  const weekday = (new Date(`${initialDate}T12:00:00Z`).getUTCDay() + 6) % 7;
-  const [dates, setDates] = useState<readonly string[]>([initialDate]);
-  const [nextDate, setNextDate] = useState(initialDate);
-  const [mode, setMode] = useState<AvailabilityDate["mode"]>(
-    existing?.mode ?? "unavailable",
-  );
-  const [ranges, setRanges] = useState<readonly AvailabilityRange[]>(() =>
-    rangesFromHours(
-      existing?.hours.length
-        ? existing.hours
-        : initial.policy.weeklyHours.filter(
-            (h) => h.isoWeekday === weekday + 1,
-          ),
-    ),
-  );
-  const [dateTouched, setDateTouched] = useState(false);
+  const [tab, setTab] = useState<AvailabilityTab>(initialTab);
+  const tabId = useId();
+  const weeklyTab = useRef<HTMLButtonElement>(null);
+  const datesTab = useRef<HTMLButtonElement>(null);
+  const addOverride = useRef<HTMLButtonElement>(null);
+  const scrollPanel = useRef<HTMLFieldSetElement>(null);
+  const [overrideDrafts, setOverrideDrafts] = useState<
+    readonly DateOverrideRange[]
+  >([]);
+  const [overrideEditor, setOverrideEditor] = useState<{
+    range?: DateOverrideRange;
+    replaces?: string;
+  } | null>(null);
   const [busy, setBusy] = useState<"save" | "load" | null>(null);
   const [message, setMessage] = useState<{
     kind: "error" | "success";
@@ -193,7 +218,9 @@ export function AvailabilityEditor({
     source: number;
     targets: readonly number[];
   } | null>(null);
-  const [savedImpact, setSavedImpact] = useState<SavedProjection | null>(null);
+  const [savedImpact, setSavedImpact] = useState<SavedAvailability | null>(
+    null,
+  );
   const [uncertain, setUncertain] =
     useState<EffectiveAvailabilityCommand | null>(null);
   const [navigation, setNavigation] = useState<(() => void) | null>(null);
@@ -203,41 +230,71 @@ export function AvailabilityEditor({
   const [reloadRequired, setReloadRequired] = useState(false);
   const month = availabilityMonth(initialDate);
   let weekDirty = true;
-  let hourCount = 0;
+  let hourCount: number | null = null;
   try {
     const hours = weeklyHours(week);
     weekDirty = signature(hours) !== signature(policy.weeklyHours);
     hourCount = hours.length;
   } catch {}
-  let dateDirty = dateTouched;
-  if (dateTouched) {
-    try {
-      const hours = mode === "custom" ? expandAvailabilityRanges(ranges) : [];
-      dateDirty = dates.some((date) => {
-        const old = policy.dates.find((d) => d.date === date);
-        return mode === "weekly"
-          ? !!old
-          : !old ||
-              old.mode !== mode ||
-              signature(old.hours) !== signature(hours);
-      });
-    } catch {}
-  }
-  const dirty = weekDirty || dateDirty || !!uncertain;
+  const today = data?.today ?? initial.today;
+  const dateCount = expandDateOverrideRanges(overrideDrafts, today).length;
+  const firstOverride = dateCount > 0 ? overrideDrafts[0] : undefined;
+  const remainingRanges = overrideDrafts.length - 1;
+  const dirty = weekDirty || dateCount > 0 || !!uncertain;
   const dirtyRef = useRef(dirty);
   useEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
+  useEffect(() => {
+    onEditingChange?.(busy ? "busy" : dirty ? "dirty" : "clean");
+  }, [busy, dirty, onEditingChange]);
   const disabled = !!busy || !!uncertain || !data;
-  const past = dates.some((date) => date < (data?.today ?? initial.today));
+
+  function panelProps(section: AvailabilityTab) {
+    return embedded
+      ? {
+          id: `${tabId}-${section}-panel`,
+          role: "tabpanel" as const,
+          "aria-labelledby": `${tabId}-${section}-tab`,
+          tabIndex: 0,
+        }
+      : {};
+  }
+
+  function selectTab(next: AvailabilityTab) {
+    if (next !== tab && scrollPanel.current) scrollPanel.current.scrollTop = 0;
+    setTab(next);
+  }
+
+  function moveTabFocus(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    let next: AvailabilityTab;
+    switch (event.key) {
+      case "ArrowLeft":
+      case "ArrowRight":
+        next = tab === "weekly" ? "dates" : "weekly";
+        break;
+      case "Home":
+        next = "weekly";
+        break;
+      case "End":
+        next = "dates";
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    selectTab(next);
+    (next === "weekly" ? weeklyTab : datesTab).current?.focus();
+  }
 
   const clearAccess = useCallback(() => {
     setData(null);
     setPolicy({ revision: 0, weeklyHours: [], dates: [] });
     setWeek(AVAILABILITY_DAYS.map(() => []));
     weekStash.current = AVAILABILITY_DAYS.map(() => []);
-    setRanges([]);
-    setDates([]);
+    setOverrideDrafts([]);
+    setOverrideEditor(null);
     setUncertain(null);
     setSavedImpact(null);
     setMessage(null);
@@ -249,6 +306,17 @@ export function AvailabilityEditor({
     if (busy) return;
     if (dirtyRef.current && !bypass.current) setNavigation(() => action);
     else action();
+  }
+  function overrideLink(
+    date: string,
+    label: string,
+    children: React.ReactNode,
+  ) {
+    return (
+      <Link aria-label={label} href={availabilityHref(date)}>
+        {children}
+      </Link>
+    );
   }
   useEffect(() => {
     function unload(e: BeforeUnloadEvent) {
@@ -347,17 +415,26 @@ export function AvailabilityEditor({
     const savedWeek = weeklyRanges(next.weeklyHours);
     weekStash.current = savedWeek;
     setWeek(savedWeek);
-    const entry = next.dates.find((d) => d.date === initialDate);
-    setDates([initialDate]);
-    setMode(entry?.mode ?? "unavailable");
-    setRanges(
-      rangesFromHours(
-        entry?.hours.length
-          ? entry.hours
-          : next.weeklyHours.filter((h) => h.isoWeekday === weekday + 1),
+    setOverrideDrafts([]);
+    setOverrideEditor(null);
+    clearFeedback();
+  }
+  function stageOverride(range: DateOverrideRange) {
+    const next = [
+      ...overrideDrafts.filter(
+        (draft) => draft.from !== overrideEditor?.replaces,
       ),
-    );
-    setDateTouched(false);
+      range,
+    ].sort((a, b) => a.from.localeCompare(b.from));
+    try {
+      expandDateOverrideRanges(next, today);
+    } catch (error) {
+      return error instanceof Error
+        ? error.message
+        : "Check the override dates.";
+    }
+    setOverrideDrafts(next);
+    setOverrideEditor(null);
     clearFeedback();
   }
   async function reload() {
@@ -386,29 +463,23 @@ export function AvailabilityEditor({
     }
   }
   function command(): EffectiveAvailabilityCommand {
-    if (tab === "weekly")
-      return {
-        kind: "weekly",
-        operationId: crypto.randomUUID(),
-        expectedRevision: policy.revision,
-        hours: weeklyHours(week),
-      };
-    if (!dates.length || dates.length > 31 || past)
-      throw new Error("Choose 1–31 dates from today onwards.");
-    const hours = mode === "custom" ? expandAvailabilityRanges(ranges) : [];
-    if (mode === "custom" && !hours.length)
-      throw new Error("Add at least one range for custom hours.");
-    return {
-      kind: "dates",
+    const operation = {
       operationId: crypto.randomUUID(),
       expectedRevision: policy.revision,
-      dates: dates.map((date) => ({ date, mode, hours })),
     };
+    const dates = expandDateOverrideRanges(overrideDrafts, today);
+    if (weekDirty) {
+      const hours = weeklyHours(week);
+      return dates.length
+        ? { ...operation, kind: "combined", hours, dates }
+        : { ...operation, kind: "weekly", hours };
+    }
+    if (!dates.length) throw new Error("Add an override before saving.");
+    return { ...operation, kind: "dates", dates };
   }
   function saveCurrent() {
     if (!data || busy || uncertain) return;
     setSavedImpact(null);
-    if (tab === "dates") setDateTouched(true);
     try {
       void save(command());
     } catch (error) {
@@ -447,11 +518,14 @@ export function AvailabilityEditor({
           response.result.revision,
         );
         setPolicy(updated);
-        if (next.kind === "weekly")
+        if (next.kind !== "dates") {
           weekStash.current = weeklyRanges(updated.weeklyHours);
+        }
+        if (next.kind !== "weekly") {
+          setOverrideDrafts([]);
+        }
         setLatestRevision((known) => Math.max(known, updated.revision));
         setUncertain(null);
-        setDateTouched(false);
         setSavedImpact(response.result);
         setMessage({
           kind: "success",
@@ -465,6 +539,8 @@ export function AvailabilityEditor({
           queueMicrotask(() => {
             bypass.current = false;
           });
+        } else {
+          onSaved?.(response.result);
         }
       }
     } catch {
@@ -497,35 +573,57 @@ export function AvailabilityEditor({
       aria-label="Availability editor"
       aria-busy={!!busy}
     >
-      <header className="availability-heading">
-        <div>
-          <span className="eyebrow">YOUR SCHEDULE</span>
-          <h2>Availability</h2>
-          <p>Set your usual week. Make room for the exceptions.</p>
-        </div>
+      <header
+        className={
+          embedded ? "availability-heading is-embedded" : "availability-heading"
+        }
+      >
+        {embedded ? (
+          <p>
+            Saving availability updates the schedule for all your recurring
+            appointments.
+          </p>
+        ) : (
+          <div>
+            <span className="eyebrow">YOUR SCHEDULE</span>
+            <h2>Availability</h2>
+            <p>Set your usual week. Make room for the exceptions.</p>
+          </div>
+        )}
         <span className="availability-timezone">
           <Clock3 size={15} /> Europe/Berlin
         </span>
       </header>
       <div className="availability-toolbar">
         <div
-          className="workspace-section-navigation availability-tabs"
+          className={
+            embedded
+              ? "availability-tabs availability-drawer-tabs"
+              : "workspace-section-navigation availability-tabs"
+          }
+          role={embedded ? "tablist" : undefined}
           aria-label="Availability sections"
         >
           {(["weekly", "dates"] as const).map((t) => (
             <button
               key={t}
+              ref={t === "weekly" ? weeklyTab : datesTab}
               type="button"
-              aria-pressed={tab === t}
-              onClick={() =>
-                tab !== t &&
-                requestNavigation(() => {
-                  setTab(t);
-                  clearFeedback();
-                })
-              }
+              role={embedded ? "tab" : undefined}
+              id={embedded ? `${tabId}-${t}-tab` : undefined}
+              tabIndex={embedded ? (tab === t ? 0 : -1) : undefined}
+              aria-selected={embedded ? tab === t : undefined}
+              aria-controls={embedded ? `${tabId}-${t}-panel` : undefined}
+              aria-pressed={embedded ? undefined : tab === t}
+              disabled={!!busy}
+              onClick={() => selectTab(t)}
+              onKeyDown={embedded ? moveTabFocus : undefined}
             >
-              {t === "weekly" ? "Weekly hours" : "Date overrides"}
+              {t === "weekly"
+                ? embedded
+                  ? "Schedule"
+                  : "Weekly hours"
+                : "Date overrides"}
             </button>
           ))}
         </div>
@@ -567,14 +665,19 @@ export function AvailabilityEditor({
           </button>
         </div>
       )}
-      <fieldset disabled={disabled} className="availability-fields">
+      <fieldset
+        ref={embedded ? scrollPanel : undefined}
+        disabled={disabled}
+        className="availability-fields"
+      >
         {tab === "weekly" ? (
-          <div className="availability-week-card">
+          <div className="availability-week-card" {...panelProps("weekly")}>
             <div className="availability-card-intro">
               <h3>Your normal week</h3>
               <p>
-                Each range creates one-hour private-session times at its
-                selected venue.
+                {embedded
+                  ? "Choose the days, hours and venues clients can book."
+                  : "Each range creates one-hour private-session times at its selected venue."}
               </p>
             </div>
             {AVAILABILITY_DAYS.map((day, i) => (
@@ -646,241 +749,249 @@ export function AvailabilityEditor({
             ))}
           </div>
         ) : (
-          <div className="availability-date-layout">
+          embedded && <div {...panelProps("weekly")} hidden />
+        )}
+        {tab === "dates" ? (
+          <div
+            className={embedded ? undefined : "availability-date-layout"}
+            {...panelProps("dates")}
+          >
             <div className="availability-date-card">
-              <div className="availability-card-intro">
-                <h3>Make an exception</h3>
-                <p>
-                  Replaces the entire date across every venue. Your normal week
-                  stays unchanged.
-                </p>
-              </div>
-              <label className="availability-label">
-                Choose a date
-                <input
-                  type="date"
-                  value={nextDate}
-                  min={data.today}
-                  onChange={(e) => setNextDate(e.target.value)}
-                />
-              </label>
+              {!embedded && (
+                <div className="availability-card-intro">
+                  <h3>Make an exception</h3>
+                  <p>Set different hours or take days off across all venues.</p>
+                </div>
+              )}
               <button
                 type="button"
-                className="availability-text-button"
-                disabled={
-                  dates.length >= 31 ||
-                  !isAvailabilityDate(nextDate) ||
-                  nextDate < data.today ||
-                  dates.includes(nextDate)
+                ref={addOverride}
+                className={
+                  embedded
+                    ? "button secondary availability-add-exception"
+                    : "availability-text-button"
                 }
-                onClick={() => {
-                  setDates([...dates, nextDate].sort());
-                  setDateTouched(true);
-                  clearFeedback();
-                }}
+                onClick={() => setOverrideEditor({})}
               >
-                <Plus size={15} /> Add to selected dates
+                <Plus size={15} aria-hidden="true" />{" "}
+                {embedded ? "Add exception" : "Add"}
               </button>
-              <div
-                className="availability-date-chips"
-                aria-label="Selected dates"
-              >
-                {dates.map((date) => (
-                  <span key={date}>
-                    {dateLabel(date)}
-                    <button
-                      type="button"
-                      className="availability-icon"
-                      aria-label={`Remove ${date}`}
-                      onClick={() => {
-                        setDates(dates.filter((d) => d !== date));
-                        setDateTouched(true);
-                      }}
-                    >
-                      <X size={13} />
-                    </button>
-                  </span>
-                ))}
-              </div>
-              {past && (
-                <p className="availability-notice">
-                  Past dates are read-only. Select today or a future date to
-                  save.
+              {embedded && overrideDrafts.length === 0 && (
+                <p className="availability-empty-draft">
+                  No exceptions added yet.
                 </p>
               )}
-              <fieldset className="availability-modes" disabled={past}>
-                <legend>Availability for selected dates</legend>
-                {(
-                  [
-                    [
-                      "unavailable",
-                      "All day unavailable",
-                      "Take a day off across all venues.",
-                    ],
-                    [
-                      "custom",
-                      "Custom hours",
-                      "Use different hours or venues.",
-                    ],
-                    [
-                      "weekly",
-                      "Use normal week",
-                      "Remove overrides and restore eligible weekly hours.",
-                    ],
-                  ] as const
-                ).map(([value, label, help]) => (
-                  <label key={value}>
-                    <input
-                      type="radio"
-                      name="availability-mode"
-                      value={value}
-                      checked={mode === value}
-                      onChange={() => {
-                        setMode(value);
-                        setDateTouched(true);
-                        clearFeedback();
-                      }}
-                    />
-                    <span>
-                      <strong>{label}</strong>
-                      <small>{help}</small>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              {mode === "custom" && (
-                <AvailabilityRanges
-                  label="Date override"
-                  ranges={ranges}
-                  locations={data.locations}
-                  disabled={disabled || past}
-                  onChange={(r) => {
-                    setRanges(r);
-                    setDateTouched(true);
-                    clearFeedback();
-                  }}
-                />
-              )}
-              {mode === "weekly" && (
-                <div className="availability-normal-preview">
-                  <strong>Current weekly hours</strong>
-                  {dates.map((date) => {
-                    const day =
-                      (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
+              {overrideDrafts.length > 0 && (
+                <ul
+                  className="availability-date-drafts"
+                  aria-label="Overrides to save"
+                >
+                  {overrideDrafts.map((range) => {
+                    const label = overrideRangeLabel(range.from, range.through);
                     return (
-                      <p key={date}>
-                        {dateLabel(date)}:{" "}
-                        {weeklyRanges(policy.weeklyHours)
-                          [day].map(
-                            (r) =>
-                              `${r.startTime}–${r.endTime} · ${data.locations.find((l) => l.id === r.locationId)?.publicName ?? "Unavailable venue"}`,
-                          )
-                          .join("; ") || "Day off"}
-                      </p>
+                      <li key={range.from}>
+                        <span>
+                          <strong>{label}</strong>
+                          <small>
+                            {
+                              overrideModes.find(
+                                ([mode]) => mode === range.mode,
+                              )?.[1]
+                            }
+                          </small>
+                          {embedded && range.mode === "custom" && (
+                            <small>
+                              {describeOverrideHours(
+                                range.hours,
+                                data.locations,
+                              )}
+                            </small>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          className="availability-icon"
+                          aria-label={`Edit override ${label}`}
+                          onClick={() =>
+                            setOverrideEditor({ range, replaces: range.from })
+                          }
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="availability-icon"
+                          aria-label={`Remove override ${label}`}
+                          onClick={() => {
+                            setOverrideDrafts(
+                              overrideDrafts.filter((draft) => draft !== range),
+                            );
+                            clearFeedback();
+                            if (embedded) addOverride.current?.focus();
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </li>
                     );
                   })}
-                  <small>
-                    Existing bookings, group reservations and manually closed
-                    hours stay protected. Any effects on requests are shown
-                    after saving.
-                  </small>
-                </div>
+                </ul>
               )}
             </div>
-            <aside className="availability-overrides">
-              <header>
-                <h3>Saved exceptions</h3>
-                <div>
-                  <Link
-                    aria-label="Previous override month"
-                    href={availabilityHref(month.previous)}
-                  >
-                    <ArrowLeft size={16} />
-                  </Link>
-                  <strong>{month.label}</strong>
-                  <Link
-                    aria-label="Next override month"
-                    href={availabilityHref(month.next)}
-                  >
-                    <ArrowRight size={16} />
-                  </Link>
-                </div>
-              </header>
-              {policy.dates.filter(
-                (d) => d.date >= month.from && d.date <= month.through,
-              ).length ? (
-                <ul>
-                  {policy.dates
-                    .filter(
-                      (d) => d.date >= month.from && d.date <= month.through,
-                    )
-                    .map((d) => (
-                      <li key={d.date}>
-                        <CalendarDays size={18} />
-                        <span>
-                          <strong>{dateLabel(d.date)}</strong>
-                          <small>
-                            {d.mode === "unavailable"
-                              ? "All day unavailable"
-                              : rangesFromHours(d.hours)
-                                  .map(
-                                    (r) =>
-                                      `${r.startTime}–${r.endTime} · ${data.locations.find((l) => l.id === r.locationId)?.publicName ?? "Inactive venue"}`,
-                                  )
-                                  .join("; ")}
-                          </small>
-                        </span>
-                        <Link href={availabilityHref(d.date)}>
-                          Edit<span className="sr-only"> {d.date}</span>
-                        </Link>
-                      </li>
-                    ))}
-                </ul>
-              ) : (
-                <div className="availability-no-overrides">
-                  <CalendarDays size={27} />
-                  <strong>No exceptions this month</strong>
-                  <p>
-                    Your normal week applies unless a session already reserves
-                    the time.
-                  </p>
-                </div>
-              )}
-              <p className="availability-helper">
-                Future dates can be prepared now. Athletes see eligible times
-                only within the next 30 local dates.
-              </p>
-            </aside>
+            {!embedded && (
+              <aside className="availability-overrides">
+                <header>
+                  <h3>Saved exceptions</h3>
+                  <div>
+                    {overrideLink(
+                      month.previous,
+                      "Previous override month",
+                      <ArrowLeft size={16} />,
+                    )}
+                    <strong>{month.label}</strong>
+                    {overrideLink(
+                      month.next,
+                      "Next override month",
+                      <ArrowRight size={16} />,
+                    )}
+                  </div>
+                </header>
+                {policy.dates.filter(
+                  (d) => d.date >= month.from && d.date <= month.through,
+                ).length ? (
+                  <ul>
+                    {policy.dates
+                      .filter(
+                        (d) => d.date >= month.from && d.date <= month.through,
+                      )
+                      .map((d) => (
+                        <li key={d.date}>
+                          <CalendarDays size={18} />
+                          <span>
+                            <strong>{dateLabel(d.date)}</strong>
+                            <small>
+                              {d.mode === "unavailable"
+                                ? "All day unavailable"
+                                : describeOverrideHours(
+                                    d.hours,
+                                    data.locations,
+                                  )}
+                            </small>
+                          </span>
+                          <button
+                            type="button"
+                            className="availability-icon"
+                            aria-label={`Edit ${d.date}`}
+                            disabled={d.date < today}
+                            onClick={() => {
+                              const staged = overrideDrafts.find(
+                                ({ from, through }) =>
+                                  d.date >= from && d.date <= through,
+                              );
+                              setOverrideEditor(
+                                staged
+                                  ? { range: staged, replaces: staged.from }
+                                  : {
+                                      range: {
+                                        from: d.date,
+                                        through: d.date,
+                                        mode: d.mode,
+                                        hours: d.hours,
+                                      },
+                                    },
+                              );
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                ) : (
+                  <div className="availability-no-overrides">
+                    <CalendarDays size={27} />
+                    <strong>No exceptions this month</strong>
+                    <p>
+                      Your normal week applies unless a session already reserves
+                      the time.
+                    </p>
+                  </div>
+                )}
+                <p className="availability-helper">
+                  Future dates can be prepared now. Athletes see eligible times
+                  only within the next 30 local dates.
+                </p>
+              </aside>
+            )}
           </div>
+        ) : (
+          embedded && <div {...panelProps("dates")} hidden />
         )}
       </fieldset>
       <footer
-        className={`availability-savebar${dirty || message ? " is-floating" : ""}`}
+        className={`availability-savebar${!embedded && (dirty || message) ? " is-floating" : ""}`}
+        aria-label={embedded ? "Availability save summary" : undefined}
       >
-        <div>
-          <strong>
-            {tab === "weekly"
-              ? weekDirty
-                ? "Unsaved weekly changes"
-                : "Your normal week"
-              : `${dates.length} date${dates.length === 1 ? "" : "s"} selected`}
-          </strong>
-          <small>
-            {tab === "weekly"
-              ? `${hourCount} hour${hourCount === 1 ? "" : "s"} per week · private sessions`
-              : "Whole-day replacement · all venues"}
-          </small>
-        </div>
+        {embedded ? (
+          <div>
+            <strong>
+              {weekDirty && dateCount > 0
+                ? "Unsaved schedule and date overrides"
+                : weekDirty
+                  ? "Unsaved weekly changes"
+                  : dateCount > 0
+                    ? "Unsaved date overrides"
+                    : "Availability summary"}
+            </strong>
+            <small>
+              {hourCount === null
+                ? "Review weekly hours"
+                : `${hourCount} hour${hourCount === 1 ? "" : "s"} per week`}
+            </small>
+            <small aria-live="polite">
+              {dateCount
+                ? `${dateCount} date override${dateCount === 1 ? "" : "s"} to save`
+                : "No date overrides to save"}
+            </small>
+            {firstOverride && (
+              <small>
+                {overrideRangeLabel(firstOverride.from, firstOverride.through)}
+                {" · "}
+                {overrideModes.find(([mode]) => mode === firstOverride.mode)?.[1]}
+                {remainingRanges > 0 && ` · +${remainingRanges} more`}
+              </small>
+            )}
+          </div>
+        ) : (
+          <div>
+            <strong>
+              {weekDirty && dateCount > 0
+                ? "Unsaved schedule and date overrides"
+                : weekDirty
+                  ? "Unsaved weekly changes"
+                  : dateCount > 0 || tab === "dates"
+                    ? `${dateCount} date${dateCount === 1 ? "" : "s"} selected`
+                    : "Your normal week"}
+            </strong>
+            <small>
+              {tab === "weekly"
+                ? `${hourCount ?? 0} hour${hourCount === 1 ? "" : "s"} per week · private sessions`
+                : "Whole-day replacement · all venues"}
+            </small>
+          </div>
+        )}
         <button
           type="button"
           className="button dark"
-          disabled={
-            disabled || (tab === "weekly" ? !weekDirty : past || !dates.length)
-          }
+          disabled={disabled || !dirty}
           onClick={saveCurrent}
         >
           <Save size={16} />
-          {busy === "save" ? "Saving…" : "Save availability"}
+          {busy === "save"
+            ? "Saving…"
+            : embedded
+              ? "Save"
+              : "Save availability"}
         </button>
       </footer>
       {savedImpact && (
@@ -888,6 +999,18 @@ export function AvailabilityEditor({
           <h3>Saved change</h3>
           <RetainedSessions result={savedImpact} preview={false} />
         </div>
+      )}
+      {overrideEditor && (
+        <AvailabilityOverrideDialog
+          today={today}
+          initialDate={initialDate}
+          initialRange={overrideEditor.range}
+          editing={!!overrideEditor.range}
+          locations={data.locations}
+          week={week}
+          onAdd={stageOverride}
+          onClose={() => setOverrideEditor(null)}
+        />
       )}
       {copy && (
         <AvailabilityDialog

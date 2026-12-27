@@ -125,14 +125,27 @@ export function Modal({
       ref={ref}
       className={className ? `dialog ${className}` : "dialog"}
       aria-labelledby={titleId}
-      onCancel={onClose}
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        onClose();
+      }}
       onKeyDown={(event) => {
-        if (event.key !== "Tab") return;
+        if (
+          event.key !== "Tab" ||
+          (event.target instanceof HTMLElement &&
+            event.target.closest("dialog") !== event.currentTarget)
+        )
+          return;
         const controls = Array.from(
           event.currentTarget.querySelectorAll<HTMLElement>(
             'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
           ),
-        ).filter((element) => element.getClientRects().length > 0);
+        ).filter(
+          (element) =>
+            element.closest("dialog") === event.currentTarget &&
+            element.getClientRects().length > 0,
+        );
         const first = controls[0];
         const last = controls[controls.length - 1];
         if (event.shiftKey && document.activeElement === first) {

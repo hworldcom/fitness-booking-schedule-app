@@ -1,0 +1,11 @@
+.activity-cover-slogan {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 8px 8px 20px;
+  background: linear-gradient(180deg, #21152ade, #21152a00);
+  color: #fff;
+  text-align: center;
+  font-size: clamp(14px, 3.2vw, 18px);
+  font-weight: 750;
+  line-height: 1.2;
+}

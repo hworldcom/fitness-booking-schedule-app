@@ -1,8 +1,8 @@
 import {
   sessionUuid,
+  isQuarterHourSessionDuration,
   type SessionType,
   type SessionDuration,
-  SESSION_DURATIONS,
 } from "./session-types";
 export type SessionTime = Readonly<{ startsAt: string; endsAt: string }>;
 export type SessionCatalog = Readonly<{
@@ -107,7 +107,7 @@ export function parseTypedRequest(
       return null;
     if (
       !["create", "override"].includes(String(v.action)) ||
-      !SESSION_DURATIONS.includes(v.durationMinutes as SessionDuration)
+      !isQuarterHourSessionDuration(v.durationMinutes)
     )
       return null;
     if (

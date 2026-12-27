@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -39,8 +40,9 @@ export const coachGroupSessions = app.table(
     endsAt: instant("ends_at").notNull(),
     decisionDeadlineAt: instant("decision_deadline_at").notNull(),
     minimumParticipants: smallint("minimum_participants").notNull(),
-    maximumParticipants: smallint("maximum_participants").notNull(),
+    maximumParticipants: smallint("maximum_participants"),
     priceCents: integer("price_cents").notNull(),
+    isDonation: boolean("is_donation").default(false).notNull(),
     currency: text("currency").default("EUR").notNull(),
     status: text("status")
       .$type<GroupSessionStatus>()
@@ -76,7 +78,7 @@ export const coachGroupSessions = app.table(
     }),
     check(
       "group_capacity",
-      sql`1 <= ${table.minimumParticipants} and ${table.minimumParticipants} <= ${table.maximumParticipants} and ${table.maximumParticipants} <= 100`,
+      sql`${table.minimumParticipants} between 1 and 100 and (${table.maximumParticipants} is null or ${table.maximumParticipants} between ${table.minimumParticipants} and 100)`,
     ),
     check(
       "group_time_order",

@@ -1,4 +1,4 @@
-// MOV-215/MOV-216: real Shell/view preference with owned loopback Auth/API fixtures.
+// MOV-215/MOV-216/MOV-484: real workspace navigation with owned loopback fixtures.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import {
@@ -16,6 +16,7 @@ import { createServer } from "node:net";
 import { chromium, expect as baseExpect } from "@playwright/test";
 
 const publicMobileOnly = process.argv.includes("--public-mobile");
+const communitiesOnly = process.argv.includes("--communities");
 const expect = baseExpect.configure({ timeout: 20000 });
 const root = process.cwd(),
   port = 3201,
@@ -29,6 +30,9 @@ let server,
   browser,
   log = "",
   success = false;
+const ownedGymId = "22222222-2222-4222-8222-222222222222";
+const instructorGymId = "33333333-3333-4333-8333-333333333333";
+const instructorHref = `/gym-workspace/${instructorGymId}/assigned-classes`;
 const record = (name) => {
   checks.push(name);
   console.log(`PASS ${name}`);
@@ -37,6 +41,416 @@ async function put(file, text) {
   const target = path.join(scratch, file);
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, text);
+}
+
+async function communitiesChecks(browser) {
+  let context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  const newPage = async () => {
+    const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    page.setDefaultNavigationTimeout(60000);
+    page.on("pageerror", (error) => errors.push(error.message));
+    return page;
+  };
+  let page = await newPage();
+  const cookie = (kind) =>
+    context.addCookies([{ name: "mov215-actor", value: kind, url: base }]);
+  const open = (href) => page.goto(base + href, { waitUntil: "networkidle" });
+  let selector = page.locator(".communities-selector:visible");
+  let trigger = selector.locator(".communities-selector-trigger");
+  const createCommunity = () =>
+    selector.getByRole("link", { name: "Create community", exact: true });
+  const ownerHref = `/gym-workspace?view=activities&gymId=${ownedGymId}`;
+  let directoryStatus = "ready";
+  let directoryReads = 0;
+  const choices = [
+    {
+      kind: "coach",
+      id: "11111111-1111-4111-8111-111111111111",
+      name: "Switch Coaching",
+      role: "owner",
+    },
+    { kind: "gym", id: ownedGymId, name: "Fixture Gym", role: "owner" },
+    {
+      kind: "gym",
+      id: instructorGymId,
+      name: "Fixture Studio",
+      role: "instructor",
+    },
+  ];
+  const routeDirectory = async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() !== "GET") {
+      writes.push(url.pathname);
+      return route.abort();
+    }
+    if (url.pathname.startsWith("/api/auth/")) return route.continue();
+    if (url.pathname !== "/api/business-workspaces")
+      return route.fulfill({ status: 503, json: { status: "unavailable" } });
+    directoryReads += 1;
+    if (directoryStatus === "unavailable")
+      return route.fulfill({ status: 503, json: { status: "unavailable" } });
+    const after = url.searchParams.get("after");
+    const paginated = directoryStatus === "paginated" && !after;
+    if (after) assert.equal(after, ownedGymId);
+    return route.fulfill({
+      json: {
+        status: "ready",
+        value: {
+          workspaces:
+            directoryStatus === "empty"
+              ? []
+              : after
+                ? choices.slice(2)
+                : paginated
+                  ? choices.slice(0, 2)
+                  : choices,
+          nextAfter: paginated ? ownedGymId : null,
+        },
+      },
+    });
+  };
+  await context.route("**/api/**", routeDirectory);
+  await cookie("approved");
+  await open("/coach");
+  await expect(
+    page.locator(".authenticated-sidebar").locator(trigger),
+  ).toBeVisible();
+  await expect(trigger).toHaveAccessibleName(
+    "Switch business profile, Switch Coaching",
+  );
+  const portrait = trigger.locator("img");
+  await expect(portrait).toHaveAttribute(
+    "src",
+    "/images/coaches/daniel-park.webp",
+  );
+  await expect
+    .poll(() => portrait.evaluate((image) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  const defaultActor = await (
+    await context.request.get(base + "/api/auth/actor")
+  ).json();
+  assert.equal(Object.hasOwn(defaultActor.profile, "coachDisplayName"), false);
+  const coachNavigation = page.getByRole("navigation", {
+    name: "Main navigation",
+    exact: true,
+  });
+  await expect(
+    coachNavigation.getByRole("link", { name: /^Switch to/ }),
+  ).toHaveCount(0);
+  const accountMenu = page.getByRole("button", {
+    name: "Account menu for Switch Fixture",
+    exact: true,
+  });
+  const accountPanel = page.locator(".account-menu-panel");
+  await accountMenu.press("Enter");
+  await expect(
+    accountPanel.getByRole("link", { name: "Studio", exact: true }),
+  ).toHaveAttribute("href", "/coach");
+  await expect(
+    accountPanel.getByRole("link", {
+      name: "Switch to personal",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/sessions");
+  await accountMenu.press("Escape");
+  await expect(accountMenu).toHaveAttribute("aria-expanded", "false");
+  const coachNavigationPosition = await coachNavigation.boundingBox();
+  assert.ok(coachNavigationPosition);
+  await page.screenshot({
+    path: path.join(output, "1440-communities-coach.png"),
+  });
+  assert.equal(directoryReads, 0);
+  directoryStatus = "unavailable";
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    selector
+      .getByRole("status")
+      .filter({ hasText: "We couldn’t verify your business communities." }),
+  ).toBeVisible();
+  await expect(createCommunity()).toHaveCount(0);
+  directoryStatus = "paginated";
+  await selector.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(selector.locator("[aria-current=true]")).toHaveText(
+    "Switch CoachingOwner · Current",
+  );
+  await expect(
+    selector.getByRole("link", { name: "Fixture Gym Owner" }),
+  ).toHaveAttribute("href", ownerHref);
+  await selector
+    .getByRole("button", { name: "Load more communities" })
+    .press("Enter");
+  await expect(
+    selector.getByRole("link", { name: "Fixture Studio Instructor" }),
+  ).toHaveAttribute("href", instructorHref);
+  assert.deepEqual(
+    await coachNavigation.boundingBox(),
+    coachNavigationPosition,
+  );
+  await selector.getByRole("link", { name: "Fixture Gym Owner" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  directoryStatus = "ready";
+  await trigger.press("Enter");
+  await expect(
+    selector.getByRole("link", { name: "Fixture Studio Instructor" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: path.join(output, "1440-communities-coach-open.png"),
+  });
+  const ownerNavigation = page.waitForRequest(
+    (request) =>
+      request.isNavigationRequest() && request.url() === base + ownerHref,
+  );
+  await selector
+    .getByRole("link", { name: "Fixture Gym Owner" })
+    .press("Enter");
+  await ownerNavigation;
+  await expect(page).toHaveURL(base + ownerHref);
+  await page.waitForLoadState("networkidle");
+  await expect(
+    page.getByRole("heading", { name: "Activities", exact: true }),
+  ).toBeVisible();
+  const ownerTab = await context.newPage();
+  await ownerTab.goto(base + ownerHref);
+  await expect(trigger).toHaveAccessibleName(
+    "Switch business profile, Fixture Gym",
+  );
+  await expect(trigger.locator(".avatar")).toHaveText("FG");
+  await trigger.click();
+  await expect(selector.locator("[aria-current=true]")).toHaveText(
+    "Fixture GymOwner · Current",
+  );
+  await expect(createCommunity()).toHaveCount(0);
+  await selector
+    .getByRole("link", { name: "Fixture Studio Instructor" })
+    .click();
+  await expect(page).toHaveURL(base + instructorHref);
+  await page.waitForLoadState("networkidle");
+  await expect(ownerTab).toHaveURL(base + ownerHref);
+  await expect(
+    ownerTab.getByRole("heading", { name: "Activities", exact: true }),
+  ).toBeVisible();
+  await ownerTab.close();
+  await expect(
+    page.getByRole("heading", { name: "Fixture assigned class" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Gym workspace", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Team", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Instructor workspace" })
+      .getByRole("link", { name: /^Switch to/ }),
+  ).toHaveCount(0);
+  await expect(trigger).toHaveAccessibleName(
+    "Switch business profile, Fixture Studio",
+  );
+  await expect(trigger.locator(".avatar")).toHaveText("FS");
+  await trigger.click();
+  await expect(selector.locator("[aria-current=true]")).toHaveText(
+    "Fixture StudioInstructor · Current",
+  );
+  await expect(createCommunity()).toHaveCount(0);
+  await page.screenshot({
+    path: path.join(output, "1440-communities-instructor.png"),
+  });
+  record(
+    "desktop business names and portrait or initials, keyboard, stable layout, retry, paging and document navigation through both gym roles",
+  );
+
+  await context.close();
+  context = await browser.newContext({ viewport: { width: 320, height: 812 } });
+  await context.route("**/api/**", routeDirectory);
+  await cookie("approved");
+  page = await newPage();
+  selector = page.locator(".mobile-communities-selector .communities-selector");
+  trigger = selector.locator(".communities-selector-trigger");
+  await open("/coach");
+  await expect(trigger).toBeVisible();
+  assert.ok((await trigger.boundingBox()).height >= 44);
+  const coachContent = page.getByRole("heading", {
+    name: "Coach workspace fixture",
+    exact: true,
+  });
+  await expect(coachContent).toBeVisible();
+  const coachContentPosition = await coachContent.boundingBox();
+  assert.ok(coachContentPosition);
+  await trigger.press("Enter");
+  await expect(
+    selector.getByRole("link", { name: "Fixture Studio Instructor" }),
+  ).toBeVisible();
+  assert.deepEqual(await coachContent.boundingBox(), coachContentPosition);
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.screenshot({
+    path: path.join(output, "320-communities-coach.png"),
+  });
+  await cookie("other");
+  await page
+    .getByRole("button", { name: "Refresh fixture account", exact: true })
+    .evaluate((button) => button.click());
+  await expect(page.locator("[data-fixture-state]")).toHaveAttribute(
+    "data-fixture-state",
+    /"slug":"switch-other"/,
+  );
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(trigger).toHaveAccessibleName(
+    "Switch business profile, Other Coaching",
+  );
+  await expect(selector.getByText("Fixture Studio")).toHaveCount(0);
+  directoryStatus = "empty";
+  await trigger.press("Enter");
+  await expect(
+    selector
+      .getByRole("status")
+      .filter({ hasText: "No business communities available." }),
+  ).toBeVisible();
+  await expect(createCommunity()).toHaveCount(0);
+  for (const path of [
+    "/create-community/setup",
+    "/create-community/setup/11111111-1111-4111-8111-111111111111",
+    "/api/business-workspaces/setups",
+  ]) {
+    const response = await context.request.get(base + path, {
+      maxRedirects: 0,
+    });
+    assert.equal(response.status(), 404, path);
+  }
+  record("removed draft setup pages, redirects and API return 404");
+  await open("/create-community");
+  await expect(
+    page.getByRole("link", { name: /^Coach Publish/ }),
+  ).toHaveAttribute("href", "/create-community/coach");
+  await expect(
+    page.getByRole("link", { name: /^Gym or studio Publish/ }),
+  ).toHaveAttribute("href", "/create-community/gym");
+  await page.setViewportSize({ width: 320, height: 900 });
+  selector = page.locator(".mobile-communities-selector .communities-selector");
+  trigger = selector.locator(".communities-selector-trigger");
+  await open("/coach");
+  await page
+    .getByRole("link", { name: "Switch to personal", exact: true })
+    .click();
+  await expect(page).toHaveURL(base + "/sessions");
+  await expect(selector).toHaveCount(0);
+  const mobileNavigation = page.getByRole("navigation", {
+    name: "Mobile navigation",
+  });
+  await expect(
+    mobileNavigation.getByRole("link", {
+      name: "Switch to business",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/coach");
+  await expect(
+    mobileNavigation.getByRole("link", { name: "My bookings", exact: true }),
+  ).toHaveAttribute("href", "/sessions");
+  await expect(
+    mobileNavigation.getByRole("link", { name: "Communities", exact: true }),
+  ).toHaveAttribute("href", "/my-communities");
+  const personalAccountMenu = page.getByRole("button", {
+    name: "Account menu for Switch Fixture",
+    exact: true,
+  });
+  await personalAccountMenu.press("Enter");
+  await expect(
+    page.locator(".account-menu-panel").getByRole("link", {
+      name: "My MovX",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/sessions");
+  await personalAccountMenu.press("Escape");
+  record(
+    "320px picker and stable layout, account-change isolation, public business applications and separate Personal navigation",
+  );
+
+  await cookie("no-classes");
+  await open(instructorHref);
+  await expect(
+    page.getByText("You have no upcoming assigned classes at this gym."),
+  ).toBeVisible();
+  await cookie("not-applied");
+  await open(instructorHref);
+  const instructorAccountMenu = page.getByRole("button", {
+    name: "Account menu for Switch Fixture",
+    exact: true,
+  });
+  await instructorAccountMenu.press("Enter");
+  await expect(
+    page.locator(".account-menu-panel").getByRole("link", {
+      name: "My MovX",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/sessions");
+  await cookie("revoked");
+  await open(instructorHref);
+  await expect(
+    page.getByText("Your account doesn’t have instructor access to this gym."),
+  ).toBeVisible();
+  await expect(selector).toHaveCount(0);
+  await expect(page.getByText("Fixture assigned class")).toHaveCount(0);
+  await cookie("unavailable");
+  await open(instructorHref);
+  await expect(
+    page.getByText("We couldn’t verify your access to this workspace."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Try again", exact: true }),
+  ).toHaveAttribute("href", instructorHref);
+  await expect(selector).toHaveCount(0);
+  await cookie("signed-out");
+  await open(instructorHref);
+  await expect(
+    page.locator(".protected-access-state").getByRole("link", {
+      name: "Sign in",
+      exact: true,
+    }),
+  ).toHaveAttribute(
+    "href",
+    `/sign-in?returnTo=${encodeURIComponent(instructorHref)}`,
+  );
+  await cookie("approved");
+  await open(`/gym-workspace?view=activities&gymId=${instructorGymId}`);
+  await expect(
+    page.getByRole("heading", { name: "Activities", exact: true }),
+  ).toHaveCount(0);
+  await expect(selector).toHaveCount(0);
+  record(
+    "instructor account return, empty, revoked and signed-out states and mismatched owner route",
+  );
+  await cookie("first-site");
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open("/coach");
+    selector = page.locator(
+      width > 760
+        ? ".authenticated-sidebar .communities-selector"
+        : ".mobile-communities-selector .communities-selector",
+    );
+    trigger = selector.locator(".communities-selector-trigger");
+    await trigger.press("Enter");
+    await expect(createCommunity()).toHaveAttribute(
+      "href",
+      "/profile/coach?setup=import",
+    );
+    await createCommunity().press("Enter");
+    await expect(page).toHaveURL(base + "/profile/coach?setup=import");
+  }
+  await context.close();
+  record(
+    "approved coach without a saved site enters the first booking-site wizard from the desktop and mobile picker",
+  );
 }
 
 async function publicMobileChecks(browser) {
@@ -101,7 +515,7 @@ async function publicMobileChecks(browser) {
         nav().getByRole("link", { name: "My bookings", exact: true }),
       ).toHaveAttribute("href", "/sessions");
       await expect(nav().getByRole("link").last()).toHaveText(
-        "Switch to community view",
+        "Switch to business",
       );
       await expect(nav().locator('[aria-current="page"]')).toHaveCount(0);
       await expect(
@@ -165,13 +579,38 @@ async function publicMobileChecks(browser) {
   await expect(
     nav().getByRole("link", { name: "Calendar", exact: true }),
   ).toBeVisible();
+  const publicHeader = page.locator(".public-header");
+  const workspaceShortcut = publicHeader.locator(
+    "a[href='/coach']:not(.account-menu-panel a)",
+  );
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const href of ["/", "/explore", "/sign-in"]) {
+      await open(href);
+      await expect(workspaceShortcut).toHaveCount(0);
+      await expect(publicHeader.locator("a[href='/messages']")).toBeVisible();
+      const menu = publicHeader.getByRole("button", {
+        name: "Account menu for Switch Fixture",
+        exact: true,
+      });
+      await menu.press("Enter");
+      const studio = publicHeader.getByRole("link", {
+        name: "Studio",
+        exact: true,
+      });
+      await expect(studio).toBeVisible();
+      await expect(studio).toHaveAttribute("href", "/coach");
+      await menu.press("Escape");
+    }
+  }
+  record(
+    "Home, Explore and Sign in omit the standalone coach shortcut and provide keyboard access to Studio at 1440 and 375px",
+  );
   await open("/explore");
   await expect(
     nav().getByRole("link", { name: "Calendar", exact: true }),
   ).toHaveAttribute("href", "/coach?view=schedule");
-  await expect(nav().getByRole("link").last()).toHaveText(
-    "Switch to personal view",
-  );
+  await expect(nav().getByRole("link").last()).toHaveText("Switch to personal");
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -238,6 +677,7 @@ async function publicMobileChecks(browser) {
     await signIn.press("Enter");
     await expect(page).toHaveURL(base + "/sign-in");
     await expect(signIn).toHaveAttribute("aria-current", "page");
+    await expect(workspaceShortcut).toHaveCount(0);
   }
   record(
     "unavailable session shows Sign in and preserves keyboard navigation at 1440 and 375px",
@@ -331,14 +771,17 @@ try {
     "src/tests-fixtures/workspace-switch-auth.ts",
     `
     import{cookies}from"next/headers";
-    export async function initialAuthorizationState(){const jar=await cookies(),kind=jar.get("mov215-actor")?.value??"approved";
+    export async function initialAuthorizationState(includeCoachDisplayName = true){const jar=await cookies(),kind=jar.get("mov215-actor")?.value??"approved";
       if(kind==="session-unavailable")return{session:{status:"unavailable" as const},actor:{status:"unavailable" as const}};
       const subject=kind==="other"?"22222222-2222-4222-8222-222222222222":"11111111-1111-4111-8111-111111111111";
       const session=kind==="signed-out"?{status:"signed-out" as const}:kind==="preview"?{status:"disabled" as const}:{status:"signed-in" as const,subject,email:"fixture@example.invalid",expiresAt:null};
       if(["signed-out","preview","unavailable","forbidden"].includes(kind))return{session,actor:{status:kind}};
-      return{session,actor:{status:"authorized" as const,profile:{slug:kind==="other"?"switch-other":"switch-coach",displayName:"Switch Fixture",avatarUrl:null,coachPortraitUrl:null},demoRun:{slug:kind==="dataset"?"switch-other-run":"switch-run",name:"Owned switch fixture"},role:"member" as const,coachAccessStatus:["demo","suspended","not-applied","pending","rejected"].includes(kind)?kind:"approved"}};
+      const coachAccessStatus = ["demo","suspended","not-applied","pending","rejected"].includes(kind) ? kind : "approved";
+      const canShowCoach = kind !== "first-site" && (coachAccessStatus === "approved" || coachAccessStatus === "demo");
+      const coachName = kind === "other" ? "Other Coaching" : "Switch Coaching";
+      return{session,actor:{status:"authorized" as const,profile:{slug:kind==="other"?"switch-other":"switch-coach",displayName:"Switch Fixture",avatarUrl:null,coachPortraitUrl:canShowCoach && kind !== "other" ? "/images/coaches/daniel-park.webp" : null,...(canShowCoach && includeCoachDisplayName ? {coachDisplayName:coachName} : {})},demoRun:{slug:kind==="dataset"?"switch-other-run":"switch-run",name:"Owned switch fixture"},role:"member" as const,coachAccessStatus}};
     }
-    export async function currentActorSnapshot(){return(await initialAuthorizationState()).actor;}
+    export async function currentActorSnapshot(includeCoachDisplayName = false){return(await initialAuthorizationState(includeCoachDisplayName)).actor;}
   `,
   );
   const layout = await readFile(path.join(root, "src/app/layout.tsx"), "utf8");
@@ -351,12 +794,83 @@ try {
   );
   await put(
     "src/app/api/auth/actor/route.ts",
-    `import{currentActorSnapshot}from"@/tests-fixtures/workspace-switch-auth";export async function GET(){return Response.json(await currentActorSnapshot(),{headers:{"Cache-Control":"private, no-store"}})}`,
+    (
+      await readFile(path.join(root, "src/app/api/auth/actor/route.ts"), "utf8")
+    ).replace(
+      'from "@/server/authorization/service"',
+      'from "@/tests-fixtures/workspace-switch-auth"',
+    ),
   );
   await put(
     "src/app/api/auth/session/route.ts",
     `import{initialAuthorizationState}from"@/tests-fixtures/workspace-switch-auth";export async function GET(){return Response.json((await initialAuthorizationState()).session,{headers:{"Cache-Control":"private, no-store"}})}`,
   );
+  if (!publicMobileOnly) {
+    await put(
+      "src/tests-fixtures/business-workspace-service.ts",
+      `
+      import { cookies } from "next/headers";
+      import { initialAuthorizationState } from "./workspace-switch-auth";
+      async function workspaceActor() {
+        const { session, actor } = await initialAuthorizationState();
+        if (session.status !== "signed-in" || actor.status !== "authorized")
+          return { status: actor.status };
+        return {
+          status: "authorized",
+          actor: { authUserId: session.subject },
+          actorIdentity: [actor.profile.slug, actor.demoRun.slug, actor.role].join(":"),
+        };
+      }
+      export async function currentGymWorkspace() {
+        const result = await workspaceActor();
+        if (result.status !== "authorized") return result;
+        return { ...result, value: {
+          actorIdentity: result.actorIdentity,
+          scope: "fixture",
+          roster: null,
+          workspace: {
+            id: "${ownedGymId}", name: "Fixture Gym", published: false,
+            team: [], classes: [], appointments: [], eligibleOffers: [],
+          },
+        }};
+      }
+      export async function assignedGymWorkspace(gymId: string) {
+        const result = await workspaceActor();
+        if (result.status !== "authorized") return result;
+        const fixtureMode = (await cookies()).get("mov215-actor")?.value;
+        if (gymId !== "${instructorGymId}" || fixtureMode === "revoked")
+          return { ...result, value: null };
+        return { ...result, value: {
+          actorIdentity: result.actorIdentity,
+          schedule: {
+            workspace: { id: gymId, name: "Fixture Studio" },
+            classes: fixtureMode === "no-classes" ? [] : [{
+              id: "${instructorGymId}", name: "Fixture assigned class",
+              startsAt: "2027-01-04T10:00:00.000Z",
+              durationMinutes: 45, status: "unpublished",
+            }],
+          },
+        }};
+      }
+      `,
+    );
+    for (const [file, service] of [
+      ["src/app/gym-workspace/page.tsx", "gym-workspace-service"],
+      [
+        "src/app/gym-workspace/[gymId]/assigned-classes/page.tsx",
+        "business-workspace-service",
+      ],
+    ]) {
+      const source = await readFile(path.join(root, file), "utf8");
+      await put(
+        file,
+        source.replace(
+          `from "@/server/communities/${service}"`,
+          'from "@/tests-fixtures/business-workspace-service"',
+        ),
+      );
+    }
+  }
   await cp(
     path.join(root, "tests/fixtures/workspace-view-switch-ui.tsx"),
     path.join(scratch, "src/tests-fixtures/workspace-switch-page.tsx"),
@@ -427,7 +941,13 @@ try {
   )
     await new Promise((resolve) => setTimeout(resolve, 200));
   assert.ok(log.includes("Ready"), "Owned server did not start");
+  const sessionFixture = await fetch(`${base}/api/auth/session`, {
+    signal: AbortSignal.timeout(60000),
+  });
+  assert.ok(sessionFixture.ok, "Owned session fixture did not respond");
+  await sessionFixture.json();
   browser = await chromium.launch({ channel: "chrome", headless: true });
+  if (!publicMobileOnly) await communitiesChecks(browser);
   const context = await browser.newContext();
   await context.route("**/api/**", async (route) => {
     const req = route.request(),
@@ -456,59 +976,88 @@ try {
     page
       .getByRole("button", { name: "Refresh fixture account", exact: true })
       .click();
-  if (!publicMobileOnly) {
+  const accountMenu = page.getByRole("button", {
+    name: "Account menu for Switch Fixture",
+    exact: true,
+  });
+  const accountPanel = page.locator(".account-menu-panel");
+  const openAccountMenu = async () => {
+    await accountMenu.press("Enter");
+    await expect(accountMenu).toHaveAttribute("aria-expanded", "true");
+  };
+  const accountSwitch = (label) =>
+    accountPanel.getByRole("link", { name: `Switch to ${label}`, exact: true });
+  if (!publicMobileOnly && !communitiesOnly) {
     for (const width of [1440, 768, 760, 430, 375, 320]) {
       await page.setViewportSize({ width, height: 812 });
       await cookie("approved");
       await open("/my-communities");
+      const desktop = width > 760;
       const nav = page.getByRole("navigation", {
-        name: width > 760 ? "Main navigation" : "Mobile navigation",
+        name: desktop ? "Main navigation" : "Mobile navigation",
         exact: true,
       });
-      for (const [label, currentView, href] of [
-        ["community", "Personal view", "/coach"],
-        ["personal", "Community view", "/sessions"],
-      ]) {
-        if (width > 760) {
+      const expectSelectedWorkspace = async (target) => {
+        if (desktop) {
           await expect(
             page.locator(".authenticated-sidebar-heading > span"),
-          ).toHaveText(currentView);
+          ).toHaveText(
+            target === "business" ? "Personal workspace" : "Business workspace",
+          );
+          await expect(
+            nav.getByRole("link", { name: /^Switch to/ }),
+          ).toHaveCount(0);
+        } else {
+          await expect(nav.getByRole("link").last()).toHaveText(
+            `Switch to ${target}`,
+          );
         }
-        const link = nav.getByRole("link", {
-          name: `Switch to ${label} view`,
-          exact: true,
-        });
+      };
+      for (const [label, href] of [
+        ["business", "/coach"],
+        ["personal", "/sessions"],
+      ]) {
+        await expectSelectedWorkspace(label);
+        if (desktop) await openAccountMenu();
+        const link = desktop
+          ? accountSwitch(label)
+          : nav.getByRole("link", { name: `Switch to ${label}`, exact: true });
         await expect(link).toBeVisible();
-        await expect(nav.getByRole("link").last()).toHaveText(
-          `Switch to ${label} view`,
-        );
+        await expect(link).toHaveAttribute("href", href);
         assert.equal(await link.getAttribute("aria-current"), null);
         await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
-        const box = await link.boundingBox();
-        assert.ok(box && box.height >= 44);
-        if (width <= 760 && label === "personal") {
-          const quickLinks = nav.locator(".coach-workspace-quick-links");
-          await expect(quickLinks).toHaveCSS("border-top-width", "1px");
-          await expect(
-            quickLinks.getByRole("link", { name: "Get started", exact: true }),
-          ).toBeVisible();
-          await expect(quickLinks.getByRole("link").last()).toHaveText(
-            "Switch to personal view",
-          );
-        } else {
-          const line = await nav.getByRole("separator").boundingBox();
+        if (!desktop) {
+          const box = await link.boundingBox();
           assert.ok(
-            line && line.width > 100 && line.height <= 2 && line.y < box.y,
+            box && box.height >= 44,
+            `${width}px ${label} switch target measures ${box?.height ?? 0}px`,
           );
+          if (label === "personal") {
+            const quickLinks = nav.locator(".coach-workspace-quick-links");
+            await expect(quickLinks).toHaveCSS("border-top-width", "1px");
+            await expect(
+              quickLinks.getByRole("link", {
+                name: "Get started",
+                exact: true,
+              }),
+            ).toBeVisible();
+          } else {
+            const line = await nav.getByRole("separator").boundingBox();
+            assert.ok(
+              line && line.width > 100 && line.height <= 2 && line.y < box.y,
+            );
+          }
         }
         await link.focus();
-        assert.ok(
-          await link.evaluate(
-            (el) =>
-              el.matches(":focus-visible") &&
-              getComputedStyle(el).outlineStyle !== "none",
-          ),
-        );
+        await expect(link).toBeFocused();
+        if (!desktop)
+          assert.ok(
+            await link.evaluate(
+              (el) =>
+                el.matches(":focus-visible") &&
+                getComputedStyle(el).outlineStyle !== "none",
+            ),
+          );
         await page.screenshot({
           path: path.join(output, `${width}-switch-${label}.png`),
         });
@@ -516,17 +1065,11 @@ try {
         await expect(page).toHaveURL(base + href);
       }
       await page.reload();
-      await expect(nav.getByRole("link").last()).toHaveText(
-        "Switch to community view",
-      );
+      await expectSelectedWorkspace("business");
       await page.goBack();
-      await expect(nav.getByRole("link").last()).toHaveText(
-        "Switch to personal view",
-      );
+      await expectSelectedWorkspace("personal");
       await page.goForward();
-      await expect(nav.getByRole("link").last()).toHaveText(
-        "Switch to community view",
-      );
+      await expectSelectedWorkspace("business");
       await page
         .getByRole("button", { name: "Show content failure", exact: true })
         .click();
@@ -542,7 +1085,7 @@ try {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
-      if (width <= 760) {
+      if (!desktop) {
         assert.equal(
           await nav.evaluate((el) => getComputedStyle(el).position),
           "fixed",
@@ -571,7 +1114,7 @@ try {
         await expect(nav.getByRole("link").last()).toBeVisible();
       }
       record(
-        `${width}px last switch/separator,44px/focus/keyboard round trip,history/reload,content failure,overflow and mobile clearance`,
+        `${width}px ${desktop ? "sidebar destinations and account-menu switch" : "bottom switch, separator and 44px target"}, keyboard round trip, history, reload and layout`,
       );
     }
     await page.setViewportSize({ width: 1440, height: 400 });
@@ -604,12 +1147,15 @@ try {
         exact: true,
       });
       await expect(nav.getByRole("link", { name: /^Switch to/ })).toHaveCount(
-        ["demo", "suspended"].includes(status) ? 1 : 0,
+        0,
       );
+      if (["not-applied", "pending", "rejected"].includes(status)) {
+        await openAccountMenu();
+        await expect(accountSwitch("business")).toHaveCount(0);
+      }
       if (["demo", "suspended"].includes(status)) {
-        await nav
-          .getByRole("link", { name: "Switch to community view", exact: true })
-          .click();
+        await openAccountMenu();
+        await accountSwitch("business").press("Enter");
         await expect(page).toHaveURL(base + "/coach");
       }
     }
@@ -639,38 +1185,27 @@ try {
             : '"slug":"switch-other-run"',
         ),
       );
-      await page
-        .getByRole("button", {
-          name: "Account menu for Switch Fixture",
-          exact: true,
-        })
-        .click();
+      await page.waitForLoadState("networkidle");
+      await openAccountMenu();
       await expect(
-        page
-          .locator(".account-menu-panel")
-          .getByRole("link", { name: "Switch to community view", exact: true }),
+        page.locator(".account-menu-panel").getByRole("link", {
+          name: "Switch to business",
+          exact: true,
+        }),
       ).toBeVisible();
     }
     await cookie("approved");
     await open("/my-communities");
     await cookie("unavailable");
     await refresh();
-    await expect(desktop.getByRole("link", { name: /^Switch to/ })).toHaveCount(
-      0,
-    );
+    await expect(accountMenu).toHaveCount(0);
     await cookie("approved");
     await refresh();
-    await expect(
-      desktop.getByRole("link", {
-        name: "Switch to community view",
-        exact: true,
-      }),
-    ).toBeVisible();
+    await openAccountMenu();
+    await expect(accountSwitch("business")).toBeVisible();
     await cookie("signed-out");
     await refresh();
-    await expect(desktop.getByRole("link", { name: /^Switch to/ })).toHaveCount(
-      0,
-    );
+    await expect(accountMenu).toHaveCount(0);
     record(
       "account/dataset preference isolation and live verification/sign-out remove stale switching controls",
     );
@@ -694,7 +1229,7 @@ try {
       .click();
     await page
       .locator(".account-menu-panel")
-      .getByRole("link", { name: "Switch to community view", exact: true })
+      .getByRole("link", { name: "Switch to business", exact: true })
       .click();
     await expect(page).toHaveURL(base + "/profile/coach");
     record(
@@ -708,18 +1243,16 @@ try {
       }),
     );
     await open("/my-communities");
-    await desktop
-      .getByRole("link", { name: "Switch to community view", exact: true })
-      .click();
+    await openAccountMenu();
+    await accountSwitch("business").press("Enter");
     await expect(page).toHaveURL(base + "/coach");
-    await desktop
-      .getByRole("link", { name: "Switch to personal view", exact: true })
-      .click();
+    await openAccountMenu();
+    await accountSwitch("personal").press("Enter");
     await expect(page).toHaveURL(base + "/sessions");
     record("explicit switching works when session storage is unavailable");
   }
   await context.close();
-  await publicMobileChecks(browser);
+  if (!communitiesOnly) await publicMobileChecks(browser);
   assert.deepEqual(errors, []);
   assert.deepEqual(writes, []);
   success = true;

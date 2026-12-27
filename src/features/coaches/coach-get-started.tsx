@@ -104,7 +104,7 @@ export function CoachGetStarted({
   const publicHref =
     coach?.visibility === "visible" ? coachProfileHref(coach) : null;
   const bookingSiteHref = publicHref ?? "/profile/coach";
-  const availabilityHref = "/coach?view=schedule&section=availability";
+  const availabilityHref = "/coach?view=bookings&section=availability";
   const steps = [
     {
       title: "Create your booking site",
@@ -116,7 +116,7 @@ export function CoachGetStarted({
     },
     {
       title: "Create your first session",
-      description: "Set up a private session or event.",
+      description: "Set up an appointment, class or event.",
       complete: firstSession === "complete",
       unavailable: firstSession === "unavailable",
       showSessionChooser: bookingSiteCreated,
@@ -124,8 +124,7 @@ export function CoachGetStarted({
     },
     {
       title: "Set your working hours",
-      description:
-        "Choose when and where you’re available for private sessions.",
+      description: "Choose when and where you’re available for appointments.",
       complete: hasWorkingHours,
       href:
         bookingSiteCreated && activeLocations.size ? availabilityHref : null,
@@ -149,14 +148,14 @@ export function CoachGetStarted({
   if (activeLocations.size) {
     nextActions.push({
       title: "Schedule a client",
-      description: "Put a private session on the calendar for a client.",
+      description: "Put an appointment on the calendar for a client.",
       href: "/coach/bookings/new",
       Icon: CalendarCheck2,
     });
   }
   if (publicHref) {
     nextActions.push({
-      title: "Review booking requests",
+      title: "Review appointment requests",
       description: "Check the times athletes have asked to book.",
       href: "/coach?view=bookings&section=requests",
       Icon: ClipboardList,
@@ -165,7 +164,7 @@ export function CoachGetStarted({
   const recommendations: GuideAction[] = [];
   if (coach) {
     recommendations.push({
-      title: "Session types",
+      title: "Appointment types",
       description: "Set up your private training options and durations.",
       href: "/coach/session-types",
       Icon: Layers,

@@ -1,6 +1,8 @@
 import { publicCoachHandle } from "./coach-public-url";
 
 export const BOOKING_SITE_IMPORT_HREF = "/profile/coach?setup=import";
+export const BOOKING_SITE_SETUP_TITLE =
+  "Create a booking site for your community";
 
 function usernameCandidate(value: string) {
   const candidate = value

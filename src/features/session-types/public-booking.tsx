@@ -11,6 +11,7 @@ import { calendarDate } from "@/domain/coach-calendar";
 import { publicScheduleSelection } from "@/domain/public-coach-schedule";
 import { parseSessionWeek, type SessionWeek } from "@/domain/session-week";
 import { sessionUuid } from "@/domain/session-types";
+import { privateSessionPriceLabel } from "@/domain/private-session-settings";
 import type {
   SessionCatalog,
   SessionTime,
@@ -54,6 +55,7 @@ type BookingProps = {
   referenceTime: string;
   returnTo: string;
   selectedDate?: string | string[];
+  selectedTypeId?: string;
   transport?: PublicBookingTransport;
 };
 export function TypeFirstBooking(props: BookingProps) {
@@ -61,7 +63,7 @@ export function TypeFirstBooking(props: BookingProps) {
     <SessionActorBoundary>
       {(identity) => (
         <BookingForm
-          key={`${identity}:${props.slug}:${JSON.stringify({ types: props.catalog.types.filter((type) => type.format === "private"), locations: props.catalog.locations })}`}
+          key={`${identity}:${props.slug}:${props.selectedTypeId ?? ""}:${JSON.stringify({ types: props.catalog.types.filter((type) => type.format === "private"), locations: props.catalog.locations })}`}
           {...props}
         />
       )}
@@ -75,6 +77,7 @@ function BookingForm({
   referenceTime,
   returnTo,
   selectedDate,
+  selectedTypeId,
   transport = liveTransport,
 }: BookingProps) {
   const router = useRouter();
@@ -84,13 +87,15 @@ function BookingForm({
     (type) => type.format === "private" && type.bookable && !type.archived,
   );
   const firstType =
+    types.find((type) => type.id === selectedTypeId) ??
     types.find(
       (type) =>
         !type.defaultLocationId ||
         catalog.locations.some(
           (location) => location.id === type.defaultLocationId,
         ),
-    ) ?? types[0];
+    ) ??
+    types[0];
   const initialLocation = firstType?.defaultLocationId
     ? (catalog.locations.find(
         (location) => location.id === firstType.defaultLocationId,
@@ -100,8 +105,12 @@ function BookingForm({
   const [locationId, setLocationId] = useState(initialLocation);
   const type = types.find((item) => item.id === typeId);
   const [clock, setClock] = useState(referenceTime);
+  const firstFixedDate = firstType?.privateSettings?.startsAt
+    ? calendarDate(firstType.privateSettings.startsAt)
+    : undefined;
   const [weekDate, setWeekDate] = useState(
-    publicScheduleSelection(selectedDate, referenceTime).dates[0],
+    publicScheduleSelection(selectedDate ?? firstFixedDate, referenceTime)
+      .dates[0],
   );
   const [observedDate, setObservedDate] = useState(selectedDate);
   const [attempt, setAttempt] = useState(0);
@@ -266,7 +275,11 @@ function BookingForm({
     window.history.pushState(
       null,
       "",
-      coachRedirectHref(returnTo, { date, section: "private-schedule" }),
+      coachRedirectHref(returnTo, {
+        date,
+        session: selectedTypeId,
+        section: "private-schedule",
+      }),
     );
   }
   async function request() {
@@ -343,6 +356,9 @@ function BookingForm({
         <p>
           <strong>{type.name}</strong> · {type.durationMinutes} minutes
         </p>
+        {type.privateSettings && (
+          <p>{privateSessionPriceLabel(type.privateSettings)}</p>
+        )}
         <p>
           {publicScheduleDateLabel(calendarDate(selected.startsAt))}
           <br />
@@ -407,11 +423,20 @@ function BookingForm({
                 disabled={locked}
                 value={typeId}
                 onChange={(event) => {
-                  clear();
                   setTypeId(event.target.value);
                   const next = types.find(
                     (item) => item.id === event.target.value,
                   );
+                  const fixedStart = next?.privateSettings?.startsAt;
+                  if (
+                    fixedStart &&
+                    publicScheduleSelection(calendarDate(fixedStart), clock)
+                      .inHorizon
+                  ) {
+                    navigate(calendarDate(fixedStart));
+                  } else {
+                    clear();
+                  }
                   setLocationId(
                     next?.defaultLocationId
                       ? (catalog.locations.find(
@@ -458,6 +483,17 @@ function BookingForm({
               </select>
             </label>
             {type?.description && <p>{type.description}</p>}
+            {type?.privateSettings && (
+              <p>
+                <strong>
+                  {privateSessionPriceLabel(type.privateSettings)}
+                </strong>
+                {(type.privateSettings.priceMode === "paid" ||
+                  type.privateSettings.priceMode === "donation") && (
+                  <small> · Pay the coach directly.</small>
+                )}
+              </p>
+            )}
           </div>
         ) : (
           <p role="status">
@@ -538,6 +574,7 @@ function BookingForm({
               href={signInHref(
                 coachRedirectHref(returnTo, {
                   date: weekDate,
+                  session: selectedTypeId,
                   section: "private-schedule",
                 }),
               )}

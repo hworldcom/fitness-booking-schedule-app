@@ -1,19 +1,24 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { gymChatHref } from "@/domain/gym-chat";
 import { signInHref } from "@/auth/return-to";
+import { BUSINESS_WORKSPACE_LABEL } from "@/auth/workspace-view";
+import { CommunitiesSelector } from "@/components/communities-selector";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 import { GYM_APPLICATION_PATH, gymCommunityPath } from "@/domain/gym-community";
 import {
   GYM_VIEWS,
   GYM_WORKSPACE_PATH,
+  gymClassPath,
+  gymMoney,
   gymWorkspacePath,
   type GymView,
   type GymWorkspace,
 } from "@/domain/gym-workspace";
 import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
 import { GymClassRow } from "@/features/communities/gym-listing";
+import { GymManagedAppointmentEditor } from "@/features/communities/gym-managed-appointment-editor";
 import { CampaignOverview } from "@/features/marketing/campaign-overview";
 import { GymEngagementWorkspace } from "@/app/gym-workspace/engagement-ui";
 import {
@@ -23,7 +28,13 @@ import {
   GymSaveForm,
   GymTeamTextForm,
 } from "@/features/communities/gym-workspace-forms";
-import { currentGymWorkspace } from "@/server/communities/gym-workspace-service";
+import {
+  currentGymWorkspace,
+  gymClassBooking,
+} from "@/server/communities/gym-workspace-service";
+import { ListingPublishedFlash } from "@/features/session-types/listing-published";
+import { currentEventPhotos } from "@/server/group-sessions/event-photo-service";
+import { eventDate, eventTime } from "@/features/events/event-contract";
 import { saveGymWorkspaceAction } from "./actions";
 import "@/features/communities/gym-workspace.css";
 
@@ -47,6 +58,7 @@ type WorkspaceProps = {
   roster: readonly { id: string; name: string }[] | null;
   create: boolean;
   createEvent: boolean;
+  justPublishedId: string | null;
 };
 
 function gymWorkspaceSection({
@@ -57,9 +69,17 @@ function gymWorkspaceSection({
   roster,
   create,
   createEvent,
+  justPublishedId,
 }: WorkspaceProps) {
-  const save = () =>
-    saveGymWorkspaceAction.bind(null, scope, gym.id, randomUUID(), view);
+  const save = (publishClassId: string | null = null) =>
+    saveGymWorkspaceAction.bind(
+      null,
+      scope,
+      gym.id,
+      randomUUID(),
+      view,
+      publishClassId,
+    );
   switch (view) {
     case "community":
       return <GymEngagementWorkspace id={gym.id} />;
@@ -191,9 +211,11 @@ function gymWorkspaceSection({
                 key={
                   current
                     ? `${current.id}:${current.revision}`
-                    : `${kind}:${classId}`
+                    : `${gym.id}:${kind}:${justPublishedId ?? "new"}`
                 }
-                save={save()}
+                save={save(current?.published ? null : classId)}
+                publishAfterPhotos={save(classId)}
+                gymId={gym.id}
                 id={classId}
                 item={current}
                 team={gym.team}
@@ -277,6 +299,36 @@ function gymWorkspaceSection({
     }
     case "appointments": {
       const current = gym.appointments.find((item) => item.id === edit);
+      const managed = gym.managedAppointments?.find((item) => item.id === edit);
+      if (managed || (create && gym.managedAppointments)) {
+        return (
+          <>
+            <Link
+              className="gym-back-link"
+              href={gymWorkspacePath("appointments", gym.id)}
+            >
+              ← All appointments
+            </Link>
+            <h2 className="gym-editor-title">
+              {managed ? "Edit appointment" : "Create appointment"}
+            </h2>
+            <GymManagedAppointmentEditor
+              key={
+                managed
+                  ? `${managed.id}:${managed.revision}`
+                  : "new-managed-appointment"
+              }
+              save={save()}
+              gymId={gym.id}
+              id={managed?.id ?? randomUUID()}
+              appointment={managed}
+              providerName={gym.name}
+              venue={gym.locationLabel}
+              team={gym.team}
+            />
+          </>
+        );
+      }
       if (current || create) {
         return (
           <>
@@ -296,10 +348,13 @@ function gymWorkspaceSection({
                   : "new-appointment"
               }
               save={save()}
+              publishAfterPhotos={save()}
+              gymId={gym.id}
               id={current?.id ?? randomUUID()}
               appointment={current}
               offers={gym.eligibleOffers}
               location={gym.locationLabel}
+              providerName={gym.name}
             />
           </>
         );
@@ -307,8 +362,12 @@ function gymWorkspaceSection({
       return (
         <section className="gym-workspace-card">
           <h2>Private training</h2>
-          <p>Feature private sessions offered by linked coaches at your gym.</p>
-          {!gym.venueEnabled && (
+          <p>
+            {gym.managedAppointments
+              ? "Set appointment rates and availability for your gym."
+              : "Feature private sessions offered by linked coaches at your gym."}
+          </p>
+          {!gym.managedAppointments && !gym.venueEnabled && (
             <p>
               Enable your gym as a training location in{" "}
               <Link href={gymWorkspacePath("settings")}>Settings</Link> so
@@ -321,8 +380,29 @@ function gymWorkspaceSection({
           >
             Create appointment
           </Link>
-          {gym.appointments.length === 0 && <p>No appointments yet.</p>}
+          {gym.appointments.length === 0 &&
+            !gym.managedAppointments?.length && <p>No appointments yet.</p>}
           <ul className="gym-listing-rows">
+            {gym.managedAppointments?.map((item) => (
+              <li className="gym-listing-row" key={item.id}>
+                <span className="gym-listing-row-details">
+                  <strong>{item.name}</strong>
+                  <small>
+                    {item.published ? "Published" : "Draft"} ·{" "}
+                    {item.durationMinutes} min ·{" "}
+                    {item.assignmentActive
+                      ? item.coachName
+                      : "Coach assignment needs review"}
+                  </small>
+                </span>
+                <Link
+                  className="gym-action"
+                  href={`${gymWorkspacePath("appointments", gym.id)}&edit=${item.id}`}
+                >
+                  Edit appointment
+                </Link>
+              </li>
+            ))}
             {gym.appointments.map((item) => (
               <li className="gym-listing-row" key={item.id}>
                 <span className="gym-listing-row-details">
@@ -403,13 +483,21 @@ export default async function Page({
 }: {
   searchParams: Promise<{
     view?: string | string[];
+    gymId?: string | string[];
     edit?: string | string[];
     create?: string | string[];
     member?: string | string[];
     kind?: string | string[];
+    published?: string | string[];
   }>;
 }) {
   const query = await searchParams;
+  let gymId: string | undefined;
+  if (query.gymId !== undefined) {
+    if (typeof query.gymId !== "string" || !isCanonicalUuid(query.gymId))
+      notFound();
+    gymId = query.gymId.toLowerCase();
+  }
   const view = GYM_VIEWS.find((item) => item === query.view) ?? "activities";
   const edit = typeof query.edit === "string" ? query.edit : null;
   const createEvent = view === "activities" && query.kind === "event";
@@ -420,14 +508,16 @@ export default async function Page({
       ? query.member.toLowerCase()
       : null;
   const workspaceHref = member
-    ? `${gymWorkspacePath(view)}&member=${member}`
-    : `${gymWorkspacePath(view)}${createEvent ? "&kind=event" : ""}`;
+    ? `${gymWorkspacePath(view, gymId)}&member=${member}`
+    : `${gymWorkspacePath(view, gymId)}${createEvent ? "&kind=event" : ""}`;
   const result = await currentGymWorkspace(
     view === "activities" ? (edit ?? undefined) : undefined,
+    view === "appointments",
   );
   if (result.status !== "authorized" || !result.value) {
     const signedOut = result.status === "signed-out";
     const unavailable = result.status === "unavailable";
+    if (gymId && !signedOut && !unavailable) notFound();
     return (
       <section className="protected-access-state">
         <h1>Gym workspace</h1>
@@ -458,23 +548,44 @@ export default async function Page({
     );
   }
   const { workspace: gym, actorIdentity, scope, roster } = result.value;
+  if (gymId && gym.id !== gymId) notFound();
   if (member) redirect(gymChatHref(gym.id, member));
+  const publishedClass =
+    view === "activities" &&
+    gym.classes.find(
+      (item) =>
+        item.id === query.published && item.published && !item.cancelledAt,
+    );
+  const activity = publishedClass && gym.published
+    ? await gymClassBooking(gym.id, publishedClass.id)
+    : null;
+  const liveClass =
+    activity?.status === "authorized" && activity.value.detail.isPublic
+      ? activity.value.detail
+      : null;
+  const livePhotos = liveClass
+    ? await currentEventPhotos({ eventId: liveClass.id, gymId: gym.id }) : null;
+  const liveCover = livePhotos?.status === "ready"
+    ? livePhotos.media.photos.find(({ slot }) => slot === 0)?.image ?? undefined : undefined;
   return (
     <MembershipDirectoryAccess
       subject={result.actor.authUserId}
       actorIdentity={actorIdentity}
-      href={GYM_WORKSPACE_PATH}
+      href={gymId ? workspaceHref : GYM_WORKSPACE_PATH}
       label="gym workspace"
     >
       <section className="gym-workspace-frame">
         <aside>
           <strong>{gym.name}</strong>
-          <p>Community view</p>
+          <p>{BUSINESS_WORKSPACE_LABEL}</p>
+          <CommunitiesSelector
+            current={{ kind: "gym", id: gym.id, name: gym.name }}
+          />
           <nav aria-label="Gym workspace">
             {GYM_VIEWS.map((item) => (
               <Link
                 key={item}
-                href={gymWorkspacePath(item)}
+                href={gymWorkspacePath(item, gymId)}
                 aria-current={item === view ? "page" : undefined}
               >
                 {labels[item]}
@@ -484,13 +595,31 @@ export default async function Page({
         </aside>
         <div className="gym-workspace-content">
           <header className="gym-workspace-heading">
-            <h1>{labels[view]}</h1>
+            <h1 id="gym-workspace-title" tabIndex={-1}>
+              {labels[view]}
+            </h1>
             {gym.published && (
               <Link className="gym-action" href={gymCommunityPath(gym.id)}>
                 Public gym
               </Link>
             )}
           </header>
+          {liveClass && (
+            <ListingPublishedFlash
+              key={liveClass.id}
+              returnFocusId="gym-workspace-title"
+              listing={{
+                kind: liveClass.kind === "event" ? "event" : "class",
+                name: liveClass.name,
+                timing: `${eventDate(liveClass.startsAt)}–${eventTime(new Date(Date.parse(liveClass.startsAt) + liveClass.durationMinutes * 60_000).toISOString())} Berlin time`,
+                price: liveClass.amountCents
+                  ? gymMoney(liveClass.amountCents)
+                  : "Free",
+                href: gymClassPath(gym.id, liveClass.id),
+                cover: liveCover,
+              }}
+            />
+          )}
           {gymWorkspaceSection({
             gym,
             view,
@@ -499,6 +628,7 @@ export default async function Page({
             roster,
             create: query.create === "1",
             createEvent,
+            justPublishedId: publishedClass ? publishedClass.id : null,
           })}
         </div>
       </section>

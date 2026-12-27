@@ -195,7 +195,7 @@
   color: #292137;
 }
 
-.session-creation-preview-cover span {
+.session-creation-preview-cover > span {
   background: #fffdfaaf;
   border-radius: 999px;
   padding: 4px 8px;
@@ -427,6 +427,65 @@
   background:
     radial-gradient(ellipse at 88% 12%, #f6ffba, transparent 53%),
     linear-gradient(155deg, #ddc5f7, #cac8f2 54%, #e0f77e 100%);
+}
+
+.session-creation-preview .session-creation-preview-cover[data-photo] {
+  align-items: stretch;
+  justify-content: start;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  aspect-ratio: auto;
+  background: #fffdfa;
+}
+
+.session-creation-preview-cover[data-photo] img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  object-position: center 63%;
+}
+
+.session-creation-preview-photo {
+  position: relative;
+}
+
+.session-creation-preview-cover[data-photo] > span {
+  align-self: start;
+  margin: 12px 14px 0;
+  background: #f0e9f8;
+}
+
+.session-creation-preview-cover[data-photo] h3 {
+  margin: 7px 14px 0;
+}
+
+.session-start-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.session-start-fields > span {
+  grid-column: 1 / -1;
+}
+
+.activity-price-options {
+  display: flex;
+  gap: 8px;
+}
+
+.activity-price-options [aria-pressed="true"] {
+  border-color: #57278c;
+  background: #f0e9f8;
+}
+
+.activity-price-amount[hidden] {
+  display: none;
 }
 
 .session-creation-disclosure {

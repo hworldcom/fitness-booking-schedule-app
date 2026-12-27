@@ -96,7 +96,7 @@ test("dropdown uses the workspace name for the selected capability-bounded view"
       assert.match(html, />Profile<\/span>/);
       assert.match(
         html,
-        view === "coach" ? />Trainings<\/span>/ : />My bookings<\/span>/,
+        view === "coach" ? />Studio<\/span>/ : />My MovX<\/span>/,
       );
       assert.match(html, />Account settings<\/span>/);
       assert.match(
@@ -108,14 +108,14 @@ test("dropdown uses the workspace name for the selected capability-bounded view"
         assert.match(
           html,
           view === "coach"
-            ? />Community view<\/span>/
-            : />Personal view<\/span>/,
+            ? />Business workspace<\/span>/
+            : />Personal workspace<\/span>/,
         );
         assert.match(
           html,
           view === "coach"
-            ? /Switch to personal view/
-            : /Switch to community view/,
+            ? />Switch to personal<\/span>/
+            : />Switch to business<\/span>/,
         );
       } else {
         assert.doesNotMatch(html, /Switch to|href="\/coach"/);

@@ -1,5 +1,6 @@
 import type { EventBannerResult } from "@/domain/event-banners";
-export function eventBannerResponse(result: EventBannerResult) {
+import type { EventPhotosResult } from "@/domain/event-photos";
+export function eventBannerResponse(result: EventBannerResult | EventPhotosResult) {
   const codes = {
     ready: 200,
     saved: 200,

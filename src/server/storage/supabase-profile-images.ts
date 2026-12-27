@@ -17,6 +17,7 @@ const buckets = {
   "coach-portrait": "coach-portraits",
   "coach-banner": "coach-banners",
   "event-banner": "event-banners",
+  "event-photo": "event-photos",
   "coach-gallery": "coach-gallery",
 } as const;
 const unavailable = Object.freeze({ status: "unavailable" as const });
@@ -51,7 +52,8 @@ export function createSupabaseProfileImageStorage(
           .upload(object.path, bytes, {
             cacheControl:
               object.scope.endsWith("banner") ||
-              object.scope === "coach-gallery"
+              object.scope === "coach-gallery" ||
+              object.scope === "event-photo"
                 ? "0"
                 : "31536000",
             contentType: "image/webp",

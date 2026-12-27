@@ -65,12 +65,14 @@ export function CoachEventDetail({
   context,
   after,
   bannerEditor,
+  photoEditor,
 }: {
   session: GroupSession;
   roster: GroupPage<GroupRosterItem>;
   context: CoachEventContext;
   after: boolean;
   bannerEditor?: ReactNode;
+  photoEditor?: ReactNode;
 }) {
   const selectedType = session.sessionType
     ? context.sessionTypes?.find((t) => t.id === session.sessionType?.id)
@@ -85,16 +87,16 @@ export function CoachEventDetail({
         <span className="eyebrow">
           {isClass ? "GROUP CLASS" : "YOUR EVENT"}
         </span>
-        <h1>{session.title}</h1>
+        <h1 id="coach-event-title" tabIndex={-1}>
+          {session.title}
+        </h1>
         {session.sessionType && (
           <p>{session.sessionType.name} · Session type</p>
         )}
         <EventStatus session={session} />
         <p>
           {session.status === "draft"
-            ? isClass
-              ? "Gyms publish group classes from their Activities workspace."
-              : "This draft is private and blocks no coach time. Edit it or submit it to publish for registration."
+            ? "This draft is private and blocks no coach time. Edit it or submit it to publish for registration."
             : "These are the published terms. Corrections require cancelling this session and creating a new draft; registrations never transfer."}
         </p>
       </header>
@@ -107,6 +109,7 @@ export function CoachEventDetail({
           <p className="coach-event-description">
             {session.description || "No additional description."}
           </p>
+          {photoEditor}
           <EventTerms session={session} />
           {session.publishedAt && (
             <Link href={eventHref(session)}>View public session</Link>
@@ -115,14 +118,12 @@ export function CoachEventDetail({
         <aside className="coach-event-panel" aria-label="Coach decisions">
           <h2>
             {session.status === "draft"
-              ? isClass
-                ? "Draft options"
-                : "Ready to publish?"
+              ? "Ready to publish?"
               : "Coach decisions"}
           </h2>
           {session.status === "draft" ? (
             <>
-              {!isClass && context.canDraft && session.canEdit && (
+              {context.canDraft && session.canEdit && (
                 <Link
                   className="button secondary"
                   href={`${coachEventHref(session.id)}/edit`}
@@ -130,30 +131,29 @@ export function CoachEventDetail({
                   Edit draft
                 </Link>
               )}
-              {!isClass &&
-                (context.canPublish && typeCanPublish ? (
-                  <CoachEventDecisionForm
-                    id={session.id}
-                    scope={context.scope}
-                    revision={session.revision}
-                    intent="publish"
-                    label="Submit"
-                    acknowledgement="I reviewed the terms above. Publishing freezes them and reserves my coach time; the session still needs my manual confirmation."
-                  />
-                ) : (
-                  <p>
-                    {typeCanPublish ? (
-                      "Publishing requires a visible approved/demo coach profile. Existing drafts remain private."
-                    ) : (
-                      <>
-                        Enable or replace this session type before publishing.{" "}
-                        <Link href="/coach/session-types">
-                          Manage session types
-                        </Link>
-                      </>
-                    )}
-                  </p>
-                ))}
+              {context.canPublish && typeCanPublish ? (
+                <CoachEventDecisionForm
+                  id={session.id}
+                  scope={context.scope}
+                  revision={session.revision}
+                  intent="publish"
+                  label="Submit"
+                  acknowledgement="I reviewed the terms above. Publishing freezes them and reserves my coach time; the session still needs my manual confirmation."
+                />
+              ) : (
+                <p>
+                  {typeCanPublish ? (
+                    "Publishing requires a visible approved/demo coach profile. Existing drafts remain private."
+                  ) : (
+                    <>
+                      Enable or replace this session type before publishing.{" "}
+                      <Link href="/coach/session-types">
+                        Manage session types
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
               <CoachEventDecisionForm
                 id={session.id}
                 scope={context.scope}
@@ -218,7 +218,7 @@ export function CoachEventDetail({
           )}
           <div className="coach-event-actions">
             <Link href={COACH_CALENDAR_HREF}>Review Schedule</Link>
-            <Link href="/coach?view=bookings">Review Bookings</Link>
+            <Link href="/coach?view=bookings">Review appointments</Link>
           </div>
         </aside>
       </div>

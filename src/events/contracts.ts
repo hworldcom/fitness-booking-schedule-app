@@ -41,6 +41,7 @@ export type CoachEventContext = Readonly<{
   canPublish: boolean;
   supportsRecurring?: boolean;
   supportsCommunityAudience?: boolean;
+  supportsEventTerms?: boolean;
   disciplines: readonly CoachDiscipline[];
   locations: readonly { id: string; name: string; label: string }[];
 }>;

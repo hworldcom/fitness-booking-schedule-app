@@ -30,6 +30,7 @@ import { profileInitials } from "@/auth/profile-presentation";
 import { addCalendarDays } from "@/domain/coach-calendar";
 import { COACH_DIRECTORY_QUERY_LIMIT } from "@/domain/coaches";
 import { CREATE_COMMUNITY_PATH } from "@/domain/gym-community";
+import { donationPrice } from "@/features/events/event-contract";
 import { BERLIN_SEARCH_ORIGIN, distanceInKm } from "@/explore/location";
 import type { LocationDevicePosition } from "@/location/contracts";
 import { ExploreDatePicker, ExploreDialog, ExploreFilterForm } from "./dialogs";
@@ -158,7 +159,9 @@ function Card({
   const priceText =
     price == null
       ? null
-      : `${activity?.kind === "private" ? "From " : ""}${price === 0 ? "Free" : currency.format(price / 100)}`;
+      : activity?.priceMode === "donation"
+        ? donationPrice(price)
+        : `${activity?.kind === "private" ? "From " : ""}${price === 0 ? "Free" : currency.format(price / 100)}`;
   return (
     <article
       className={`explore-card ${compact ? "explore-card-compact" : ""}`}

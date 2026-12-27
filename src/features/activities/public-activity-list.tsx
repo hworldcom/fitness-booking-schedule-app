@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { CalendarDays, ChevronRight } from "lucide-react";
 import { gymMoney } from "@/domain/gym-workspace";
+import type { GroupPriceMode } from "@/domain/group-sessions";
+import { donationPrice } from "@/features/events/event-contract";
 
 type Activity = Readonly<{
   href: string;
@@ -8,6 +10,7 @@ type Activity = Readonly<{
   startsAt: string;
   place?: string;
   priceCents: number;
+  priceMode?: GroupPriceMode;
 }>;
 
 const dateLabel = new Intl.DateTimeFormat("en-GB", {
@@ -45,7 +48,11 @@ export function PublicActivityList({ items }: { items: readonly Activity[] }) {
                 </span>
               </span>
               <span className="public-activity-price">
-                {item.priceCents ? gymMoney(item.priceCents) : "Free"}
+                {item.priceMode === "donation"
+                  ? donationPrice(item.priceCents)
+                  : item.priceCents
+                    ? gymMoney(item.priceCents)
+                    : "Free"}
               </span>
               <ChevronRight
                 className="public-activity-arrow"

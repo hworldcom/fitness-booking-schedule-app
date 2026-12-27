@@ -78,16 +78,16 @@ export function CoachClientCards({
       <div className="coach-client-cards-heading">
         <div>
           <span className="eyebrow">BOOKED SCHEDULE</span>
-          <h2>Booked sessions</h2>
+          <h2>Booked appointments</h2>
           <p>
             Review the athletes you confirmed and manage the actions available
-            for each session&apos;s current status.
+            for each appointment&apos;s current status.
           </p>
         </div>
         <span className="coach-slot-count">
           {bookings === null
             ? "Unavailable"
-            : `${bookings.length} booking${bookings.length === 1 ? "" : "s"}`}
+            : `${bookings.length} appointment${bookings.length === 1 ? "" : "s"}`}
         </span>
       </div>
 
@@ -103,7 +103,7 @@ export function CoachClientCards({
         <div className="coach-client-cards-empty" role="status">
           <UserRound size={23} aria-hidden="true" />
           <div>
-            <strong>No private sessions booked yet.</strong>
+            <strong>No appointments booked yet.</strong>
             <p>
               Confirmed bookings appear after you accept an athlete&apos;s
               request.

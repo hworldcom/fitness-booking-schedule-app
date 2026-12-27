@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  MAX_BOOKING_SITE_NEW_LOCATIONS,
+  parseBookingSiteLocationSelection,
+} from "@/domain/booking-site-locations";
+import {
   defaultCoachSlotLocalStart,
   isCoachPublicSlug,
   localDateTimeValue,
@@ -11,6 +15,35 @@ import {
   validateCoachProfileInput,
   validateCoachTrainingLocationInput,
 } from "@/domain/coaches";
+
+test("booking site gym choices require a valid primary and valid locations throughout", () => {
+  const savedId = "40000000-0000-4000-8000-000000000001";
+  const gym = { kind: "gym", selectedGymId: savedId };
+  const manual = {
+    kind: "independent",
+    publicName: "Training Hall",
+    label: "Training Hall — Fixture Street 17",
+    latitude: 52.51,
+    longitude: 13.41,
+    source: "manual",
+    provider: null,
+  };
+  const parse = (primary: unknown, newLocations: unknown[]) =>
+    parseBookingSiteLocationSelection(JSON.stringify({ primary, newLocations }));
+
+  assert.deepEqual(parse(1, [gym, manual]), {
+    primary: 1,
+    newLocations: [gym, manual],
+  });
+  assert.deepEqual(parse(savedId, [gym]), {
+    primary: savedId,
+    newLocations: [gym],
+  });
+  assert.equal(parse(1, [gym]), null);
+  assert.equal(parse(0, [gym, { ...manual, latitude: null }]), null);
+  assert.equal(parse(savedId, [{ ...manual, provider: "geoapify" }]), null);
+  assert.equal(parse(0, Array(MAX_BOOKING_SITE_NEW_LOCATIONS + 1).fill(gym)), null);
+});
 
 test("coach directory filters accept only bounded supported values", () => {
   assert.deepEqual(

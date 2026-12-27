@@ -17,6 +17,19 @@ import {
 import { ownedGroupEvent } from "@/server/group-sessions/owner-service";
 import { currentEventBanner } from "@/server/group-sessions/banner-service";
 import { EventBannerEditor } from "@/features/coach-events/banner-editor";
+import { CoachEventGalleryEditor } from "@/features/event-photos/editor";
+import {
+  ListingPublishedFlash,
+  type PublishedListing,
+} from "@/features/session-types/listing-published";
+import {
+  eventDate,
+  eventHref,
+  eventPrice,
+  eventTime,
+} from "@/features/events/event-contract";
+import { isCoachGroupClass } from "@/domain/group-sessions";
+import { publicGroupSessions } from "@/server/group-sessions/service";
 
 export const metadata = { title: "Manage group session" };
 export default async function Page({
@@ -46,7 +59,37 @@ export default async function Page({
       </CoachEventsFrame>
     );
   const message = ownerIssueMessage(search.issue);
-  const banner = await currentEventBanner(id);
+  const { session } = state.value;
+  const isClass = isCoachGroupClass(session);
+  const showPublication =
+    search.published === "1" &&
+    session.publishedAt &&
+    (session.displayStatus === "open" || session.displayStatus === "confirmed");
+  const [banner, publicListing] = await Promise.all([
+    currentEventBanner(id),
+    showPublication && session.audience !== "community"
+      ? publicGroupSessions({ action: "detail", args: { slug: session.slug } })
+      : null,
+  ]);
+  const listing: PublishedListing | null =
+    showPublication &&
+    (session.audience === "community" ||
+      (publicListing?.status === "ready" &&
+        "session" in publicListing.value &&
+        publicListing.value.session?.id === id))
+      ? {
+          kind: isClass ? "class" : "event",
+          name: session.title,
+          timing: `${eventDate(session.startsAt)}–${eventTime(session.endsAt)} Berlin time`,
+          price: eventPrice(session.priceCents, session.priceMode),
+          href: eventHref(session),
+          audience: session.audience === "community" ? "community" : undefined,
+          cover:
+            banner.status === "ready" || banner.status === "saved"
+              ? banner.eventBanner.banner?.card
+              : undefined,
+        }
+      : null;
   const bannerKey =
     banner.status === "ready" || banner.status === "saved"
       ? `${id}:${banner.eventBanner.revision}:${banner.eventBanner.editable}`
@@ -58,6 +101,13 @@ export default async function Page({
         scope={state.context.scope}
       >
         <Link href="/coach/events">← All coach events</Link>
+        {listing && (
+          <ListingPublishedFlash
+            key={listing.href}
+            listing={listing}
+            returnFocusId="coach-event-title"
+          />
+        )}
         {message && (
           <section className="coach-event-notice" role="alert">
             <p>{message}</p>
@@ -65,13 +115,14 @@ export default async function Page({
           </section>
         )}
         <CoachEventDetail
-          session={state.value.session}
+          session={session}
           roster={state.value.roster}
           context={state.context}
           after={!!after}
           bannerEditor={
-            <EventBannerEditor key={bannerKey} eventId={id} initial={banner} />
+            <EventBannerEditor key={bannerKey} eventId={id} initial={banner} event={!isClass} />
           }
+          photoEditor={<CoachEventGalleryEditor eventId={id} />}
         />
       </CoachEventsAccess>
     </CoachEventsFrame>

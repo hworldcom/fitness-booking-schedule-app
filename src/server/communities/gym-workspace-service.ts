@@ -20,9 +20,12 @@ import {
   respondToGymInvitationRecord,
 } from "@/server/db/communities/gym-workspace-repository";
 
-export async function currentGymWorkspace(classId?: string) {
+export async function currentGymWorkspace(
+  classId?: string,
+  includeManagedAppointments = false,
+) {
   return withAuthorizedActor(async (tx, actor) => {
-    const workspace = await gymWorkspaceRecord(tx);
+    const workspace = await gymWorkspaceRecord(tx, includeManagedAppointments);
     if (!workspace) return null;
     const identity = await currentActorProjection(tx, actor);
     const roster =

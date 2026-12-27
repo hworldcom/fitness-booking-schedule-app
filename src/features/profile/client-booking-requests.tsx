@@ -23,6 +23,7 @@ import type {
 } from "@/domain/coach-booking-requests";
 import { profileInitials } from "@/auth/profile-presentation";
 import { Avatar } from "@/components/ui";
+import { privateSessionPriceLabel } from "@/domain/private-session-settings";
 import {
   clientBookingRequestGroups,
   clientBookingRequestStatusDescription,
@@ -190,6 +191,11 @@ export function ClientBookingRequests({
                   Date.parse(request.scheduledStartAt)) /
                   60000}{" "}
                 min
+              </p>
+            )}
+            {request.sessionType?.privateSettings && (
+              <p>
+                {privateSessionPriceLabel(request.sessionType.privateSettings)}
               </p>
             )}
             <p>

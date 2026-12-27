@@ -1,24 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, ChevronDown, Plus, UserRound } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronDown,
+  Plus,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+const classChoice = {
+  label: "Class",
+  description: "Schedule an instructor-led group class.",
+  href: "/coach/events/new?kind=class",
+  Icon: UsersRound,
+};
 const eventChoice = {
   label: "Event",
   description: "Host a one-off workshop, meetup or group session.",
   href: "/coach/events/new?kind=event",
   Icon: CalendarDays,
 };
-const firstSessionChoices = [
-  {
-    label: "Private session",
-    description: "Offer one-to-one training clients can request.",
-    href: "/coach/session-types?create=private",
-    Icon: UserRound,
-  },
-  eventChoice,
-];
+const appointmentChoice = {
+  label: "Appointment",
+  description: "Offer one-to-one training clients can request.",
+  href: "/coach/session-types?create=private",
+  Icon: UserRound,
+};
+const activityChoices = [classChoice, eventChoice, appointmentChoice];
+const firstSessionChoices = [appointmentChoice, classChoice, eventChoice];
 
 export function BookingSiteFirstSession({
   summaryClassName = "button dark",
@@ -45,12 +56,44 @@ export function CoachActivityCreateMenu({
       summaryClassName={
         iconOnly ? "coach-activities-nav-create" : "button dark"
       }
-      choices={firstSessionChoices}
+      choices={activityChoices}
       align={iconOnly ? "side" : "end"}
       trigger={
         <>
           <Plus size={19} aria-hidden="true" />
           {!iconOnly && "Create"}
+        </>
+      }
+    />
+  );
+}
+
+const appointmentActions = [
+  { ...appointmentChoice, label: "Appointment type" },
+  {
+    label: "Book a client",
+    description: "Schedule an appointment for a client.",
+    href: "/coach/bookings/new",
+    Icon: CalendarDays,
+  },
+];
+
+export function AppointmentCreateMenu({
+  hasDraft = false,
+}: {
+  hasDraft?: boolean;
+}) {
+  return (
+    <SessionCreationMenu
+      title="Create"
+      summaryClassName="button dark"
+      choices={appointmentActions}
+      confirmLeaving={hasDraft}
+      align="end"
+      trigger={
+        <>
+          <Plus size={19} aria-hidden="true" />
+          Create
         </>
       }
     />
@@ -63,12 +106,14 @@ function SessionCreationMenu({
   choices,
   align,
   trigger,
+  confirmLeaving = false,
 }: {
   title: string;
   summaryClassName: string;
   choices: typeof firstSessionChoices;
   align?: "end" | "side";
   trigger?: ReactNode;
+  confirmLeaving?: boolean;
 }) {
   const summaryRef = useRef<HTMLElement>(null);
   const choicesRef = useRef<HTMLUListElement>(null);
@@ -138,7 +183,14 @@ function SessionCreationMenu({
         )}
         {choices.map(({ label, description, href, Icon }) => (
           <li key={href}>
-            <Link href={href} prefetch={false}>
+            <Link
+              href={href}
+              prefetch={false}
+              onClick={(event) => {
+                if (confirmLeaving && !confirm("Discard unsaved changes?"))
+                  event.preventDefault();
+              }}
+            >
               <span className="booking-site-session-icon">
                 <Icon size={20} aria-hidden="true" />
               </span>

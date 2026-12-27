@@ -129,6 +129,28 @@ test("draft submissions retain identity/revision, literal text and original owne
     7,
   );
 });
+test("event drafts preserve optional donations and an explicit unlimited capacity", () => {
+  const form = draft();
+  form.set("priceMode", "donation");
+  form.set("price", "0");
+  form.set("maximumParticipants", "unlimited");
+  const parsed = parseOwnerForm(form)?.command;
+  if (parsed?.action !== "save-draft") assert.fail();
+  assert.equal(parsed.args.priceMode, "donation");
+  assert.equal(parsed.args.priceCents, 0);
+  assert.equal(parsed.args.maximumParticipants, null);
+  assert.equal(parsed.args.minimumParticipants, 2);
+  form.set("priceMode", "request");
+  assert.equal(parseOwnerForm(form), null);
+  form.set("priceMode", "paid");
+  assert.equal(parseOwnerForm(form), null);
+  form.set("price", "1.50");
+  form.set("priceMode", "free");
+  assert.equal(parseOwnerForm(form), null);
+  form.set("priceMode", "donation");
+  form.append("priceMode", "free");
+  assert.equal(parseOwnerForm(form), null);
+});
 test("draft validation denies duplicate/forged identity fields and invalid terms without truncating a save", () => {
   for (const [key, value] of [
     ["description", "x".repeat(2001)],
@@ -213,5 +235,32 @@ test("weekly Community drafts keep the exact booking dates and reject ambiguous 
   assert.equal(parseOwnerForm(form), null);
   form.set("audience", "community");
   form.set("recurrenceUntil", "2027-11-01");
+  assert.equal(parseOwnerForm(form), null);
+});
+
+test("a single-date coach class keeps class identity after saving", () => {
+  const form = draft();
+  form.set("startsAt", "2027-07-25T18:00");
+  form.set("endsAt", "2027-07-25T19:00");
+  form.set("decisionDeadlineAt", "");
+  form.set("recurrenceMode", "single");
+  form.set("recurrenceLead", "6");
+
+  const parsed = parseOwnerForm(form);
+  if (parsed?.command.action !== "save-draft") assert.fail();
+  assert.deepEqual(parsed.command.args.recurrence, {
+    weekdays: [7],
+    until: "2027-07-25",
+    deadlineHours: 6,
+  });
+  assert.equal(
+    parsed.command.args.decisionDeadlineAt,
+    "2027-07-25T10:00:00.000Z",
+  );
+
+  form.set("recurrenceLead", "2");
+  assert.equal(parseOwnerForm(form), null);
+  form.set("recurrenceLead", "6");
+  form.set("endsAt", "2027-07-26T19:00");
   assert.equal(parseOwnerForm(form), null);
 });

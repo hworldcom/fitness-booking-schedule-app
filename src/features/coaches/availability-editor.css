@@ -40,6 +40,33 @@
 .availability-tabs {
   margin: 0;
 }
+.availability-drawer-tabs {
+  display: flex;
+  width: 100%;
+  gap: 20px;
+  border-bottom: 1px solid #dfe4d7;
+}
+.availability-drawer-tabs button {
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #64715c;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.availability-drawer-tabs button[aria-selected="true"] {
+  border-bottom-color: #3a623e;
+  color: #22392a;
+}
+.availability-drawer-tabs button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 .availability-fields {
   min-width: 0;
   padding: 0;
@@ -147,8 +174,7 @@
 .availability-range label {
   min-width: 0;
 }
-.availability-range select,
-.availability-label input {
+.availability-range select {
   width: 100%;
   height: 43px;
   border: 1px solid #dce2d4;
@@ -246,6 +272,7 @@
   opacity: 0.55;
 }
 .availability-editor :is(button, input, select, a):focus-visible,
+.availability-fields [role="tabpanel"]:focus-visible,
 .availability-dialog :is(button, input, select, a):focus-visible {
   outline: 3px solid #668f43;
   outline-offset: 3px;
@@ -290,34 +317,91 @@
   padding: 0 0 20px;
   margin-bottom: 22px;
 }
-.availability-label {
+.availability-add-exception {
+  min-height: 44px;
+}
+.availability-empty-draft {
+  margin: 14px 0 0;
+  color: #64715c;
+  font-size: 13px;
+}
+.availability-date-drafts {
   display: grid;
   gap: 8px;
-  font-size: 12px;
-  font-weight: 650;
+  padding: 0;
+  margin: 16px 0 0;
+  list-style: none;
 }
-.availability-label input {
-  max-width: 260px;
-  font-size: 14px;
-}
-.availability-date-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 12px 0 22px;
-}
-.availability-date-chips > span {
+.availability-date-drafts li {
   display: flex;
   align-items: center;
-  gap: 5px;
-  border-radius: 7px;
-  background: #edf2e2;
-  padding-left: 10px;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid #dce2d4;
+  border-radius: 10px;
+  background: #f6f8ef;
+}
+.availability-date-drafts li > span {
+  display: grid;
+  flex: 1 1 125px;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.availability-date-drafts small {
+  color: #64715c;
+}
+.availability-override-calendar {
+  max-width: 390px;
+  margin: 14px auto 10px;
+}
+.availability-override-month {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 5px;
+}
+.availability-override-calendar table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+}
+.availability-override-calendar th {
+  padding: 5px 0;
+  color: #65715b;
   font-size: 12px;
 }
-.availability-date-chips .availability-icon {
-  min-height: 30px;
-  min-width: 27px;
+.availability-override-calendar td {
+  padding: 1px;
+}
+.availability-override-calendar td button {
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+}
+.availability-override-calendar td button:hover:not(:disabled) {
+  border-color: #527b3b;
+}
+.availability-override-calendar td button[aria-current="date"] {
+  border-color: #b6c8a9;
+}
+.availability-override-calendar td button[aria-pressed="true"] {
+  background: #e3eedb;
+  color: #315924;
+  font-weight: 700;
+}
+.availability-dialog .availability-override-selection {
+  margin: 0 0 16px;
+  font-weight: 650;
+  text-align: center;
 }
 .availability-modes {
   border: 0;
@@ -353,10 +437,6 @@
   font-size: 12px;
   color: #79826f;
   line-height: 1.6;
-}
-.availability-date-card .availability-range {
-  grid-template-columns: 76px 10px 76px minmax(100px, 1fr) 30px;
-  gap: 4px;
 }
 .availability-overrides > header {
   padding: 23px;
@@ -569,10 +649,6 @@
   .availability-date-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .availability-date-card .availability-range {
-    grid-template-columns: 88px 12px 88px minmax(120px, 1fr) 32px;
-    gap: 8px;
-  }
 }
 @media (max-width: 760px) {
   .availability-savebar {
@@ -638,8 +714,7 @@
     width: 16px;
     height: 16px;
   }
-  .availability-range,
-  .availability-date-card .availability-range {
+  .availability-range {
     grid-template-columns: minmax(72px, 1fr) 12px minmax(72px, 1fr) 34px;
     gap: 8px;
     border-radius: 10px;

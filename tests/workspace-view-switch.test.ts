@@ -37,7 +37,7 @@ test("navigation switch reuses existing eligibility, including suspended resolut
       }),
     );
     assert.equal(
-      html.includes("Switch to community view"),
+      html.includes(">Switch to business</span>"),
       ["approved", "demo", "suspended"].includes(status),
     );
   }
@@ -61,51 +61,50 @@ test("navigation switch reuses existing eligibility, including suspended resolut
 
 test("the opposite view follows explicit routes instead of a stale preference and keeps existing Profile semantics", () => {
   for (const [pathname, view, label, href] of [
-    ["/sessions", "coach", "community", "/coach"],
-    ["/sessions/groups", "coach", "community", "/coach"],
-    ["/my-communities", "athlete", "community", "/coach"],
+    ["/sessions", "coach", "business", "/coach"],
+    ["/sessions/groups", "coach", "business", "/coach"],
+    ["/my-communities", "athlete", "business", "/coach"],
     ["/coach", "athlete", "personal", "/sessions"],
     ["/coach/athletes", "athlete", "personal", "/sessions"],
-    ["/profile", "coach", "community", "/profile/coach"],
+    ["/profile", "coach", "business", "/profile/coach"],
     ["/profile/coach", "athlete", "personal", "/profile"],
   ] as const) {
     const html = renderToStaticMarkup(
       createElement(WorkspaceViewSwitch, { actor, pathname, view }),
     );
-    assert.match(html, new RegExp(`Switch to ${label} view`));
+    assert.match(html, new RegExp(`>Switch to ${label}</span>`));
     assert.ok(html.includes(`href="${href}"`));
     assert.doesNotMatch(html, /aria-current|aria-pressed/);
   }
 });
 
-test("desktop and mobile navigation keep one current destination and the switch last after a horizontal separator", () => {
-  for (const mobile of [false, true])
-    for (const pathname of ["/coach/athletes", "/my-communities"]) {
-      const html = renderToStaticMarkup(
-        createElement(
-          "nav",
-          null,
-          createElement(WorkspaceNavigationItems, {
-            navigation: navigationForActor(actor, pathname),
-            pathname,
-            mobile,
-            viewValues: [],
-          }),
-          createElement(WorkspaceViewSwitch, {
-            actor,
-            pathname,
-            view: "athlete",
-          }),
-        ),
-      );
-      const links = [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>/g)];
-      assert.equal(
-        links.at(-1)?.[1],
-        pathname.startsWith("/coach") ? "/sessions" : "/coach",
-      );
-      assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
-      assert.equal((html.match(/<hr/g) ?? []).length, 1);
-      assert.ok(html.indexOf("<hr") > html.indexOf('aria-current="page"'));
-      assert.ok(html.indexOf("<hr") < html.lastIndexOf("<a "));
-    }
+test("mobile navigation keeps one current destination and the switch last after a horizontal separator", () => {
+  for (const pathname of ["/coach/athletes", "/my-communities"]) {
+    const html = renderToStaticMarkup(
+      createElement(
+        "nav",
+        null,
+        createElement(WorkspaceNavigationItems, {
+          navigation: navigationForActor(actor, pathname),
+          pathname,
+          mobile: true,
+          viewValues: [],
+        }),
+        createElement(WorkspaceViewSwitch, {
+          actor,
+          pathname,
+          view: "athlete",
+        }),
+      ),
+    );
+    const links = [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>/g)];
+    assert.equal(
+      links.at(-1)?.[1],
+      pathname.startsWith("/coach") ? "/sessions" : "/coach",
+    );
+    assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
+    assert.equal((html.match(/<hr/g) ?? []).length, 1);
+    assert.ok(html.indexOf("<hr") > html.indexOf('aria-current="page"'));
+    assert.ok(html.indexOf("<hr") < html.lastIndexOf("<a "));
+  }
 });

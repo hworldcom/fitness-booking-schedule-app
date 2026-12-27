@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { submitGroupDraft } from "@/server/group-sessions/direct-submission";
+import {
+  sameGroupDraft,
+  submitGroupDraft,
+} from "@/server/group-sessions/direct-submission";
 import type { OwnerMutation } from "@/events/contracts";
 import type { GroupSession } from "@/domain/group-sessions";
 const id = "00000000-0000-4000-8000-000000000001";
@@ -40,6 +43,79 @@ const session = {
   revision: 1,
   publishedAt: null,
 } as GroupSession;
+test("off-grid event endpoints can only be kept on the owned revision that already has them", async () => {
+  const startsAt = "2030-11-01T10:16:00Z";
+  const endsAt = "2030-11-01T11:16:00Z";
+  const legacySession = { ...session, startsAt, endsAt };
+  const writes: OwnerMutation[] = [];
+  const port = {
+    read: async () => ({
+      status: "ready",
+      context: { scope: "owner" },
+      value: { session: legacySession },
+    }),
+    change: async (command: OwnerMutation) => {
+      writes.push(command);
+      return {
+        status: "ready",
+        value: { outcome: "saved", session: legacySession },
+      };
+    },
+  };
+  for (const range of [
+    { startsAt },
+    { endsAt },
+    { endsAt: "2030-11-01T11:17:00Z", expectedRevision: 1 },
+  ]) {
+    const result = await submitGroupDraft(
+      { ...draft, args: { ...draft.args, ...range } },
+      "owner",
+      "draft",
+      false,
+      port,
+    );
+    assert.equal(result.issue, "invalid");
+  }
+  const unchanged = {
+    ...draft,
+    args: { ...draft.args, startsAt, endsAt, expectedRevision: 1 },
+  };
+  assert.equal(
+    (await submitGroupDraft(unchanged, "different-owner", "draft", false, port))
+      .issue,
+    "actor-changed",
+  );
+  assert.deepEqual(writes, []);
+  assert.equal(
+    (await submitGroupDraft(unchanged, "owner", "draft", false, port)).issue,
+    null,
+  );
+  assert.deepEqual(writes, [unchanged]);
+});
+test("a lost-response retry distinguishes an optional donation from Free and a limit from No limit", () => {
+  const donation = {
+    ...draft,
+    args: {
+      ...draft.args,
+      priceMode: "donation" as const,
+      maximumParticipants: null,
+    },
+  };
+  const saved = {
+    ...session,
+    priceMode: "donation" as const,
+    maximumParticipants: null,
+  };
+  assert.equal(sameGroupDraft(saved, donation), true);
+  assert.equal(
+    sameGroupDraft({ ...saved, priceMode: undefined }, donation),
+    false,
+  );
+  assert.equal(
+    sameGroupDraft({ ...saved, maximumParticipants: 10 }, donation),
+    false,
+  );
+});
 test("Save draft stays private; Submit saves then publishes the returned revision", async () => {
   const calls: OwnerMutation[] = [];
   const port = {

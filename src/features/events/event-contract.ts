@@ -1,7 +1,7 @@
 import {
-  isCoachGroupClass,
   parseGroupSessionCommand,
   type GroupCursor,
+  type GroupPriceMode,
   type GroupRegistration,
   type GroupSession,
 } from "@/domain/group-sessions";
@@ -33,7 +33,14 @@ export function eventHref(session: Pick<GroupSession, "slug">) {
   return `/events/${session.slug}`;
 }
 
-export function eventPrice(priceCents: number) {
+export function donationPrice(priceCents: number) {
+  return priceCents === 0
+    ? "Optional donation"
+    : `Donation from ${new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR" }).format(priceCents / 100)}`;
+}
+
+export function eventPrice(priceCents: number, mode?: GroupPriceMode) {
+  if (mode === "donation") return donationPrice(priceCents);
   return priceCents === 0
     ? "Free"
     : `${new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR" }).format(priceCents / 100)} per person`;
@@ -96,10 +103,12 @@ export function registrationStatus(
 }
 
 export function unavailableJoinReason(session: GroupSession) {
-  if (isCoachGroupClass(session)) return "Registration closed.";
   if (["cancelled", "not-confirmed", "ended"].includes(session.displayStatus))
     return "This session is closed. Your retained registration history stays available.";
-  if (session.participantCount >= session.maximumParticipants)
+  if (
+    session.maximumParticipants !== null &&
+    session.participantCount >= session.maximumParticipants
+  )
     return "This session is full. There is no waitlist.";
   return "Joining is closed or this account is not eligible. Check the current session details before trying again.";
 }

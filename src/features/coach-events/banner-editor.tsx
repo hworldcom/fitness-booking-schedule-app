@@ -2,14 +2,19 @@
 /* eslint-disable @next/next/no-img-element -- private versioned normalized banner, never the public optimizer */
 import { useEffect, useRef, useState } from "react";
 import type { EventBannerResult } from "@/domain/event-banners";
+import type { CoachBannerImage } from "@/domain/coach-website";
 import { requestEventBanner } from "./banner-client";
 
 export function EventBannerEditor({
   eventId,
   initial,
+  event = false,
+  onCoverChange,
 }: {
   eventId: string;
   initial: EventBannerResult;
+  event?: boolean;
+  onCoverChange?: (cover: CoachBannerImage | null) => void;
 }) {
   const [saved, setSaved] = useState(
     initial.status === "ready" || initial.status === "saved"
@@ -70,6 +75,7 @@ export function EventBannerEditor({
     setBusy(false);
     if (result.status === "ready" || result.status === "saved") {
       setSaved(result.eventBanner);
+      onCoverChange?.(result.eventBanner.banner?.card ?? null);
       setNeedsReload(false);
       setFailedPreview(null);
       if (method !== "GET") setSelected(null);
@@ -77,7 +83,7 @@ export function EventBannerEditor({
         method === "GET"
           ? "Latest saved banner loaded. Review it before retrying a selected image."
           : method === "DELETE"
-            ? "Session cover removed. Public cards use your coach banner when available."
+            ? event ? "Default event cover restored." : "Session cover removed. Public cards use your coach banner when available."
             : result.cleanupPending
               ? "Banner saved. Earlier image cleanup will need another attempt."
               : "Session cover saved.",
@@ -87,7 +93,10 @@ export function EventBannerEditor({
     const lostAccess = ["signed-out", "forbidden", "not-found"].includes(
       result.status,
     );
-    if (lostAccess) setSaved(null);
+    if (lostAccess) {
+      setSaved(null);
+      onCoverChange?.(null);
+    }
     const reload = result.status !== "invalid";
     setNeedsReload(reload);
     setMessage(
@@ -108,9 +117,9 @@ export function EventBannerEditor({
     >
       <h2 id={`event-banner-${eventId}`}>Session cover</h2>
       <p>
-        Optional image for this group session. When absent, public cards use
-        your coach banner, then a decorative cover. Your public coach portrait
-        stays separate.
+        {event
+          ? "Add your own photo of the activity or venue to show people what to expect."
+          : "Optional image for this group session. When absent, public cards use your coach banner, then a decorative cover."}
       </p>
       <p>
         JPEG, PNG or WebP · Up to 4 MiB · Single frame · At least 320 × 120 px ·
@@ -187,7 +196,7 @@ export function EventBannerEditor({
                 disabled={busy || needsReload}
                 onClick={() => void change("DELETE")}
               >
-                Remove session cover
+                {event ? "Use default cover" : "Remove session cover"}
               </button>
             )}
           </div>

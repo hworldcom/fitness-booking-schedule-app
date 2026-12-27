@@ -2405,12 +2405,9 @@ export async function rehearseAssistantStageOne({
   await expect(
     coach.page.getByText("Browser Athlete", { exact: true }),
   ).toBeVisible();
-  await coach.page.goto(base + "/coach/session-types", {
+  await coach.page.goto(base + "/coach/session-types?create=private", {
     waitUntil: "networkidle",
   });
-  await coach.page
-    .getByRole("button", { name: "Create session type", exact: true })
-    .click();
   await coach.page
     .getByRole("textbox", { name: "Name", exact: true })
     .fill("Unsaved local draft");
@@ -2435,7 +2432,7 @@ export async function rehearseAssistantStageOne({
     coach.page.getByRole("textbox", { name: "Name", exact: true }),
   ).toHaveValue("Unsaved local draft");
   await coach.page
-    .getByRole("button", { name: "Discard changes", exact: true })
+    .getByRole("link", { name: "Discard changes", exact: true })
     .click();
   await expect(
     coach.page.getByRole("heading", { name: "Browser Type", exact: true }),

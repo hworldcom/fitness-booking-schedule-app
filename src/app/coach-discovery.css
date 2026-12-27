@@ -1795,6 +1795,69 @@
   box-shadow: 0 2px 8px rgb(35 55 40 / 8%);
 }
 
+.coach-booking-location .coach-location-entry-mode button {
+  min-height: 44px;
+  font-size: 13px;
+}
+
+.coach-location-heading,
+.coach-booking-gyms h4,
+.coach-booking-gyms p {
+  margin: 0;
+}
+
+.coach-booking-gyms {
+  display: grid;
+  gap: 10px;
+}
+
+.coach-booking-gyms p,
+.coach-booking-gym-row small {
+  font-size: 12px;
+}
+
+.coach-booking-gyms ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coach-booking-gym-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 12px;
+  border: 1px solid #dfe6d9;
+  border-radius: 10px;
+}
+
+.coach-booking-gym-proposal {
+  background: #f0f3ec;
+}
+
+.coach-booking-gym-row > div {
+  display: grid;
+  flex: 1 1 140px;
+  min-width: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.coach-booking-gym-row .button {
+  min-height: 44px;
+}
+
+.coach-booking-gym-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #344b2a;
+}
+
 .coach-location-entry-mode button:focus-visible,
 .coach-location-candidates button:focus-visible {
   outline: 3px solid rgb(180 214 114 / 35%);
@@ -1936,6 +1999,23 @@
 .coach-location-picker-map {
   overflow: hidden;
   background: #e8eee3;
+}
+
+.coach-location-placement-map {
+  position: relative;
+}
+
+.coach-location-placement-map > span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #314629;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 0 3px white;
+  pointer-events: none;
 }
 
 .coach-location-map-state {
