@@ -138,6 +138,14 @@ export async function visibleEventPhotos(
     return null;
   }
 }
+export async function visibleActivityCover(
+  target: EventPhotoTarget,
+  view: "public" | "community" = "public",
+) {
+  const media = await visibleEventPhotos(target, view);
+  return media?.photos.find(({ image }) => image)?.image ?? null;
+}
+
 export async function visibleCoachAppointmentCovers(
   ids: readonly string[],
 ): Promise<Readonly<Record<string, CoachBannerImage>>> {

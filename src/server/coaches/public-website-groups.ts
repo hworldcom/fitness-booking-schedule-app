@@ -27,7 +27,9 @@ export async function loadCoachPublicGroups(
         if (session.coach.slug !== slug || isCoachGroupClass(session)) continue;
         if (sessions.has(session.slug)) continue;
         sessions.set(session.slug, {
+          id: session.id,
           slug: session.slug,
+          audience: session.audience,
           startsAt: session.startsAt,
           endsAt: session.endsAt,
           title: session.title,

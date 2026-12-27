@@ -135,7 +135,7 @@ function Card({
   compact = false,
 }: {
   item: ExploreItem;
-  onChooseDates: (item: ExploreItem) => void;
+  onChooseDates: (item: ExploreItem, trigger: HTMLButtonElement) => void;
   compact?: boolean;
 }) {
   const activity = "organizer" in item ? item : null;
@@ -189,24 +189,9 @@ function Card({
       </div>
       <div className="explore-card-body">
         <h3>
-          {selectDate ? (
-            <button
-              type="button"
-              className="explore-card-title"
-              onClick={() => onChooseDates(item)}
-              aria-haspopup="dialog"
-            >
-              {item.title}
-            </button>
-          ) : (
-            <Link
-              className="explore-card-title"
-              href={item.href}
-              prefetch={false}
-            >
-              {item.title}
-            </Link>
-          )}
+          <Link className="explore-card-title" href={item.href} prefetch={false}>
+            {item.title}
+          </Link>
         </h3>
         {activity ? (
           <>
@@ -221,11 +206,23 @@ function Card({
               {item.place}
             </p>
             <p className="explore-card-meta">
-              <span>
-                {firstDate
-                  ? `${dateLabel(firstDate)}${multipleDates ? ` +${activity.dates.length - 1}` : ""}`
-                  : "Check schedule"}
-              </span>
+              {selectDate && firstDate ? (
+                <button
+                  type="button"
+                  className="explore-card-dates"
+                  aria-haspopup="dialog"
+                  aria-label={`Choose a date for ${item.title}`}
+                  onClick={(event) => onChooseDates(item, event.currentTarget)}
+                >
+                  {dateLabel(firstDate)} +{activity.dates.length - 1}
+                </button>
+              ) : (
+                <span>
+                  {firstDate
+                    ? `${dateLabel(firstDate)}${multipleDates ? ` +${activity.dates.length - 1}` : ""}`
+                    : "Check schedule"}
+                </span>
+              )}
               {priceText && <strong>{priceText}</strong>}
             </p>
           </>
@@ -370,11 +367,8 @@ export function PublicExplore({
     setDialog(name);
   }
 
-  function openItemDates(item: ExploreItem) {
-    trigger.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+  function openItemDates(item: ExploreItem, button: HTMLButtonElement) {
+    trigger.current = button;
     setItemDates(item);
   }
 

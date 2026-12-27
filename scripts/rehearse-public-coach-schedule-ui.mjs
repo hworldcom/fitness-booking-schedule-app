@@ -181,12 +181,14 @@ try {
   await expect(area()).toBeFocused();
   await expect(activeTimes().first()).toBeVisible();
   const gymSchedule = page.locator("#gym-schedule");
-  await expect(gymSchedule.getByRole("heading")).toHaveText(
-    "You can find me here",
+  await expect(gymSchedule.getByRole("heading", { name: "You can find me here" })).toBeVisible();
+  await expect(gymSchedule.getByRole("link", { name: "Fixture Gym", exact: true })).toHaveAttribute(
+    "href",
+    "/gyms/b0399000-0000-4000-8000-000000000034",
   );
   await expect(
     gymSchedule.getByRole("link", {
-      name: /Evening boxing class.*Fixture Gym/,
+      name: /Evening boxing class/,
     }),
   ).toHaveAttribute(
     "href",

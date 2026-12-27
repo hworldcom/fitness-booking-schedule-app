@@ -423,17 +423,33 @@ function BookingForm({
                 disabled={locked}
                 value={typeId}
                 onChange={(event) => {
-                  setTypeId(event.target.value);
                   const next = types.find(
                     (item) => item.id === event.target.value,
                   );
-                  const fixedStart = next?.privateSettings?.startsAt;
-                  if (
-                    fixedStart &&
-                    publicScheduleSelection(calendarDate(fixedStart), clock)
-                      .inHorizon
-                  ) {
-                    navigate(calendarDate(fixedStart));
+                  if (!next) return;
+                  const fixedStart = next.privateSettings?.startsAt;
+                  const fixedDate = fixedStart
+                    ? calendarDate(fixedStart)
+                    : null;
+                  const nextDate =
+                    fixedDate &&
+                    publicScheduleSelection(fixedDate, clock).inHorizon
+                      ? fixedDate
+                      : null;
+                  if (selectedTypeId) {
+                    clear();
+                    router.push(
+                      coachRedirectHref(returnTo, {
+                        date: nextDate ?? selection.date,
+                        session: next.id,
+                      }),
+                      { scroll: false },
+                    );
+                    return;
+                  }
+                  setTypeId(next.id);
+                  if (nextDate) {
+                    navigate(nextDate);
                   } else {
                     clear();
                   }

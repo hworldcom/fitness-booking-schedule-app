@@ -14,7 +14,10 @@ import {
   GymListingCard,
 } from "@/features/communities/gym-listing";
 import { publicGymCommunity } from "@/server/communities/gym-service";
-import { publicGymActivities } from "@/server/communities/gym-workspace-service";
+import {
+  publicGymActivities,
+  publicGymCommunityCover,
+} from "@/server/communities/gym-workspace-service";
 import "@/features/communities/gym-workspace.css";
 
 export const metadata = { title: "Gym community" };
@@ -46,12 +49,16 @@ export default async function Page({
   const siteUrl = supabasePublicConfig()?.siteUrl;
   const schedule = await publicGymActivities(gym.id);
   if (schedule.status === "not-found") notFound();
+  const cover =
+    schedule.status === "ready"
+      ? await publicGymCommunityCover(gym.id, schedule.activities)
+      : null;
   return (
     <article className="gym-listing-page">
       <Link className="gym-back-link" href="/explore/communities?host=gym">
         ← Browse gym communities
       </Link>
-      <GymIdentity gym={gym} />
+      <GymIdentity gym={gym} cover={cover} />
       <nav
         className="gym-actions gym-profile-actions"
         aria-label="Gym profile actions"

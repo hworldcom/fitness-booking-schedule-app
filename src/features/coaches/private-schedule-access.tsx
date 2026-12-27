@@ -18,6 +18,7 @@ export function PrivateScheduleAccess({
   returnTo,
   selectedTypeId,
   selectedTypeName,
+  sectionId = "private-schedule",
   children,
 }: {
   expected: { subject: string; actorIdentity: string } | null;
@@ -25,6 +26,7 @@ export function PrivateScheduleAccess({
   returnTo: string;
   selectedTypeId?: string;
   selectedTypeName?: string;
+  sectionId?: string | null;
   children?: ReactNode;
 }) {
   const { session } = useAuthSession();
@@ -34,7 +36,7 @@ export function PrivateScheduleAccess({
   const signedIn = session.status === "signed-in";
   return (
     <section
-      id="private-schedule"
+      id={sectionId ?? undefined}
       tabIndex={-1}
       className="coach-private-schedule-preview"
       aria-labelledby="private-schedule-preview-title"

@@ -536,6 +536,10 @@
   border-radius: 18px;
 }
 
+.gym-listing-cover img {
+  object-fit: cover;
+}
+
 .gym-listing-heading {
   position: relative;
   display: grid;

@@ -10,6 +10,7 @@ export function ActivityDetail({
   backLabel,
   title,
   category,
+  sectionId,
   status,
   media,
   children,
@@ -18,27 +19,36 @@ export function ActivityDetail({
   backLabel: string;
   title: string;
   category: string;
+  sectionId?: string;
   status?: ReactNode;
   media?: ReactNode;
   children: ReactNode;
 }) {
+  const Container = sectionId ? "section" : "article";
+  const Heading = sectionId ? "h2" : "h1";
   return (
-    <article className="activity-detail">
+    <Container
+      className={
+        sectionId
+          ? "activity-detail activity-detail-embedded"
+          : "activity-detail"
+      }
+      id={sectionId}
+      tabIndex={sectionId ? -1 : undefined}
+    >
       <Link href={backHref} className="activity-detail-back">
         <ArrowLeft size={17} aria-hidden="true" /> {backLabel}
       </Link>
       <div className="activity-detail-layout">
         <header className="activity-detail-heading">
           <p>{category}</p>
-          <h1>{title}</h1>
+          <Heading>{title}</Heading>
           {status}
         </header>
-        <div className="activity-detail-media" aria-hidden="true">
-          {media}
-        </div>
+        <div className="activity-detail-media">{media}</div>
         <div className="activity-detail-content">{children}</div>
       </div>
-    </article>
+    </Container>
   );
 }
 

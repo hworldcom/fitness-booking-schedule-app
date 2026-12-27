@@ -14,17 +14,10 @@
   margin: 0 0 8px;
 }
 
-.event-photo-slots,
-.event-photo-gallery {
+.event-photo-slots {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   gap: 8px;
-}
-
-.event-photo-gallery {
-  list-style: none;
-  padding: 0;
-  margin: 12px 0;
 }
 
 .event-photo-slot {
@@ -66,8 +59,7 @@
   cursor: default;
 }
 
-.event-photo-slot img,
-.event-photo-gallery img {
+.event-photo-slot img {
   display: block;
   width: 100%;
   height: auto;

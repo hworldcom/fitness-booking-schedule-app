@@ -261,6 +261,19 @@
   font: inherit;
   text-decoration: none;
 }
+.public-explore .explore-card-dates {
+  position: relative;
+  z-index: 2;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 .public-explore .explore-organizer {
   position: relative;
   z-index: 2;

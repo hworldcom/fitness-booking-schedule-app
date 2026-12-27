@@ -1,5 +1,6 @@
 .public-explore,
-.coach-website-services {
+.coach-website-services,
+.coach-website-activity-cards {
   --explore-grid-width: 1180px;
   --explore-grid-gutter: 32px;
 }
@@ -109,7 +110,8 @@
 }
 @media (max-width: 510px) {
   .public-explore,
-  .coach-website-services {
+  .coach-website-services,
+  .coach-website-activity-cards {
     --explore-grid-gutter: 20px;
   }
   .explore-grid {
@@ -118,5 +120,9 @@
   }
   .explore-card-body {
     padding: 8px;
+  }
+  :is(.public-explore .explore-grid, .coach-website-activity-cards)
+    .explore-card-body {
+    min-height: 166px;
   }
 }

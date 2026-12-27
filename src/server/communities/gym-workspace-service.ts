@@ -1,6 +1,7 @@
 import "server-only";
+import type { CoachPublicGyms } from "@/coaches/public-website";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
-import type { GymCommand } from "@/domain/gym-workspace";
+import type { CoachGymClass, GymCommand } from "@/domain/gym-workspace";
 import { authorizedActorScope } from "@/server/authorization/contracts";
 import { withAuthorizedActor } from "@/server/authorization/service";
 import {
@@ -19,6 +20,7 @@ import {
   publicCoachGymClassRecords,
   respondToGymInvitationRecord,
 } from "@/server/db/communities/gym-workspace-repository";
+import { visibleActivityCover } from "@/server/group-sessions/event-photo-service";
 
 export async function currentGymWorkspace(
   classId?: string,
@@ -143,12 +145,52 @@ export async function publicGymActivities(id: string) {
   }
 }
 
-export async function publicCoachGymSchedule(profileId: string) {
+export async function publicGymCommunityCover(
+  gymId: string,
+  activities: {
+    classes: readonly Pick<CoachGymClass, "id" | "startsAt">[];
+    events?: readonly Pick<CoachGymClass, "id" | "startsAt">[];
+  },
+) {
+  const upcoming = [...activities.classes, ...(activities.events ?? [])]
+    .sort(
+      (a, b) =>
+        Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.id.localeCompare(b.id),
+    )
+    .slice(0, 3);
+  for (const { id: eventId } of upcoming) {
+    const cover = await visibleActivityCover({ gymId, eventId });
+    if (cover) return cover;
+  }
+  return null;
+}
+
+export async function publicCoachGymSchedule(
+  profileId: string,
+): Promise<CoachPublicGyms> {
   try {
     const classes = await publicCoachGymClassRecords(profileId);
-    return { status: "ready" as const, classes };
+    const byGym = new Map<string, CoachGymClass[]>();
+    for (const lesson of classes) {
+      const existing = byGym.get(lesson.gymId);
+      if (existing) existing.push(lesson);
+      else byGym.set(lesson.gymId, [lesson]);
+    }
+    const venues = [...byGym.values()];
+    const gyms = [];
+    for (let offset = 0; offset < venues.length; offset += 4) {
+      const batch = await Promise.all(
+        venues.slice(offset, offset + 4).map(async (classes) => {
+          const { gymId: id, gymName: name } = classes[0];
+          const cover = await publicGymCommunityCover(id, { classes });
+          return { id, name, classes, cover };
+        }),
+      );
+      gyms.push(...batch);
+    }
+    return { status: "ready", gyms };
   } catch {
-    return { status: "unavailable" as const };
+    return { status: "unavailable" };
   }
 }
 

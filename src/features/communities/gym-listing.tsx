@@ -1,8 +1,10 @@
 import Link from "next/link";
+import Image from "next/image";
 import { MapPin } from "lucide-react";
 import { profileInitials } from "@/auth/profile-presentation";
 import { Avatar } from "@/components/ui";
 import { coachProfileHref } from "@/domain/coach-public-url";
+import type { CoachBannerImage } from "@/domain/coach-website";
 import type { PublicGymCommunity } from "@/domain/gym-community";
 import {
   GYM_TIME_ZONE,
@@ -15,10 +17,18 @@ import {
 } from "@/domain/gym-workspace";
 import { GymCoachPreview } from "./gym-coach-preview";
 
-export function GymIdentity({ gym }: { gym: PublicGymCommunity }) {
+export function GymIdentity({
+  gym,
+  cover,
+}: {
+  gym: PublicGymCommunity;
+  cover: CoachBannerImage | null;
+}) {
   return (
     <header className="gym-listing-identity">
-      <div className="gym-listing-cover" aria-hidden="true" />
+      <div className="gym-listing-cover" aria-hidden="true">
+        {cover && <Image src={cover.url} alt="" fill unoptimized />}
+      </div>
       <div className="gym-listing-heading">
         <span className="gym-listing-logo" aria-hidden="true">
           {profileInitials(gym.name)}

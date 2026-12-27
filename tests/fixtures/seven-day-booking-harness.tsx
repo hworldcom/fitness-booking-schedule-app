@@ -444,14 +444,21 @@ export function SevenDayBookingHarness({
               groups={{ status: "ready", sessions: [fixtureEvent] }}
               gymSchedule={{
                 status: "ready",
-                classes: [
+                gyms: [
                   {
-                    id: "b0399000-0000-4000-8000-000000000033",
-                    name: "Evening boxing class",
-                    startsAt: fixtureEvent.startsAt,
-                    amountCents: 1500,
-                    gymId: "b0399000-0000-4000-8000-000000000034",
-                    gymName: "Fixture Gym",
+                    id: "b0399000-0000-4000-8000-000000000034",
+                    name: "Fixture Gym",
+                    cover: null,
+                    classes: [
+                      {
+                        id: "b0399000-0000-4000-8000-000000000033",
+                        name: "Evening boxing class",
+                        startsAt: fixtureEvent.startsAt,
+                        amountCents: 1500,
+                        gymId: "b0399000-0000-4000-8000-000000000034",
+                        gymName: "Fixture Gym",
+                      },
+                    ],
                   },
                 ],
               }}
