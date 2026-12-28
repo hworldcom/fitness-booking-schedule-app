@@ -18,6 +18,8 @@ import { createSessionRefresh } from "./session-refresh";
 type AuthSessionContextValue = Readonly<{
   session: AuthSessionSnapshot;
   refreshSession: () => Promise<AuthSessionSnapshot>;
+  myMovxHref?: string;
+  personalSignInHref?: string;
 }>;
 
 const AuthSessionContext = createContext<AuthSessionContextValue | null>(null);
@@ -26,10 +28,16 @@ export function AuthSessionProvider({
   children,
   initialSession,
   guestOnly = false,
+  onPersonal = false,
+  myMovxHref,
+  personalSignInHref,
 }: {
   children: ReactNode;
   initialSession: AuthSessionSnapshot;
   guestOnly?: boolean;
+  onPersonal?: boolean;
+  myMovxHref?: string;
+  personalSignInHref?: string;
 }) {
   const [session, setSession] = useState(initialSession);
   const [controller] = useState(() =>
@@ -39,6 +47,15 @@ export function AuthSessionProvider({
 
   useEffect(() => {
     if (guestOnly) return;
+    if (onPersonal) {
+      const refresh = () => void refreshSession();
+      window.addEventListener("focus", refresh);
+      window.addEventListener("pageshow", refresh);
+      return () => {
+        window.removeEventListener("focus", refresh);
+        window.removeEventListener("pageshow", refresh);
+      };
+    }
     return authenticationGateway.subscribe((event) => {
       if (event === "signed-out") {
         controller.invalidate(SIGNED_OUT_AUTH_SESSION);
@@ -48,13 +65,15 @@ export function AuthSessionProvider({
         queueMicrotask(() => void refreshSession());
       }
     });
-  }, [controller, guestOnly, refreshSession]);
+  }, [controller, guestOnly, onPersonal, refreshSession]);
 
   return (
     <AuthSessionContext.Provider
       value={{
         session: guestOnly ? SIGNED_OUT_AUTH_SESSION : session,
         refreshSession,
+        myMovxHref,
+        personalSignInHref,
       }}
     >
       {children}
@@ -72,4 +91,12 @@ export function useAuthSession() {
     throw new Error("useAuthSession must be used within AuthSessionProvider.");
   }
   return context;
+}
+
+export function usePersonalNavigation() {
+  const context = useContext(AuthSessionContext);
+  return {
+    myMovxHref: context?.myMovxHref,
+    personalSignInHref: context?.personalSignInHref,
+  };
 }

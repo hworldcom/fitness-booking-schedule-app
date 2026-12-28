@@ -36,6 +36,8 @@ import "@/components/public-header.css";
 import { initialAuthorizationState } from "@/server/authorization/service";
 import { SIGNED_OUT_ACTOR } from "@/auth/actor-contracts";
 import { SIGNED_OUT_AUTH_SESSION } from "@/auth/contracts";
+import { personalPilotConfiguration } from "@/server/personal-pilot-config";
+import { personalStartUrl } from "@/server/personal-pilot-paths";
 import { discoveryApplicationOrigin } from "@/server/discovery-pilot";
 import { publicAnalyticsHost } from "@/features/public/analytics-policy";
 import { PublicWebAnalytics } from "@/features/public/web-analytics";
@@ -57,6 +59,12 @@ export default async function RootLayout({
 }) {
   const host = (await headers()).get("host");
   const pilotApplication = discoveryApplicationOrigin(host);
+  const personalPilot = personalPilotConfiguration();
+  const onPersonal = personalPilot?.personalHost === host;
+  const myMovxHref =
+    personalPilot && personalPilot.canonicalHost === host
+      ? personalStartUrl(personalPilot, "/sessions").href
+      : undefined;
   const { session: initialSession, actor: initialActor } = pilotApplication
     ? { session: SIGNED_OUT_AUTH_SESSION, actor: SIGNED_OUT_ACTOR }
     : await initialAuthorizationState();
@@ -65,19 +73,29 @@ export default async function RootLayout({
     process.env.MOVX_HOSTED_ENVIRONMENT === "prod" &&
     host === publicAnalyticsHost;
 
+  const shell = (
+    <Shell discoveryApplicationOrigin={pilotApplication ?? undefined}>
+      {children}
+    </Shell>
+  );
   return (
     <html lang="en" data-scroll-behavior="smooth">
       <body>
         <AuthSessionProvider
           initialSession={initialSession}
           guestOnly={Boolean(pilotApplication)}
+          onPersonal={onPersonal}
+          myMovxHref={myMovxHref}
+          personalSignInHref={
+            onPersonal ? `${personalPilot.canonical}/sign-in` : undefined
+          }
         >
           <ActorProvider initialActor={initialActor}>
-            <AssistantProvider>
-              <Shell discoveryApplicationOrigin={pilotApplication ?? undefined}>
-                {children}
-              </Shell>
-            </AssistantProvider>
+            {onPersonal ? (
+              shell
+            ) : (
+              <AssistantProvider>{shell}</AssistantProvider>
+            )}
           </ActorProvider>
         </AuthSessionProvider>
         {enableAnalytics && <PublicWebAnalytics />}

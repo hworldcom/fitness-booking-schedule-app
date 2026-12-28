@@ -1,8 +1,17 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { supabasePublicConfig } from "@/auth/config";
 import type { AuthenticationResult } from "@/auth/gateway";
 import { parseAuthenticationCommand } from "@/auth/operations";
 import { runAuthenticationCommand } from "@/server/auth/supabase-operations";
+
+import {
+  personalRequestConfiguration,
+  isSameBookingWorkspaceOrigin,
+} from "@/server/auth/request-origin";
+import { personalCookieOptions } from "@/server/auth/personal-flow";
+import { revokePersonalSession } from "@/server/auth/personal-session";
+import { personalSessionCookie } from "@/server/personal-pilot-config";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +45,7 @@ function response(result: AuthenticationResult) {
 export async function POST(request: Request) {
   const config = supabasePublicConfig();
   if (!config) return response({ status: "unavailable" });
-  if (request.headers.get("origin") !== config.siteUrl)
+  if (!isSameBookingWorkspaceOrigin(request))
     return response({ status: "forbidden" });
   if (
     request.headers.get("content-type")?.split(";", 1)[0] !== "application/json"
@@ -71,6 +80,20 @@ export async function POST(request: Request) {
     reader.releaseLock();
   }
   const command = parseAuthenticationCommand(input);
+  const pilot = personalRequestConfiguration(request);
+  if (pilot) {
+    if (command?.action !== "sign-out")
+      return response({ status: "forbidden" });
+    const name = personalSessionCookie(pilot);
+    try {
+      await revokePersonalSession((await cookies()).get(name)?.value);
+      const signedOut = response({ status: "success", email: null });
+      signedOut.cookies.set(name, "", personalCookieOptions(pilot, 0));
+      return signedOut;
+    } catch {
+      return response({ status: "unavailable" });
+    }
+  }
   return response(
     command
       ? await runAuthenticationCommand(command)

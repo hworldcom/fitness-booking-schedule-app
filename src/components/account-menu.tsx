@@ -11,6 +11,7 @@ import {
   UserRound,
 } from "lucide-react";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
+import { usePersonalNavigation } from "@/auth/client/session-provider";
 import { authenticationGateway } from "@/auth/client/authentication-gateway";
 import { useWorkspaceView } from "@/auth/client/use-workspace-view";
 import {
@@ -57,6 +58,12 @@ function AccountDisclosure({
   const view = useWorkspaceView(actor, pathname);
   const profileHref = workspaceProfileHref(actor, view);
   const workspacePath = workspaceHref(view);
+  const { myMovxHref, personalSignInHref } = usePersonalNavigation();
+  const switchPath = workspaceSwitchHref(
+    actor,
+    pathname,
+    view === "coach" ? "athlete" : "coach",
+  );
   const otherView = view === "coach" ? "athlete" : "coach";
   const [open, setOpen] = useState(false);
   const [logout, setLogout] = useState<"idle" | "pending" | "failed">("idle");
@@ -105,7 +112,7 @@ function AccountDisclosure({
     setLogout("pending");
     const result = await authenticationGateway.signOut();
     if (result.status === "success") {
-      window.location.replace("/sign-in");
+      window.location.replace(personalSignInHref ?? "/sign-in");
       return;
     }
     logoutPending.current = false;
@@ -140,7 +147,9 @@ function AccountDisclosure({
           <span>Profile</span>
         </Link>
         <Link
-          href={workspacePath}
+          href={
+            view === "athlete" ? (myMovxHref ?? workspacePath) : workspacePath
+          }
           className="account-menu-link"
           aria-current={
             isNavigationHrefActive(pathname, workspacePath) ? "page" : undefined
@@ -165,7 +174,11 @@ function AccountDisclosure({
               {workspaceViewLabel(view)}
             </span>
             <Link
-              href={workspaceSwitchHref(actor, pathname, otherView)}
+              href={
+                switchPath === "/sessions"
+                  ? (myMovxHref ?? switchPath)
+                  : switchPath
+              }
               className="account-menu-link"
               onClick={choose}
             >

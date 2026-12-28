@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeftRight } from "lucide-react";
+import { usePersonalNavigation } from "@/auth/client/session-provider";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
 import {
   hasCoachWorkspace,
@@ -20,16 +21,18 @@ export function WorkspaceViewSwitch({
   pathname: string;
   view: WorkspaceView;
 }) {
+  const { myMovxHref } = usePersonalNavigation();
   if (!hasCoachWorkspace(actor)) return null;
   const target =
     resolveWorkspaceView(actor, pathname, view) === "coach"
       ? "athlete"
       : "coach";
+  const path = workspaceSwitchHref(actor, pathname, target);
   return (
     <div className="workspace-view-switch">
       <hr />
       <Link
-        href={workspaceSwitchHref(actor, pathname, target)}
+        href={path === "/sessions" ? (myMovxHref ?? path) : path}
         className="nav-item workspace-view-switch-link"
       >
         <ArrowLeftRight size={22} strokeWidth={1.7} aria-hidden="true" />

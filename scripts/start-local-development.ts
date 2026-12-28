@@ -11,6 +11,7 @@ import {
   assertLocalDevelopmentNodeVersion,
   localDevelopmentProcessEnvironment,
 } from "./lib/local-development";
+import { personalPilotConfiguration } from "../src/server/personal-pilot-config";
 import { assertLocalSupabaseConfiguration } from "./lib/local-supabase-project.mjs";
 
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -57,9 +58,11 @@ async function runApplication(environment: NodeJS.ProcessEnv) {
     environment.MOVX_DISCOVERY_PILOT_ORIGIN ?? "",
   );
 
+  const personal = personalPilotConfiguration(environment);
   console.log(`Local services are ready:`);
   console.log(`- App: ${LOCAL_APP_URL}`);
   if (discoveryEnabled) console.log(`- Discovery: ${discoveryOrigin}`);
+  if (personal) console.log(`- Personal: ${personal.personal}`);
   console.log(`- Captured email: ${LOCAL_MAILPIT_URL}`);
   console.log(
     "Press Ctrl-C to stop Next.js; run `npm run db:stop` to stop Supabase.",
@@ -70,7 +73,7 @@ async function runApplication(environment: NodeJS.ProcessEnv) {
     [
       "dev",
       "--hostname",
-      discoveryEnabled ? "127.0.0.1" : "localhost",
+      discoveryEnabled || personal ? "127.0.0.1" : "localhost",
       "--port",
       "3100",
     ],

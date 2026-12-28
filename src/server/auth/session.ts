@@ -1,6 +1,14 @@
 import "server-only";
 import { createHash } from "node:crypto";
 
+import { cookies, headers } from "next/headers";
+import {
+  PERSONAL_POST_HEADER,
+  personalPilotConfiguration,
+  personalSessionCookie,
+} from "@/server/personal-pilot-config";
+import { personalBookingAction, readPersonalSession } from "./personal-session";
+
 import type { AuthError } from "@supabase/supabase-js";
 import {
   DISABLED_AUTH_SESSION,
@@ -131,15 +139,7 @@ export async function verifiedProviderContext(
         subject,
         email,
         expiresAt: typeof expiry === "number" ? expiry : null,
-        loginContext: createHash("sha256")
-          .update(
-            JSON.stringify([
-              "movx-login-presentation-v1",
-              subject,
-              authSessionId,
-            ]),
-          )
-          .digest("hex"),
+        loginContext: sessionLoginContext(subject, authSessionId),
       }),
       authSessionId,
       emailOtpAuthenticatedAt: latestEmailOtpAuthenticationAt(claims.amr),
@@ -153,9 +153,69 @@ export async function verifiedProviderContext(
   }
 }
 
+export function sessionLoginContext(subject: string, session: string) {
+  return createHash("sha256")
+    .update(JSON.stringify(["movx-login-presentation-v1", subject, session]))
+    .digest("hex");
+}
+
+async function verifiedPersonalContext(
+  connection?: DatabaseConnection,
+): Promise<VerifiedAuthContext | null> {
+  const pilot = personalPilotConfiguration();
+  if (!pilot) return null;
+  const request = await headers();
+  if (request.get("host") !== pilot.personalHost) return null;
+  if (
+    request.get(PERSONAL_POST_HEADER) === "1" &&
+    !personalBookingAction.getStore()
+  ) {
+    return {
+      session: SIGNED_OUT_AUTH_SESSION,
+      authSessionId: null,
+      emailOtpAuthenticatedAt: null,
+    };
+  }
+
+  try {
+    const credential = (await cookies()).get(
+      personalSessionCookie(pilot),
+    )?.value;
+    const grant = await readPersonalSession(credential, connection);
+    if (!grant)
+      return {
+        session: SIGNED_OUT_AUTH_SESSION,
+        authSessionId: null,
+        emailOtpAuthenticatedAt: null,
+      };
+    return {
+      session: {
+        status: "signed-in",
+        subject: grant.auth_user_id,
+        email: grant.email,
+        expiresAt: Math.floor(grant.expires_at_seconds),
+        loginContext: sessionLoginContext(
+          grant.auth_user_id,
+          grant.source_session_id,
+        ),
+      },
+      authSessionId: null,
+      emailOtpAuthenticatedAt: null,
+    };
+  } catch {
+    return {
+      session: UNAVAILABLE_AUTH_SESSION,
+      authSessionId: null,
+      emailOtpAuthenticatedAt: null,
+    };
+  }
+}
+
 export async function verifiedAuthContext(
   connection?: DatabaseConnection,
 ): Promise<VerifiedAuthContext> {
+  const personal = await verifiedPersonalContext(connection);
+  if (personal) return personal;
   const verified = await verifiedProviderContext();
   if (verified.session.status !== "signed-in" || !verified.authSessionId)
     return verified;

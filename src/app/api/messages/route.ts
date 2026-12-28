@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { supabasePublicConfig } from "@/auth/config";
+import {
+  isSameBookingWorkspaceOrigin,
+  personalRequestConfiguration,
+} from "@/server/auth/request-origin";
 import { currentMessageCommand } from "@/server/messages/service";
 import { messageVersion } from "@/messages/version";
 export const dynamic = "force-dynamic";
@@ -46,8 +49,7 @@ export async function GET(request: Request) {
   return response(await currentMessageCommand({ action, args }, version));
 }
 export async function POST(request: Request) {
-  const config = supabasePublicConfig();
-  if (!config || request.headers.get("origin") !== config.siteUrl)
+  if (!isSameBookingWorkspaceOrigin(request))
     return response({ status: "forbidden" });
   const version = messageVersion(request.headers);
   if (version === null) return response({ status: "invalid" });
@@ -81,5 +83,13 @@ export async function POST(request: Request) {
   } finally {
     reader.releaseLock();
   }
+  if (
+    personalRequestConfiguration(request) &&
+    (!input ||
+      typeof input !== "object" ||
+      !("action" in input) ||
+      input.action !== "session-title")
+  )
+    return response({ status: "forbidden" });
   return response(await currentMessageCommand(input, version));
 }

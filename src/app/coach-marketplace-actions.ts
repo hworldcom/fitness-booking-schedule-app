@@ -1,5 +1,6 @@
 "use server";
 
+import { personalBookingAction } from "@/server/auth/personal-session";
 import { revalidatePath } from "next/cache";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 import {
@@ -139,10 +140,9 @@ export async function loadClientCoachBookingRequestPageAction(
       message: "That request page is invalid. Refresh to start again.",
     });
   }
-  const result = await currentClientCoachBookingRequestPage({
-    pageSize: 20,
-    cursor,
-  });
+  const result = await personalBookingAction.run(true, () =>
+    currentClientCoachBookingRequestPage({ pageSize: 20, cursor }),
+  );
   if (result.status === "authorized") {
     return Object.freeze({ status: "loaded", page: result.page });
   }
@@ -191,7 +191,9 @@ export async function withdrawPrivateSessionRequestAction(
   requestId: string,
 ): Promise<CoachMarketplaceActionResult> {
   if (!isCanonicalUuid(requestId)) return invalid("That request is invalid.");
-  const result = await withdrawCoachBookingRequest(requestId);
+  const result = await personalBookingAction.run(true, () =>
+    withdrawCoachBookingRequest(requestId),
+  );
   if (result.status !== "authorized") return resultFailure(result.status);
   if (result.outcome === "conflict" || result.value.status !== "withdrawn") {
     return Object.freeze({
@@ -296,7 +298,9 @@ export async function cancelPrivateBookingAction(
   bookingId: string,
 ): Promise<CoachMarketplaceActionResult> {
   if (!isCanonicalUuid(bookingId)) return invalid("That booking is invalid.");
-  const result = await cancelDirectPrivateBooking(bookingId);
+  const result = await personalBookingAction.run(true, () =>
+    cancelDirectPrivateBooking(bookingId),
+  );
   if (result.status !== "authorized") return resultFailure(result.status);
   if (result.outcome === "conflict") {
     return Object.freeze({

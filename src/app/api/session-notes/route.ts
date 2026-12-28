@@ -1,6 +1,6 @@
 import { sessionNotesCommand } from "@/server/notes/service";
 import { boundedRequestBody } from "@/server/http/bounded-body";
-import { sameWebsiteOrigin } from "@/app/api/coach/website/_http";
+import { isSameBookingWorkspaceOrigin } from "@/server/auth/request-origin";
 export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const respond = (result: { status: string }) =>
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
       headers: { "cache-control": "private, no-store", vary: "Cookie" },
     });
   if (
-    !sameWebsiteOrigin(request) ||
+    !isSameBookingWorkspaceOrigin(request) ||
     request.headers.get("content-type")?.split(";", 1)[0] !== "application/json"
   )
     return respond({ status: "forbidden" });
