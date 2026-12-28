@@ -6,6 +6,7 @@ import {
   normalizeCoachDirectoryFilters,
   type CoachDirectoryEntry,
 } from "@/domain/coaches";
+import type { EventPhotoTarget } from "@/domain/event-photos";
 import { berlinWeekStart } from "@/domain/group-recurrence";
 import { isCoachGroupClass, type GroupCursor } from "@/domain/group-sessions";
 import { compareEventCursors } from "@/events/parsers";
@@ -14,12 +15,20 @@ import {
   type PublicGymCommunity,
 } from "@/domain/gym-community";
 import { publicGymDirectory } from "@/server/communities/gym-service";
+import {
+  publicGymActivities,
+  publicGymCommunityCover,
+} from "@/server/communities/gym-workspace-service";
 import { gymClassPath } from "@/domain/gym-workspace";
 import { publicGymActivityRecords } from "@/server/db/communities/gym-repository";
 import { publicCoachDirectory } from "@/server/coaches/service";
 import { publicSessionCatalog } from "@/server/coaches/typed-session-service";
 import { publicPrivateScheduleSummary } from "@/server/coaches/private-schedule-summary-service";
 import { publicEventDirectory } from "@/server/group-sessions/directory-service";
+import {
+  visibleActivityCover,
+  visibleCoachAppointmentCovers,
+} from "@/server/group-sessions/event-photo-service";
 import {
   eventExploreDates,
   explorePriceCap,
@@ -36,6 +45,9 @@ import {
 const MAX_ACTIVITY_PAGES = 20;
 const GYM_CLASS_PAGE_SIZE = 100;
 const CONCURRENT_READS = 4;
+type ActivityWithPhotoTarget = ExploreActivity & {
+  photoTarget?: EventPhotoTarget;
+};
 
 async function readInBatches<T, R>(
   values: readonly T[],
@@ -53,7 +65,7 @@ async function readInBatches<T, R>(
 }
 
 async function gymActivities(filters: ExploreFilters) {
-  const items: ExploreActivity[] = [];
+  const items: ActivityWithPhotoTarget[] = [];
   let after: { startsAt: string; id: string } | null = null;
   const kind = filters.formats.includes("group")
     ? filters.formats.includes("event")
@@ -86,13 +98,14 @@ async function gymActivities(filters: ExploreFilters) {
         const community = gymCard(gym);
         const id = `gym-class-${classId}`;
         const href = gymClassPath(gym.id, classId);
-        const item: ExploreActivity = {
+        const item: ActivityWithPhotoTarget = {
           ...community,
           id,
           kind: activityKind === "event" ? "event" : "group",
           title: name,
           description: description || instructor,
           href,
+          photoTarget: { gymId: gym.id, eventId: classId },
           priceCents: amountCents,
           organizer: { name: gym.name, avatar: null, href: community.href },
           point: {
@@ -181,7 +194,7 @@ async function coachActivities(
   filters: ExploreFilters,
   week: string | undefined,
 ) {
-  const items: ExploreActivity[] = [];
+  const items: ActivityWithPhotoTarget[] = [];
   let after: GroupCursor | null = null;
   for (let index = 0; index < MAX_ACTIVITY_PAGES; index++) {
     const result = await publicEventDirectory(
@@ -202,18 +215,15 @@ async function coachActivities(
       if (!dates.length) continue;
       const media = result.presentations[session.id];
       const id = `activity-${session.seriesId ?? session.id}`;
-      const item: ExploreActivity = {
+      const item: ActivityWithPhotoTarget = {
         id,
         kind: isCoachGroupClass(session) ? "group" : "event",
         dates,
         title: session.title,
         description: session.description,
         href: dates[0].href,
-        cover:
-          media?.eventBanner?.url ??
-          media?.coachBanner?.url ??
-          media?.portraitUrl ??
-          null,
+        ...(!media?.eventBanner && { photoTarget: { eventId: session.id } }),
+        cover: media?.eventBanner?.url ?? null,
         categories: [session.discipline],
         place: session.venue.name,
         priceCents: session.priceCents,
@@ -281,14 +291,16 @@ async function privateActivity(
   );
   if (filters.dates.length && !availableDates.length) return null;
   const location = entry.primaryLocation.publicName;
+  const session = types.length === 1 ? types[0].id : undefined;
   const dates = availableDates.map(({ date }) => ({
     date,
-    href: coachRedirectHref(community.href, { date }),
+    href: coachRedirectHref(community.href, { date, session }),
   }));
-  const item: ExploreActivity = {
+  const item: ActivityWithPhotoTarget = {
     ...community,
     id: `private-${entry.coach.slug}`,
     kind: "private",
+    cover: null,
     title:
       types.length === 1
         ? types[0].name
@@ -298,7 +310,8 @@ async function privateActivity(
       .join(" "),
     href:
       dates[0]?.href ??
-      coachRedirectHref(community.href, { section: "private-schedule" }),
+      coachRedirectHref(community.href, { session, section: "private-schedule" }),
+    ...(session && { photoTarget: { eventId: session, appointment: "owned" } }),
     point: {
       ...community.point,
       id: `private-${entry.coach.slug}`,
@@ -345,7 +358,14 @@ export async function publicExplore(
           left.id.localeCompare(right.id),
       );
     return {
-      items: items.slice(0, filters.limit),
+      items: await readInBatches(items.slice(0, filters.limit), async (item) => {
+        if (item.kind !== "gym") return item;
+        const gymId = item.id.slice("gym-".length);
+        const schedule = await publicGymActivities(gymId);
+        if (schedule.status !== "ready") return item;
+        const cover = await publicGymCommunityCover(gymId, schedule.activities);
+        return cover ? { ...item, cover: cover.url } : item;
+      }),
       hasMore: items.length > filters.limit,
       unavailable: directory?.status === "unavailable" || gyms.unavailable,
     };
@@ -393,7 +413,7 @@ export async function publicExplore(
           }
         })
       : [];
-  const items = new Map<string, ExploreActivity>();
+  const items = new Map<string, ActivityWithPhotoTarget>();
   for (const page of groups) {
     for (const item of page.items) {
       const previous = items.get(item.id);
@@ -416,8 +436,19 @@ export async function publicExplore(
       a.title.localeCompare(b.title)
     );
   });
+  const page = sorted.slice(0, filters.limit);
+  const appointmentCovers = await visibleCoachAppointmentCovers(
+    page.flatMap(({ photoTarget }) =>
+      photoTarget?.appointment ? [photoTarget.eventId] : [],
+    ),
+  );
   return {
-    items: sorted.slice(0, filters.limit),
+    items: await readInBatches(page, async ({ photoTarget, ...item }) => {
+      const cover = photoTarget?.appointment
+        ? appointmentCovers[photoTarget.eventId]
+        : photoTarget && (await visibleActivityCover(photoTarget));
+      return cover ? { ...item, cover: cover.url } : item;
+    }),
     hasMore: sorted.length > filters.limit,
     unavailable:
       groups.some((page) => page.unavailable) ||

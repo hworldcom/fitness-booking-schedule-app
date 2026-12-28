@@ -508,9 +508,10 @@ button {
   font-size: 11px;
 }
 .page-content {
+  --page-inline-padding: 36px;
   max-width: 1490px;
   margin: 0 auto;
-  padding: 34px 36px 48px;
+  padding: 34px var(--page-inline-padding) 48px;
   min-height: calc(100vh - 185px);
   outline: 0;
 }
@@ -2627,7 +2628,8 @@ h1 {
     display: none;
   }
   .page-content {
-    padding: 28px 26px 35px;
+    --page-inline-padding: 26px;
+    padding-block: 28px 35px;
   }
   .feed-layout {
     grid-template-columns: minmax(0, 1fr) 245px;
@@ -2760,7 +2762,8 @@ h1 {
     font-size: 10px;
   }
   .page-content {
-    padding: 26px 20px 35px;
+    --page-inline-padding: 20px;
+    padding-block: 26px 35px;
   }
   .page-heading {
     align-items: flex-start;
@@ -2946,7 +2949,8 @@ h1 {
 }
 @media (max-width: 430px) {
   .page-content {
-    padding: 23px 16px 30px;
+    --page-inline-padding: 16px;
+    padding-block: 23px 30px;
   }
   .topbar {
     padding: 0 16px;

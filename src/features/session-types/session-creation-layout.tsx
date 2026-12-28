@@ -19,12 +19,6 @@ import "./session-creation-layout.css";
 
 export type SessionCreationView = "edit" | "preview";
 
-export const ACTIVITY_PREVIEW_COVER: CoachBannerImage = {
-  url: "/images/default-activity-preview.webp",
-  width: 1200,
-  height: 800,
-};
-
 export function ActivityPriceChoice({
   paid,
   onChange,

@@ -3,7 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { WorkspaceNavigationItems } from "@/components/workspace-navigation";
-import { COACH_WORKSPACE_DESTINATIONS } from "@/features/coaches/coach-workspace-navigation";
+import { COACH_WORKSPACE_DESTINATIONS } from "@/components/coach-workspace-destinations";
 import { selectedCoachWorkspaceDestination } from "@/features/coaches/coach-workspace-view";
 import { navigationForActor, isNavigationHrefActive } from "@/components/shell";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
@@ -79,7 +79,7 @@ const cases = [
   ["/coach/sessions/example", [], "bookings"],
   ["/coach/bookings/new", [], "bookings"],
   ["/coach/bookings/new-other", [], null],
-  ["/coach/session-types", [], "schedule"],
+  ["/coach/session-types", [], "bookings"],
   ["/coach/athletes", ["bookings"], "athletes"],
   ["/coach/athletes/example", [], "athletes"],
   ["/coach-other", [], null],
@@ -122,7 +122,7 @@ test("desktop and mobile expose one selected coach destination without ambiguous
         [
           "/coach/events",
           "/coach?view=schedule",
-          "/coach?view=bookings",
+          "/coach/session-types",
           "/coach/athletes",
           "/coach/marketing",
           "/coach/settings",

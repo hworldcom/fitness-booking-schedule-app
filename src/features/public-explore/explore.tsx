@@ -30,7 +30,18 @@ import { profileInitials } from "@/auth/profile-presentation";
 import { addCalendarDays } from "@/domain/coach-calendar";
 import { COACH_DIRECTORY_QUERY_LIMIT } from "@/domain/coaches";
 import { CREATE_COMMUNITY_PATH } from "@/domain/gym-community";
+import {
+  DEFAULT_GYM_COVER,
+  DEFAULT_GYM_COVER_LABEL,
+} from "@/features/communities/gym-cover";
 import { donationPrice } from "@/features/events/event-contract";
+import {
+  DEFAULT_APPOINTMENT_COVER,
+  DEFAULT_CLASS_COVER,
+  DEFAULT_COVER_SLOGAN,
+  DEFAULT_EVENT_COVER,
+} from "@/features/session-types/activity-cover";
+import "@/features/session-types/activity-cover.css";
 import { BERLIN_SEARCH_ORIGIN, distanceInKm } from "@/explore/location";
 import type { LocationDevicePosition } from "@/location/contracts";
 import { ExploreDatePicker, ExploreDialog, ExploreFilterForm } from "./dialogs";
@@ -69,6 +80,13 @@ const itemLabels = {
   coach: "Coach",
   gym: "Gym",
 };
+const defaultCovers = {
+  private: DEFAULT_APPOINTMENT_COVER,
+  group: DEFAULT_CLASS_COVER,
+  event: DEFAULT_EVENT_COVER,
+  gym: DEFAULT_GYM_COVER,
+  coach: null,
+};
 const currency = new Intl.NumberFormat("en", {
   style: "currency",
   currency: "EUR",
@@ -106,24 +124,46 @@ function plainClick(event: MouseEvent<HTMLAnchorElement>) {
 
 function ExploreImage({
   src,
+  fallback = null,
+  fallbackLabel = DEFAULT_COVER_SLOGAN,
   className,
   gym = false,
 }: {
   src: string | null;
+  fallback?: string | null;
+  fallbackLabel?: string;
   className: string;
   gym?: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedSources, setFailedSources] = useState<string[]>([]);
+  const image = [src, fallback].find(
+    (url) => url && !failedSources.includes(url),
+  );
+  function reject(url: string) {
+    setFailedSources((known) => (known.includes(url) ? known : [...known, url]));
+  }
   return (
     <span className={className} aria-hidden="true">
-      {src && !failed ? (
+      {image ? (
         // URLs are already validated public-media projections, including same-origin routes.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
+        <img
+          key={image}
+          src={image}
+          alt=""
+          loading="lazy"
+          onError={() => reject(image)}
+          ref={(node) => {
+            if (node?.complete && !node.naturalWidth) reject(image);
+          }}
+        />
       ) : gym ? (
         <Building2 size={26} strokeWidth={1.4} />
       ) : (
         <UserRound size={24} strokeWidth={1.4} />
+      )}
+      {image && image === fallback && (
+        <span className="activity-cover-slogan">{fallbackLabel}</span>
       )}
     </span>
   );
@@ -135,7 +175,7 @@ function Card({
   compact = false,
 }: {
   item: ExploreItem;
-  onChooseDates: (item: ExploreItem) => void;
+  onChooseDates: (item: ExploreItem, trigger: HTMLButtonElement) => void;
   compact?: boolean;
 }) {
   const activity = "organizer" in item ? item : null;
@@ -170,6 +210,10 @@ function Card({
         <ExploreImage
           key={item.cover}
           src={item.cover}
+          fallback={defaultCovers[item.kind]?.url ?? null}
+          fallbackLabel={
+            item.kind === "gym" ? DEFAULT_GYM_COVER_LABEL : undefined
+          }
           className="explore-cover"
           gym={item.kind === "gym"}
         />
@@ -189,24 +233,9 @@ function Card({
       </div>
       <div className="explore-card-body">
         <h3>
-          {selectDate ? (
-            <button
-              type="button"
-              className="explore-card-title"
-              onClick={() => onChooseDates(item)}
-              aria-haspopup="dialog"
-            >
-              {item.title}
-            </button>
-          ) : (
-            <Link
-              className="explore-card-title"
-              href={item.href}
-              prefetch={false}
-            >
-              {item.title}
-            </Link>
-          )}
+          <Link className="explore-card-title" href={item.href} prefetch={false}>
+            {item.title}
+          </Link>
         </h3>
         {activity ? (
           <>
@@ -221,11 +250,23 @@ function Card({
               {item.place}
             </p>
             <p className="explore-card-meta">
-              <span>
-                {firstDate
-                  ? `${dateLabel(firstDate)}${multipleDates ? ` +${activity.dates.length - 1}` : ""}`
-                  : "Check schedule"}
-              </span>
+              {selectDate && firstDate ? (
+                <button
+                  type="button"
+                  className="explore-card-dates"
+                  aria-haspopup="dialog"
+                  aria-label={`Choose a date for ${item.title}`}
+                  onClick={(event) => onChooseDates(item, event.currentTarget)}
+                >
+                  {dateLabel(firstDate)} +{activity.dates.length - 1}
+                </button>
+              ) : (
+                <span>
+                  {firstDate
+                    ? `${dateLabel(firstDate)}${multipleDates ? ` +${activity.dates.length - 1}` : ""}`
+                    : "Check schedule"}
+                </span>
+              )}
               {priceText && <strong>{priceText}</strong>}
             </p>
           </>
@@ -370,11 +411,8 @@ export function PublicExplore({
     setDialog(name);
   }
 
-  function openItemDates(item: ExploreItem) {
-    trigger.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+  function openItemDates(item: ExploreItem, button: HTMLButtonElement) {
+    trigger.current = button;
     setItemDates(item);
   }
 

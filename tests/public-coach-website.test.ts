@@ -118,7 +118,7 @@ test("training media stays within the About section with no separate media navig
   assert.ok(
     html.indexOf('<section id="about"') < html.indexOf("Training with me"),
   );
-  assert.ok(html.indexOf("Training with me") < html.indexOf('id="services"'));
+  assert.ok(html.indexOf('id="services"') < html.indexOf('<section id="about"'));
   assert.match(html, /<section id="about"/);
   assert.doesNotMatch(html, /href="#(?:media|approach|experience)"/);
   assert.match(html, /loading="lazy"/);
@@ -159,6 +159,64 @@ test("the public profile keeps schedule and sessions without reviews", () => {
   assert.ok(editor.includes(content.faqs[0].question));
   assert.match(html, /Existing booking engine/);
   assert.doesNotMatch(html, /api\/coach\/website/);
+});
+
+test("gym and event cards keep distinct destination links and published covers", () => {
+  const startsAt = "2026-12-29T16:00:00Z";
+  const cover = { url: "/images/default-activity-preview.webp", width: 1200, height: 800 };
+  const html = page({
+    gymSchedule: {
+      status: "ready",
+      gyms: ["east", "canal"].map((id) => ({
+        id,
+        name: `Gym ${id}`,
+        cover: id === "east" ? cover : null,
+        classes: ["basics", "circuit"].map((classId) => ({
+          id: classId,
+          name: `${id} ${classId}`,
+          startsAt,
+          amountCents: 1600,
+          gymId: id,
+          gymName: `Gym ${id}`,
+        })),
+      })),
+    },
+    groups: {
+      status: "ready",
+      sessions: ["lab", "workshop"].map((slug) => ({
+        id: slug,
+        slug,
+        title: `Event ${slug}`,
+        startsAt,
+        endsAt: "2026-12-29T17:00:00Z",
+        venue: { name: "East venue", label: "Berlin" },
+        discipline: "Boxing",
+        intendedLevel: "All levels",
+        priceCents: 0,
+        currency: "EUR",
+        cover: slug === "lab" ? cover : null,
+      })),
+    },
+  });
+  const gymSection = html.slice(html.indexOf('id="gym-schedule"'), html.indexOf('id="groups"'));
+  const eventSection = html.slice(html.indexOf('id="groups"'), html.indexOf('id="services"'));
+  assert.match(html, /id="groups"[\s\S]*?<\/section><section id="services"/);
+  for (const section of [gymSection, eventSection]) {
+    assert.equal((section.match(/class="explore-card profile-activity-card"/g) ?? []).length, 2);
+    assert.ok(section.includes(cover.url));
+  }
+  for (const id of ["east", "canal"]) {
+    assert.ok(gymSection.includes(`href="/gyms/${id}"`));
+    assert.ok(gymSection.includes(`href="/gyms/${id}/classes/basics"`));
+    assert.ok(gymSection.includes(`href="/gyms/${id}/classes/circuit"`));
+  }
+  assert.match(eventSection, /href="\/events\/lab".*href="\/events\/workshop"/);
+  assert.match(eventSection, /default-event-sky\.webp/);
+  assert.equal((eventSection.match(/Lets move together/g) ?? []).length, 1);
+  assert.match(gymSection, /default-gym-cover\.webp/);
+  assert.equal((gymSection.match(/MovX Gym/g) ?? []).length, 1);
+  assert.doesNotMatch(gymSection, /Lets move together/);
+  assert.match(eventSection, /<time[^>]+>.*17:00<\/time>/);
 });
 
 test("the public profile and Saved preview show the complete setup description once", () => {
@@ -252,7 +310,7 @@ test("canonical share identity uses confirmed path or legacy fallback without da
 });
 test("only actual active bookable types render with real duration; no default offer is invented", () => {
   const type = {
-    id: "x",
+    id: "10000000-0000-4000-8000-000000000075",
     format: "private",
     name: "Actual 75 minute session",
     description: "Real description",
@@ -281,10 +339,11 @@ test("only actual active bookable types render with real duration; no default of
     assert.ok(services);
     assert.match(services, /<article class="explore-card">/);
     assert.equal((services.match(/<img\b/g) ?? []).length, 1);
-    assert.match(services, /href="#private-schedule"/);
+    assert.ok(services.includes(`href="?session=${type.id}#private-schedule"`));
     return services;
   };
-  assert.match(serviceImage(html), /src="\/images\/default-appointment-cover.webp"/);
+  assert.match(serviceImage(html), /src="\/images\/default-appointment-sky\.webp"/);
+  assert.match(serviceImage(html), /Lets move together/);
   const withCover = page({
     catalog,
     appointmentCovers: {
@@ -292,6 +351,8 @@ test("only actual active bookable types render with real duration; no default of
     },
   });
   assert.match(serviceImage(withCover), /src="\/images\/coach-appointment-cover.webp"/);
+  assert.doesNotMatch(serviceImage(withCover), /Lets move together/);
+  assert.match(page({ catalog, ownerPreview: true }), /href="#private-schedule" aria-label="View available times for Actual 75 minute session"/);
   assert.match(
     page({ catalog: { enabled: true, types: [], locations: [] } }),
     /No publicly bookable private sessions/,

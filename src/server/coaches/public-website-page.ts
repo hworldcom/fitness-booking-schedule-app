@@ -3,9 +3,14 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { publicSiteOrigin } from "@/server/auth/site-origin";
 import { publicCoachProfile } from "./service";
-import { publicWebsiteIdentity } from "@/coaches/public-website";
+import {
+  publicWebsiteIdentity,
+  type CoachPublicGroups,
+} from "@/coaches/public-website";
 import { loadCoachPublicGroups } from "./public-website-groups";
 import { publicGroupSessions } from "@/server/group-sessions/service";
+import { publicEventPresentations } from "@/server/group-sessions/banner-service";
+import { visibleActivityCover } from "@/server/group-sessions/event-photo-service";
 
 // React cache is request-scoped: metadata and page agree without caching publication changes.
 export const publicWebsiteProfile = cache(publicCoachProfile);
@@ -45,8 +50,10 @@ export async function publicCoachWebsiteMetadata(
     },
   };
 }
-export async function publicCoachWebsiteGroups(slug: string) {
-  return loadCoachPublicGroups(slug, async (after) => {
+export async function publicCoachWebsiteGroups(
+  slug: string,
+): Promise<CoachPublicGroups> {
+  const groups = await loadCoachPublicGroups(slug, async (after) => {
     const result = await publicGroupSessions(
       {
         action: "list",
@@ -58,4 +65,25 @@ export async function publicCoachWebsiteGroups(slug: string) {
       ? result.value
       : null;
   });
+  if (groups.status === "unavailable" || !groups.sessions.length) return groups;
+  const media = await publicEventPresentations(
+    groups.sessions
+      .filter(({ audience }) => audience !== "community")
+      .map(({ id }) => id),
+  );
+  return {
+    status: "ready",
+    sessions: await Promise.all(
+      groups.sessions.map(async (event) => {
+        const banner = media.status === "ready"
+          ? media.presentations.get(event.id)?.eventBanner
+          : null;
+        const cover = banner ?? (await visibleActivityCover(
+          { eventId: event.id },
+          event.audience === "community" ? "community" : "public",
+        ));
+        return { ...event, cover };
+      }),
+    ),
+  };
 }

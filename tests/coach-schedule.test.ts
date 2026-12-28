@@ -7,7 +7,7 @@ import { CoachAvailabilityPanel } from "@/features/coaches/coach-availability-pa
 import { CoachApplicationGate } from "@/features/coaches/coach-application-gate";
 import { CoachProfilePreview } from "@/features/coaches/coach-profile-preview";
 import { CoachWorkspaceHeader } from "@/features/coaches/coach-workspace-header";
-import { COACH_WORKSPACE_DESTINATIONS } from "@/features/coaches/coach-workspace-navigation";
+import { COACH_WORKSPACE_DESTINATIONS } from "@/components/coach-workspace-destinations";
 import { WorkspaceNavigationItems } from "@/components/workspace-navigation";
 import { resolveCoachWorkspaceView } from "@/features/coaches/coach-workspace-view";
 import { selectedCoachWorkspaceDestination } from "@/domain/coach-workspace";

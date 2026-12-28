@@ -1224,9 +1224,9 @@ rehearsal: try {
       const previewCover = preview.locator(".session-creation-preview-photo");
       const previewImage = previewCover.locator("img");
       await expect(previewImage).toBeVisible();
-      await expect(previewImage).toHaveAttribute("src", "/images/default-appointment-cover.webp");
+      await expect(previewImage).toHaveAttribute("src", "/images/default-appointment-sky.webp");
       await expect(previewImage).toHaveJSProperty("naturalWidth", 1200);
-      await expect(previewCover.getByText("Let’s move together", { exact: true })).toBeVisible();
+      await expect(previewCover.getByText("Lets move together", { exact: true })).toBeVisible();
       await expect(preview.getByText("Fixture studio", { exact: true })).toBeVisible();
       await expect(preview.getByText(`${duration} min`, { exact: false })).toBeVisible();
       await expect(preview.getByText(/bookings total|No total limit/)).toHaveCount(0);
@@ -1275,9 +1275,9 @@ rehearsal: try {
         await expect(live.getByRole("heading", { name: "Fixture one-to-one" })).toBeVisible();
         await expect(live.getByRole("heading", { name: "Fixture one-to-one" })).toHaveCSS("text-align", "center");
         const cover = live.locator(".listing-published-cover img");
-        await expect(cover).toHaveAttribute("src", "/images/default-appointment-cover.webp");
+        await expect(cover).toHaveAttribute("src", "/images/default-appointment-sky.webp");
         await expect(cover).toHaveJSProperty("naturalWidth", 1200);
-        await expect(live.getByText("Let’s move together", { exact: true })).toBeVisible();
+        await expect(live.getByText("Lets move together", { exact: true })).toBeVisible();
         await expect(live.getByText("€47.50 per session · Everyone", { exact: true })).toBeVisible();
         const row = live.getByRole("group", { name: "Share listing" });
         const assertActionRow = async () => {

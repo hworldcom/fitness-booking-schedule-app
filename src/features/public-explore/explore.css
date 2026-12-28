@@ -261,6 +261,19 @@
   font: inherit;
   text-decoration: none;
 }
+.public-explore .explore-card-dates {
+  position: relative;
+  z-index: 2;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 .public-explore .explore-organizer {
   position: relative;
   z-index: 2;
@@ -408,6 +421,7 @@ body:has(.public-explore-map-mode) .public-app-main.has-mobile-navigation {
   border-radius: 12px;
 }
 .explore-card-compact .explore-card-media {
+  --activity-cover-slogan-size: 10px;
   flex: 0 0 68px;
   align-self: center;
   border-radius: 7px;
@@ -428,6 +442,18 @@ body:has(.public-explore-map-mode) .public-app-main.has-mobile-navigation {
 .explore-card-compact .explore-card-host-link {
   inset-inline-start: 0;
   inset-block-end: 0;
+}
+.explore-card-compact .explore-card-media:has(.activity-cover-slogan)
+  .explore-card-host-link {
+  place-items: end start;
+  padding: 3px;
+}
+.explore-card-compact .explore-card-media:has(.activity-cover-slogan)
+  .explore-card-host-link .avatar {
+  width: 20px;
+  height: 20px;
+  border-width: 1px;
+  font-size: 10px;
 }
 .explore-card-compact .explore-card-meta {
   margin-block-start: 0;

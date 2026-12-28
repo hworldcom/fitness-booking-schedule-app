@@ -24,8 +24,8 @@ import {
   EventTerms,
   EventsUnavailable,
 } from "@/features/events/event-ui";
-import { EventCardCover } from "@/features/events/event-card-cover";
-import { EventPhotoGallery } from "@/features/event-photos/gallery";
+import { ActivityPhotoGallery } from "@/features/event-photos/gallery";
+import { DEFAULT_CLASS_COVER, DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
 import { visibleEventPhotos } from "@/server/group-sessions/event-photo-service";
 import { ParticipationForm } from "@/features/events/participation-form";
 import { EventSeriesSchedule } from "@/features/events/series-schedule";
@@ -102,10 +102,16 @@ export default async function Page({
       category={`${isClass ? "Group class" : "Event"} · ${session.discipline}${session.audience === "community" ? " · Community" : ""}`}
       status={<EventStatus session={session} />}
       media={
-        <EventCardCover
-          event={media?.eventBanner ?? photos?.photos.find(({ slot }) => slot === 0)?.image ?? seriesCover ?? null}
-          coach={isClass ? media?.coachBanner ?? null : null}
-          useEventDefault={!isClass}
+        <ActivityPhotoGallery
+          key={session.id}
+          title={session.title}
+          media={photos}
+          cover={
+            media?.eventBanner ??
+            photos?.photos.find(({ slot }) => slot === 0)?.image ??
+            seriesCover
+          }
+          fallback={isClass ? DEFAULT_CLASS_COVER : DEFAULT_EVENT_COVER}
         />
       }
     >
@@ -180,7 +186,6 @@ export default async function Page({
         <p className="event-description">
           {session.description || "The coach has not added a description."}
         </p>
-        <EventPhotoGallery media={photos} />
         <EventTerms session={session} />
         <p className="events-footnote">
           Published session details are fixed. For paid sessions, the coach

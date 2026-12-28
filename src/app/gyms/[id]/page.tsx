@@ -4,17 +4,25 @@ import { CalendarDays, Clock, CreditCard } from "lucide-react";
 import { supabasePublicConfig } from "@/auth/config";
 import { gymCommunityPath } from "@/domain/gym-community";
 import { gymClassPath } from "@/domain/gym-workspace";
-import "@/features/activities/public-activity-list.css";
-import { PublicActivityList } from "@/features/activities/public-activity-list";
+import { ProfileActivityCard } from "@/features/activities/profile-activity-card";
+import {
+  PublicActivityTime,
+  publicActivityPrice,
+} from "@/features/activities/public-activity-details";
 import { PublicWebsiteShare } from "@/features/coaches/website/public-website-controls";
 import { GymClassSchedule } from "@/features/communities/gym-class-schedule";
 import { GymProfileEngagement } from "@/app/gym-workspace/engagement-ui";
 import {
+  GymAppointmentCard,
   GymIdentity,
-  GymListingCard,
 } from "@/features/communities/gym-listing";
+import { DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
 import { publicGymCommunity } from "@/server/communities/gym-service";
-import { publicGymActivities } from "@/server/communities/gym-workspace-service";
+import {
+  publicGymActivities,
+  publicGymCommunityCover,
+  publicGymProfileActivityCovers,
+} from "@/server/communities/gym-workspace-service";
 import "@/features/communities/gym-workspace.css";
 
 export const metadata = { title: "Gym community" };
@@ -46,12 +54,19 @@ export default async function Page({
   const siteUrl = supabasePublicConfig()?.siteUrl;
   const schedule = await publicGymActivities(gym.id);
   if (schedule.status === "not-found") notFound();
+  const [cover, activityCovers] =
+    schedule.status === "ready"
+      ? await Promise.all([
+          publicGymCommunityCover(gym.id, schedule.activities),
+          publicGymProfileActivityCovers(gym.id, schedule.activities),
+        ])
+      : [null, null];
   return (
     <article className="gym-listing-page">
       <Link className="gym-back-link" href="/explore/communities?host=gym">
         ← Browse gym communities
       </Link>
-      <GymIdentity gym={gym} />
+      <GymIdentity gym={gym} cover={cover} />
       <nav
         className="gym-actions gym-profile-actions"
         aria-label="Gym profile actions"
@@ -99,17 +114,17 @@ export default async function Page({
               Appointments
             </h2>
             {schedule.activities.appointments.length ? (
-              <div className="gym-listing-cards">
+              <ul className="gym-listing-cards">
                 {schedule.activities.appointments.map((item) => (
-                  <GymListingCard
+                  <GymAppointmentCard
                     key={item.id}
                     name={item.name}
-                    description={item.description}
                     offers={item.offers}
+                    cover={activityCovers?.appointments.get(item.id) ?? null}
                     href={`${gymCommunityPath(gym.id)}/appointments/${item.id}`}
                   />
                 ))}
-              </div>
+              </ul>
             ) : (
               <p>No private appointments listed.</p>
             )}
@@ -117,14 +132,22 @@ export default async function Page({
           <section aria-labelledby="gym-events">
             <h2 id="gym-events">Events</h2>
             {schedule.activities.events?.length ? (
-              <PublicActivityList
-                items={schedule.activities.events.map((event) => ({
-                  href: gymClassPath(gym.id, event.id),
-                  title: event.name,
-                  startsAt: event.startsAt,
-                  priceCents: event.amountCents,
-                }))}
-              />
+              <ul className="gym-listing-cards">
+                {schedule.activities.events.map((event) => (
+                  <ProfileActivityCard
+                    key={event.id}
+                    href={gymClassPath(gym.id, event.id)}
+                    title={event.name}
+                    cover={activityCovers?.events.get(event.id) ?? null}
+                    fallback={DEFAULT_EVENT_COVER}
+                  >
+                    <p className="explore-card-meta">
+                      <PublicActivityTime startsAt={event.startsAt} />
+                      <strong>{publicActivityPrice(event.amountCents)}</strong>
+                    </p>
+                  </ProfileActivityCard>
+                ))}
+              </ul>
             ) : (
               <p>No upcoming events.</p>
             )}

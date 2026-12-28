@@ -1,5 +1,6 @@
 .public-explore,
-.coach-website-services {
+.coach-website-services,
+.coach-website-activity-cards {
   --explore-grid-width: 1180px;
   --explore-grid-gutter: 32px;
 }
@@ -22,10 +23,21 @@
   border-color: var(--explore-accent);
 }
 .explore-card-media {
+  --activity-cover-slogan-size: clamp(14px, 1.7vw, 19px);
   position: relative;
   overflow: hidden;
   border-radius: 14px 14px 0 0;
   aspect-ratio: 4 / 5;
+}
+.profile-activity-card .event-card-cover {
+  position: absolute;
+  inset: 0;
+}
+.profile-activity-card .event-card-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .explore-card-kind {
   position: absolute;
@@ -109,7 +121,8 @@
 }
 @media (max-width: 510px) {
   .public-explore,
-  .coach-website-services {
+  .coach-website-services,
+  .coach-website-activity-cards {
     --explore-grid-gutter: 20px;
   }
   .explore-grid {
@@ -118,5 +131,9 @@
   }
   .explore-card-body {
     padding: 8px;
+  }
+  :is(.public-explore .explore-grid, .coach-website-activity-cards)
+    .explore-card-body {
+    min-height: 166px;
   }
 }

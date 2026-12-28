@@ -1,11 +1,17 @@
 .activity-cover-slogan {
   position: absolute;
-  inset: 0 0 auto;
-  padding: 8px 8px 20px;
-  background: linear-gradient(180deg, #21152ade, #21152a00);
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 5%;
+  background: radial-gradient(ellipse, #21152abf, #21152a59 42%, transparent 76%);
   color: #fff;
+  font-family: var(--font-display), sans-serif;
   text-align: center;
-  font-size: clamp(14px, 3.2vw, 18px);
-  font-weight: 750;
+  text-wrap: balance;
+  text-shadow: 0 1px 3px #21152a, 0 2px 8px #21152a99;
+  font-size: var(--activity-cover-slogan-size, clamp(18px, 3.2vw, 30px));
+  font-weight: 800;
   line-height: 1.2;
+  pointer-events: none;
 }
