@@ -5,7 +5,7 @@ import { DEFAULT_APPOINTMENT_COVER } from "@/features/session-types/activity-cov
 import { visibleEventPhotos } from "@/server/group-sessions/event-photo-service";
 import { notFound } from "next/navigation";
 import { gymCommunityPath } from "@/domain/gym-community";
-import { gymBookingPath, gymStartingRate } from "@/domain/gym-workspace";
+import { gymAppointmentPath, gymStartingRate } from "@/domain/gym-workspace";
 import { coachProfileHref } from "@/domain/coach-public-url";
 import { publicGymActivities } from "@/server/communities/gym-workspace-service";
 import "@/features/communities/gym-workspace.css";
@@ -15,10 +15,15 @@ export const dynamic = "force-dynamic";
 
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string; appointmentId: string }>;
+  searchParams: Promise<{ date?: string | string[] }>;
 }) {
-  const { id, appointmentId } = await params;
+  const [{ id, appointmentId }, { date }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const result = await publicGymActivities(id);
   if (result.status === "unavailable")
     return (
@@ -72,7 +77,12 @@ export default async function Page({
                 </div>
                 <Link
                   className="gym-action primary"
-                  href={gymBookingPath(id, appointmentId, offer.memberId)}
+                  href={gymAppointmentPath(
+                    id,
+                    appointmentId,
+                    offer.memberId,
+                    date,
+                  )}
                   aria-label={`View times with ${offer.coachName}`}
                 >
                   View times

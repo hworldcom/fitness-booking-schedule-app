@@ -5,6 +5,7 @@ import {
   type PublicGymCommunity,
 } from "./gym-community";
 import { parsePublicCoachStartingRate } from "./coach-starting-rate";
+import { validCalendarDate } from "./group-recurrence";
 
 export const GYM_WORKSPACE_PATH = "/gym-workspace";
 export const GYM_INVITATION_PREFIX = "/gym-team/invitations/";
@@ -30,12 +31,17 @@ export function assignedGymWorkspacePath(gymId: string) {
   return `${GYM_WORKSPACE_PATH}/${gymId}/assigned-classes`;
 }
 
-export function gymBookingPath(
+export function gymAppointmentPath(
   gymId: string,
   appointmentId: string,
-  memberId: string,
+  memberId?: string,
+  selectedDate?: string | string[],
 ) {
-  return `${gymCommunityPath(gymId)}/appointments/${appointmentId}/${memberId}`;
+  const appointment = `${gymCommunityPath(gymId)}/appointments/${appointmentId}`;
+  const path = memberId ? `${appointment}/${memberId}` : appointment;
+  return typeof selectedDate === "string" && validCalendarDate(selectedDate)
+    ? `${path}?date=${selectedDate}`
+    : path;
 }
 
 export function gymClassPath(gymId: string, classId: string) {

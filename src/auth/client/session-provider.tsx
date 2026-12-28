@@ -25,17 +25,20 @@ const AuthSessionContext = createContext<AuthSessionContextValue | null>(null);
 export function AuthSessionProvider({
   children,
   initialSession,
+  guestOnly = false,
 }: {
   children: ReactNode;
   initialSession: AuthSessionSnapshot;
+  guestOnly?: boolean;
 }) {
   const [session, setSession] = useState(initialSession);
   const [controller] = useState(() =>
     createSessionRefresh(fetchVerifiedAuthSession, setSession),
   );
-  const refreshSession = controller.refresh;
+  const refreshSession = guestOnly ? guestSession : controller.refresh;
 
   useEffect(() => {
+    if (guestOnly) return;
     return authenticationGateway.subscribe((event) => {
       if (event === "signed-out") {
         controller.invalidate(SIGNED_OUT_AUTH_SESSION);
@@ -45,13 +48,22 @@ export function AuthSessionProvider({
         queueMicrotask(() => void refreshSession());
       }
     });
-  }, [controller, refreshSession]);
+  }, [controller, guestOnly, refreshSession]);
 
   return (
-    <AuthSessionContext.Provider value={{ session, refreshSession }}>
+    <AuthSessionContext.Provider
+      value={{
+        session: guestOnly ? SIGNED_OUT_AUTH_SESSION : session,
+        refreshSession,
+      }}
+    >
       {children}
     </AuthSessionContext.Provider>
   );
+}
+
+function guestSession() {
+  return Promise.resolve(SIGNED_OUT_AUTH_SESSION);
 }
 
 export function useAuthSession() {

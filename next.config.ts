@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
+import { discoveryPilotConfiguration } from "./src/server/discovery-pilot-config";
 
 const nextConfig: NextConfig = {
+  // Proxy must preserve absolute redirects across the two pilot origins.
+  skipProxyUrlNormalize: discoveryPilotConfiguration() !== null,
   logging: {
     incomingRequests: {
       ignore: [

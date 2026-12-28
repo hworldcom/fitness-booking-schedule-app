@@ -52,8 +52,14 @@ function readLocalStatus(): LocalSupabaseStatus {
 }
 
 async function runApplication(environment: NodeJS.ProcessEnv) {
+  const discoveryOrigin = "http://127.0.0.1:3100";
+  const discoveryEnabled = [discoveryOrigin, `${discoveryOrigin}/`].includes(
+    environment.MOVX_DISCOVERY_PILOT_ORIGIN ?? "",
+  );
+
   console.log(`Local services are ready:`);
   console.log(`- App: ${LOCAL_APP_URL}`);
+  if (discoveryEnabled) console.log(`- Discovery: ${discoveryOrigin}`);
   console.log(`- Captured email: ${LOCAL_MAILPIT_URL}`);
   console.log(
     "Press Ctrl-C to stop Next.js; run `npm run db:stop` to stop Supabase.",
@@ -61,7 +67,13 @@ async function runApplication(environment: NodeJS.ProcessEnv) {
 
   const child = spawn(
     executable("next"),
-    ["dev", "--hostname", "localhost", "--port", "3100"],
+    [
+      "dev",
+      "--hostname",
+      discoveryEnabled ? "127.0.0.1" : "localhost",
+      "--port",
+      "3100",
+    ],
     {
       cwd: process.cwd(),
       env: environment,

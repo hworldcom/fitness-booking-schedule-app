@@ -34,6 +34,9 @@ import { AssistantProvider } from "@/assistant/client/assistant-provider";
 import "@/app/assistant.css";
 import "@/components/public-header.css";
 import { initialAuthorizationState } from "@/server/authorization/service";
+import { SIGNED_OUT_ACTOR } from "@/auth/actor-contracts";
+import { SIGNED_OUT_AUTH_SESSION } from "@/auth/contracts";
+import { discoveryApplicationOrigin } from "@/server/discovery-pilot";
 import { publicAnalyticsHost } from "@/features/public/analytics-policy";
 import { PublicWebAnalytics } from "@/features/public/web-analytics";
 
@@ -52,20 +55,28 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { session: initialSession, actor: initialActor } =
-    await initialAuthorizationState();
+  const host = (await headers()).get("host");
+  const pilotApplication = discoveryApplicationOrigin(host);
+  const { session: initialSession, actor: initialActor } = pilotApplication
+    ? { session: SIGNED_OUT_AUTH_SESSION, actor: SIGNED_OUT_ACTOR }
+    : await initialAuthorizationState();
   const enableAnalytics =
     process.env.VERCEL_ENV === "production" &&
     process.env.MOVX_HOSTED_ENVIRONMENT === "prod" &&
-    (await headers()).get("host") === publicAnalyticsHost;
+    host === publicAnalyticsHost;
 
   return (
     <html lang="en" data-scroll-behavior="smooth">
       <body>
-        <AuthSessionProvider initialSession={initialSession}>
+        <AuthSessionProvider
+          initialSession={initialSession}
+          guestOnly={Boolean(pilotApplication)}
+        >
           <ActorProvider initialActor={initialActor}>
             <AssistantProvider>
-              <Shell>{children}</Shell>
+              <Shell discoveryApplicationOrigin={pilotApplication ?? undefined}>
+                {children}
+              </Shell>
             </AssistantProvider>
           </ActorProvider>
         </AuthSessionProvider>

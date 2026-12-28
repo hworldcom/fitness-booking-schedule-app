@@ -338,13 +338,20 @@ export function MessageShell({
   );
 }
 
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({
+  children,
+  discoveryApplicationOrigin,
+}: {
+  children: ReactNode;
+  discoveryApplicationOrigin?: string;
+}) {
   const path = usePathname();
   if (path === sessionTypesPath) return children;
   return (
     <WorkspaceShell
       path={path}
       creation={path === groupSessionCreationPath ? "group" : undefined}
+      discoveryApplicationOrigin={discoveryApplicationOrigin}
     >
       {children}
     </WorkspaceShell>
@@ -372,10 +379,12 @@ function WorkspaceShell({
   path,
   creation,
   children,
+  discoveryApplicationOrigin,
 }: {
   path: string;
   creation?: "group" | "private";
   children: ReactNode;
+  discoveryApplicationOrigin?: string;
 }) {
   const { actor } = useActor();
   const view = useWorkspaceView(actor, path);
@@ -537,6 +546,7 @@ function WorkspaceShell({
             accountEntry={accountEntry}
             pathname={path}
             messageBadge={messageBadge}
+            homeHref={discoveryApplicationOrigin}
           />
         ) : (
           <header className="topbar authenticated-topbar">
