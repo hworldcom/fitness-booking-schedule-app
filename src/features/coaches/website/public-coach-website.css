@@ -627,28 +627,11 @@
   border-color: var(--website-line);
   background: #ffffffc9;
 }
-.coach-personal-website
-  :is(.public-schedule-window, .coach-marketplace > p, .public-schedule > p) {
+.coach-personal-website :is(.coach-marketplace > p, .public-schedule > p) {
   color: var(--website-muted);
-}
-.coach-personal-website .public-schedule-pages a {
-  color: var(--website-purple);
-}
-.coach-personal-website .public-schedule-dates a {
-  border-color: #cde4da;
-  background: #eaf7f1;
-  color: var(--website-ink);
-}
-.coach-personal-website .public-schedule-dates a[aria-current="date"] {
-  border-color: #9276ab;
-  background: #eee7fa;
-  color: #54316f;
-  box-shadow: inset 0 0 0 1px #9276ab;
-  font-weight: 800;
 }
 .coach-personal-website
   :is(
-    .public-schedule-date-form input,
     .session-type-editor,
     .session-type-editor input,
     .session-type-editor select

@@ -201,10 +201,6 @@ export async function rehearseBookingRescheduling({
       .selectOption(venue.id);
     await athlete.page.getByRole("button", { name: /10:00.*to 11:00/ }).click();
     await athlete.page
-      .getByRole("button", { name: "Review request →", exact: true })
-      .click();
-    await athlete.page
-      .getByRole("dialog", { name: "One last look.", exact: true })
       .getByRole("button", { name: "Send request", exact: true })
       .click();
     await expect(

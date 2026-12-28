@@ -32,7 +32,6 @@ const own = [
   "src/domain/group-sessions.ts",
   "src/events/contracts.ts",
   "src/server/group-sessions/owner-service.ts",
-  "src/features/coaches/coach-workspace-navigation.tsx",
   "tests/fixtures/coach-events-auth.ts",
   "tests/fixtures/coach-events-owner-service.ts",
 ];
