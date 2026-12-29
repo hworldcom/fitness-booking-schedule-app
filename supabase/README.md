@@ -76,6 +76,16 @@ DATABASE_URL=postgresql://repx_runtime_login:postgres@127.0.0.1:55322/postgres
 
 The local integration suite connects as the disposable PostgreSQL administrator so it can create and clean fixtures, then exercises application repositories through the restricted runtime login. Browser code never receives `DATABASE_URL`.
 
+### Isolated current checks and historical replays
+
+Use Node 24, locked dependencies and the idle local Supabase Docker project on 55322 with its restricted runtime login. Run database rehearsals sequentially. `npm run test:db` runs the current tests and the community and activity fixtures on separately owned targets. `npm run test:db -- --suite current` selects just the first group. The [registry](../scripts/lib/database-suites.json) must classify every test exactly once. `npm run test:db -- --list` prints each test’s command arguments without accessing Docker. Historical and specialized suites keep their own schema and grants. For example, `npm run test:db -- --replay rehearse-athlete-training-database.mjs` runs the three MOV-120 migration paths. Read each runner’s prerequisites first. Arbitrary target URLs and extra flags are unsupported.
+
+The [scratch helper](../scripts/lib/scratch-database.mjs) copies infrastructure schema only, replays active migrations and seeds only the generated database. It records the exact target in `test-results/database/<run>/recovery.json` or the public browser evidence directory. Cleanup checks retained app, Auth user, Storage and role fingerprints, including on failure. After interruption, verify the recorded ownership, project, name and absence of active clients before removing that exact scratch database. Never reset the retained database or drop databases by prefix.
+
+### Public coach events
+
+[20261229000500_public_coach_events.sql](migrations/20261229000500_public_coach_events.sql) adds an app-owner function executable by the restricted runtime. It selects six eligible events by coach, using existing dataset, visibility, audience and group projection rules. Deploy the migration before the new reader for bounded selection. An older schema keeps the directory fallback. An installed function failure remains unavailable. Source rollback can leave the additive function installed. Remove it only through a reviewed follow-up migration once no readers need it. No data backfill or new credentials are required.
+
 ### Scheduling time-zone validation performance
 
 [DEV0396](https://github.com/hworldcom/movx-work-records/blob/b49f60b2454b3de9345c395acbc08f324bcdabb3/originals/tickets/archive/backend/DEV0396-avoid-repeated-timezone-catalog-scans.md) adds `20261020000200_fast_scheduling_timezone_validation.sql`. It avoids repeated catalog enumeration for exact `Europe/Berlin`/`UTC` names while retaining the current daylight-saving gap/overlap checks and catalog-backed validation for all other names. It changes one function body, with no row/table/API or cache-policy change.

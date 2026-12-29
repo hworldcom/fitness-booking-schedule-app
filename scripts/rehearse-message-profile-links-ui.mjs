@@ -46,17 +46,20 @@ try {
     path.join(scratch, "node_modules"),
     "dir",
   );
-  const imports = (await readFile("src/app/layout.tsx", "utf8"))
-    .split("\n")
-    .filter((l) => /^import ".*(?:\.css|@fontsource[^\"]*)";$/.test(l));
+  const styleImports = async (file) =>
+    (await readFile(file, "utf8"))
+      .split("\n")
+      .filter((line) => /^import ".*(?:\.css|@fontsource[^"]*)";$/.test(line))
+      .join("\n");
   await writeFile(
     path.join(scratch, "src/app/layout.tsx"),
-    imports.join("\n") +
+    (await styleImports("src/app/layout.tsx")) +
       '\nexport default function Layout({children}:{children:React.ReactNode}) {return <html lang="en"><body>{children}</body></html>;}',
   );
   await writeFile(
     path.join(scratch, "src/app/messages/page.tsx"),
-    await readFile("tests/fixtures/message-profile-links-ui.tsx", "utf8"),
+    (await styleImports("src/app/messages/page.tsx")) +
+      '\nexport { default } from "../../../tests/fixtures/message-profile-links-ui";',
   );
   await mkdir(path.join(scratch, "src/app/coaches/fixture-coach"), {
     recursive: true,
@@ -275,6 +278,23 @@ export async function memberAvatarBytes(id:string,version:string|null,tag:string
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await open();
+    const list = page.locator(".mailbox-list");
+    const thread = page.locator(".mailbox-thread");
+    await expect(thread).toBeVisible();
+    await expect(list).toHaveCount(1);
+    if (width === 1440) {
+      await expect(list).toBeVisible();
+      const [inbox, conversation] = await Promise.all([
+        list.boundingBox(),
+        thread.boundingBox(),
+      ]);
+      assert.ok(
+        inbox && conversation && inbox.x + inbox.width <= conversation.x + 1,
+        "The desktop conversation list should sit beside the thread",
+      );
+    } else {
+      await expect(list).toBeHidden();
+    }
     const link = page.getByRole("link", {
       name: "View Fixture Coach’s profile",
       exact: true,
@@ -315,7 +335,7 @@ export async function memberAvatarBytes(id:string,version:string|null,tag:string
     });
     report(
       width +
-        " coach photo/name same-tab navigation, canonical redirect fixture, Back and keyboard",
+        " mailbox layout, coach photo/name same-tab navigation, canonical redirect fixture, Back and keyboard",
     );
   }
   role = "coach";

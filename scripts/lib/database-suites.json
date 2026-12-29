@@ -1,0 +1,132 @@
+{
+  "current": [
+    "account-settings",
+    "coach-application",
+    "coaches",
+    "foundation",
+    "gym-engagement",
+    "identity",
+    "profile-images",
+    "seed",
+    "public-listings"
+  ],
+  "community": ["community-setup"],
+  "activities": ["gym-activities"],
+  "replays": {
+    "rehearse-ai-audio-budget-database.mjs": ["ai-audio-budget"],
+    "rehearse-ai-budget-database.mjs": ["ai-budget-validity", "ai-budget"],
+    "rehearse-ai-budget-terms-database.mjs": ["ai-budget-terms"],
+    "rehearse-ai-speech-budget-database.mjs": ["ai-speech-budget"],
+    "rehearse-assistant-coach-commands-database.mjs": [
+      "assistant-coach-commands"
+    ],
+    "rehearse-assistant-coach-commands-database.mjs --marketplace-listing": [
+      "coach-marketplace-listing"
+    ],
+    "rehearse-assistant-runtime-database.mjs": ["assistant-runtime"],
+    "rehearse-assistant-speech-access-database.mjs": [
+      "assistant-speech-access"
+    ],
+    "rehearse-athlete-booking-notifications-database.mjs": [
+      "athlete-booking-notifications"
+    ],
+    "rehearse-athlete-coaches-database.mjs": ["athlete-coaches"],
+    "rehearse-athlete-coaches-database.mjs --all-requests": [
+      "athlete-coach-requests"
+    ],
+    "rehearse-athlete-training-database.mjs": ["athlete-training"],
+    "rehearse-booking-notifications-database.mjs": ["booking-notifications"],
+    "rehearse-cancelled-connection-acceptance-database.mjs": [
+      "coach-athlete-connections"
+    ],
+    "rehearse-coach-application-emails-database.mjs": [
+      "coach-application-emails"
+    ],
+    "rehearse-coach-application-instagram-database.mjs": [
+      "coach-application-instagram"
+    ],
+    "rehearse-coach-approval-notifications-database.mjs": [
+      "coach-approval-notifications"
+    ],
+    "rehearse-coach-athletes-database.mjs": ["coach-athletes"],
+    "rehearse-coach-event-terms-database.mjs": ["coach-event-terms"],
+    "rehearse-coach-event-terms-database.mjs --event-photos": ["event-photos"],
+    "rehearse-coach-event-terms-database.mjs --private-duration": [
+      "private-session-settings"
+    ],
+    "rehearse-coach-location-commands-database.mjs": [
+      "coach-location-commands"
+    ],
+    "rehearse-coach-media-database.mjs": ["coach-media"],
+    "rehearse-coach-pending-count-database.mjs": ["coach-pending-count"],
+    "rehearse-coach-public-urls-database.mjs": [
+      "coach-public-url-rename",
+      "coach-public-urls"
+    ],
+    "rehearse-coach-socials-languages-database.mjs": [
+      "coach-socials-languages"
+    ],
+    "rehearse-coach-starting-rates-database.mjs": [
+      "coach-bookings",
+      "coach-starting-rates",
+      "group-sessions",
+      "private-messages"
+    ],
+    "rehearse-coach-website-database.mjs": ["coach-website"],
+    "rehearse-connection-history-database.mjs": ["connection-history"],
+    "rehearse-connection-request-notifications-database.mjs": [
+      "connection-request-notifications"
+    ],
+    "rehearse-current-database-baseline.mjs": ["retired-training-storage"],
+    "rehearse-demo-coach-retirement-database.mjs": ["demo-coach-retirement"],
+    "rehearse-demo-coach-urls-database.mjs": ["demo-coach-urls"],
+    "rehearse-event-banners-database.mjs": ["event-banners"],
+    "rehearse-external-clients-database.mjs": ["external-clients"],
+    "rehearse-fitness-database.mjs": [
+      "demo-coaches",
+      "demo-preservation",
+      "fitness"
+    ],
+    "rehearse-google-calendar-database.mjs": ["google-calendar"],
+    "rehearse-google-calendar-deletion-database.mjs": [
+      "google-calendar-deletion"
+    ],
+    "rehearse-google-calendar-export-database.mjs": ["google-calendar-export"],
+    "rehearse-group-approvals-database.mjs": [
+      "group-calendar-session-types",
+      "group-scheduling"
+    ],
+    "rehearse-group-notifications-database.mjs": ["group-notifications"],
+    "rehearse-manual-client-booking-database.mjs": ["manual-client-booking"],
+    "rehearse-member-profiles-database.mjs": ["member-profiles"],
+    "rehearse-member-welcome-database.mjs": ["member-welcome"],
+    "rehearse-message-profile-links-database.mjs": ["message-profile-links"],
+    "rehearse-notifications-database.mjs": ["notifications"],
+    "rehearse-person-conversations-database.mjs": ["person-conversations"],
+    "rehearse-portable-recovery-database.mjs": ["portable-recovery"],
+    "rehearse-premium-ai-access-database.mjs": ["premium-ai-access"],
+    "rehearse-registration-emails-database.mjs": [
+      "registration-emails",
+      "registration-profile"
+    ],
+    "rehearse-request-booking-rescheduling-database.mjs": [
+      "request-booking-rescheduling"
+    ],
+    "rehearse-session-notes-database.mjs": ["session-notes"],
+    "rehearse-session-types-database.mjs": ["session-types"],
+    "rehearse-session-week-database.mjs": [
+      "coach-availability",
+      "coach-local-time",
+      "effective-availability"
+    ],
+    "rehearse-staff-coach-reviews-database.mjs": ["staff-coach-reviews"],
+    "rehearse-typed-sessions-database.mjs": [
+      "legacy-session-type-compatibility",
+      "typed-sessions"
+    ],
+    "rehearse-verification-admin-database.mjs": ["verification-admin"],
+    "rehearse-wellness-database.mjs": ["wellness"],
+    "rehearse-working-hours-database.mjs": ["working-hours"],
+    "rehearse-workspace-session-database.mjs": ["application-auth"]
+  }
+}

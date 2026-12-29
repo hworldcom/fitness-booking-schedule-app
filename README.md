@@ -342,6 +342,8 @@ Project creation, domain assignment, hosted migrations and Auth redirect configu
 
 ## Database operations
 
+For isolated current SQL checks, run `npm run test:db` with the local Supabase stack and restricted login available. It creates and removes its own databases. Use `npm run test:db -- --list` to locate dedicated migration replays and read the [database guide](supabase/README.md#local-development-and-database-tests) first. No reset of an existing database is needed.
+
 ```sh
 npm run db:start
 npm run db:migrate -- --check

@@ -77,23 +77,35 @@ export async function groupSessionCreationCapabilities(
   return capability;
 }
 
+// The website request is internal. It cannot be selected by directory query parameters.
+export type PublicGroupRead =
+  PublicGroupQuery | { action: "website"; slug: string };
+
 export async function publicGroupSessionRecord(
-  query: PublicGroupQuery,
+  request: PublicGroupRead,
   transaction?: ActorDatabaseTransaction,
 ) {
+  const query: PublicGroupQuery =
+    request.action === "website" ? { action: "list", args: {} } : request;
   async function read(db: Pick<DatabaseConnection["db"], "execute">) {
     const [capability] =
       query.action === "list"
-        ? await db.execute<{ grouped: boolean }>(
-            sql`select to_regprocedure('app.grouped_public_group_sessions(jsonb)') is not null as grouped`,
+        ? await db.execute<{ grouped: boolean; scoped: boolean }>(
+            sql`select to_regprocedure('app.grouped_public_group_sessions(jsonb)') is not null as grouped,
+              to_regprocedure('app.public_coach_events(text)') is not null as scoped`,
           )
         : [];
+    // Only confirmed absence permits the older bounded directory scan.
+    if (request.action === "website" && typeof capability?.scoped !== "boolean")
+      throw new GroupSessionConflictError();
     if (query.action === "list" && query.args.week && !capability?.grouped)
       throw new GroupSessionConflictError();
     const rows = await db.execute<{ result: unknown }>(
-      capability?.grouped
-        ? sql`select app.grouped_public_group_sessions(${JSON.stringify(query.args)}::jsonb) result`
-        : sql`select app.public_group_sessions(${query.action}::text,${JSON.stringify(query.args)}::jsonb) result`,
+      request.action === "website" && capability?.scoped
+        ? sql`select app.public_coach_events(${request.slug}::text) result`
+        : capability?.grouped
+          ? sql`select app.grouped_public_group_sessions(${JSON.stringify(query.args)}::jsonb) result`
+          : sql`select app.public_group_sessions(${query.action}::text,${JSON.stringify(query.args)}::jsonb) result`,
     );
     if (rows.length !== 1) throw new GroupSessionConflictError();
     return query.action === "list"
