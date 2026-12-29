@@ -1,6 +1,6 @@
 import { discoveryPilotConfiguration } from "./discovery-pilot-config";
 
-export { PERSONAL_START_PATH } from "../auth/personal-resume";
+export { PERSONAL_START_PATH } from "../auth/workspace-resume";
 
 export const UAT_PERSONAL_HOST = "my-uat.movx.club";
 

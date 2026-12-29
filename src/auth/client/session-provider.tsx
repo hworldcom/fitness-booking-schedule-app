@@ -11,7 +11,7 @@ import {
   SIGNED_OUT_AUTH_SESSION,
   type AuthSessionSnapshot,
 } from "../contracts";
-import { personalResumeHref } from "../personal-resume";
+import { workspaceResumeHref } from "../workspace-resume";
 import { authenticationGateway } from "./authentication-gateway";
 import { fetchVerifiedAuthSession } from "./session-client";
 import { createSessionRefresh } from "./session-refresh";
@@ -108,15 +108,17 @@ export function useAuthSession() {
 
 export function useWorkspaceNavigation() {
   const context = useContext(AuthSessionContext);
-  const href = context?.myMovxHref;
   const session = context?.session;
+  const loginContext =
+    session?.status === "signed-in" ? session.loginContext : undefined;
   return {
     myMovxHref:
-      href && session?.status === "signed-in"
-        ? personalResumeHref(href, session.loginContext)
-        : href,
+      context?.myMovxHref &&
+      workspaceResumeHref(context.myMovxHref, loginContext),
     workspaceSignInHref: context?.workspaceSignInHref,
-    studioHref: context?.studioHref,
+    studioHref:
+      context?.studioHref &&
+      workspaceResumeHref(context.studioHref, loginContext),
     studioCanonicalOrigin: context?.studioCanonicalOrigin,
     personalSettingsHref: context?.personalSettingsHref,
   };

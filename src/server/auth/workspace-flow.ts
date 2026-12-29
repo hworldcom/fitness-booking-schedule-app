@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { PERSONAL_RESUME_FRAGMENT } from "@/auth/personal-resume";
+import { WORKSPACE_RESUME_FRAGMENT } from "@/auth/workspace-resume";
 import { boundedRequestBody } from "@/server/http/bounded-body";
 import { workspaceProof } from "./workspace-session";
 import type { WorkspaceHandoff } from "./workspace-handoff-config";
@@ -96,7 +96,7 @@ const fragment = document.querySelector("#fragment");
 const loginContext = document.querySelector("#login-context");
 if (fragment) {
   const value = location.hash.slice(1);
-  const marker = ${JSON.stringify(PERSONAL_RESUME_FRAGMENT)};
+  const marker = ${JSON.stringify(WORKSPACE_RESUME_FRAGMENT)};
   if (loginContext && value.startsWith(marker)) {
     loginContext.value = value.slice(marker.length);
   } else {
@@ -106,9 +106,8 @@ if (fragment) {
 }
 `;
 
-const completeScript = (label: string, quiet: boolean) => `
+const completeScript = (label: string) => `
 const workspaceLabel = ${JSON.stringify(label)};
-const quiet = ${quiet};
 const status = document.querySelector("#flow-status");
 const button = document.querySelector("#flow-retry");
 const restart = document.querySelector("#flow-restart");
@@ -116,11 +115,11 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (button.disabled) return;
   button.disabled = true;
-  button.hidden = quiet;
-  restart.hidden = quiet;
+  button.hidden = true;
+  restart.hidden = true;
   status.textContent = "";
   const controller = new AbortController();
-  const timeout = quiet ? setTimeout(() => controller.abort(), 15000) : undefined;
+  const timeout = setTimeout(() => controller.abort(), 15000);
   const recover = (message) => {
     status.textContent = message;
     button.hidden = false;
@@ -168,7 +167,6 @@ export function workspaceFlowDocument(
   stage: "start" | "authorize" | "complete" | "retry" | "unavailable",
   resume = false,
 ) {
-  const quiet = pilot.workspace === "personal";
   const complete = stage === "complete";
   const form = stage === "start" || stage === "authorize" || complete;
   const title =
@@ -176,31 +174,26 @@ export function workspaceFlowDocument(
       ? `Open ${pilot.label} again`
       : stage === "unavailable"
         ? `${pilot.label} is temporarily unavailable`
-        : quiet
-          ? pilot.label
-          : `Opening ${pilot.label}`;
+        : pilot.label;
   const script =
     initialFormScript +
-    (complete ? completeScript(pilot.label, quiet) : "") +
+    (complete ? completeScript(pilot.label) : "") +
     "form.requestSubmit();";
   const hash = createHash("sha256").update(script).digest("base64");
-  const continueButton = `<button type="submit">Continue to ${pilot.destinationLabel}</button>`;
   const submit = complete
-    ? `<button id="flow-retry" type="submit"${quiet ? " hidden" : ""}>${quiet ? "Try again" : `Continue to ${pilot.destinationLabel}`}</button>`
-    : quiet
-      ? `<noscript>${continueButton}</noscript>`
-      : continueButton;
+    ? '<button id="flow-retry" type="submit" hidden>Try again</button>'
+    : `<noscript><button type="submit">Continue to ${pilot.destinationLabel}</button></noscript>`;
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title><main>${quiet && form ? "" : `<h1>${title}</h1>`}
+<title>${title}</title><main>${form ? "" : `<h1>${title}</h1>`}
 ${
   form
     ? `<form method="post">
 ${stage !== "authorize" ? '<input id="fragment" type="hidden" name="fragment">' : ""}
-${quiet && resume && stage === "start" ? '<input id="login-context" type="hidden" name="loginContext">' : ""}
+${resume && stage === "start" ? '<input id="login-context" type="hidden" name="loginContext">' : ""}
 ${submit}</form>
-${complete ? `<p id="flow-status" role="status"></p><p id="flow-restart"${quiet ? " hidden" : ""}><a href="${pilot.landingPath}">Open ${pilot.label} again</a></p><noscript><p>Turn on JavaScript, then <a href="${pilot.landingPath}">open ${pilot.label} again</a>.</p></noscript>` : ""}
+${complete ? `<p id="flow-status" role="status"></p><p id="flow-restart" hidden><a href="${pilot.landingPath}">Open ${pilot.label} again</a></p><noscript><p>Turn on JavaScript, then <a href="${pilot.landingPath}">open ${pilot.label} again</a>.</p></noscript>` : ""}
 <script>${script}</script>`
     : `<p>${stage === "retry" ? "This sign-in link expired or the browser started a newer sign-in." : "Try again in a moment."}</p>
 <a href="${pilot.origin}${pilot.landingPath}">Go to ${pilot.destinationLabel}</a>`

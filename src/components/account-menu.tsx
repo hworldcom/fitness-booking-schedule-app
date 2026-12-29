@@ -55,18 +55,13 @@ function AccountDisclosure({
   const profile = actor.profile;
   const view = useWorkspaceView(actor, pathname);
   const workspacePath = workspaceHref(view);
-  const {
-    myMovxHref,
-    workspaceSignInHref,
-    studioHref,
-    studioCanonicalOrigin,
-  } = useWorkspaceNavigation();
-  const coachWorkspaceHref =
+  const { myMovxHref, workspaceSignInHref, studioHref, studioCanonicalOrigin } =
+    useWorkspaceNavigation();
+  const coachWorkspaceHref = `${studioCanonicalOrigin ?? ""}/coach`;
+  const businessSwitchHref =
     actor.coachAccessStatus !== "suspended" && studioHref
       ? studioHref
-      : studioCanonicalOrigin
-        ? `${studioCanonicalOrigin}/coach`
-        : "/coach";
+      : coachWorkspaceHref;
   const switchPath = workspaceSwitchHref(
     actor,
     pathname,
@@ -183,7 +178,7 @@ function AccountDisclosure({
                 switchPath === "/sessions"
                   ? (myMovxHref ?? switchPath)
                   : switchPath === "/coach"
-                    ? coachWorkspaceHref
+                    ? businessSwitchHref
                     : switchPath
               }
               className="account-menu-link"

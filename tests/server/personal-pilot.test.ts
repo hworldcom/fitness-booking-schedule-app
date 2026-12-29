@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { NextRequest } from "next/server";
-import { personalResumeHref } from "@/auth/personal-resume";
+import { workspaceResumeHref } from "@/auth/workspace-resume";
 import { workspaceFlowDocument } from "@/server/auth/workspace-flow";
 import { workspaceHandoff } from "@/server/auth/workspace-handoff-config";
 import { workspaceHandoffHandlers } from "@/server/auth/workspace-handoff";
@@ -40,13 +40,13 @@ test("My MovX uses a marked fragment for a signed-in Personal start link", () =>
   const destination = "/sessions/groups?gymAfter=tag#history";
   const original = personalStartUrl(pilot, destination).href;
   const hint = "d".repeat(64);
-  const marked = new URL(personalResumeHref(original, hint));
+  const marked = new URL(workspaceResumeHref(original, hint));
   assert.equal(marked.searchParams.get("returnTo"), destination);
   assert.equal(marked.searchParams.get("resume"), "1");
   assert.equal(marked.hash, `#movx-login=${hint}`);
-  assert.equal(personalResumeHref(original, "invalid"), original);
+  assert.equal(workspaceResumeHref(original, "invalid"), original);
   const canonicalBookings = "https://uat.movx.club/sessions";
-  assert.equal(personalResumeHref(canonicalBookings, hint), canonicalBookings);
+  assert.equal(workspaceResumeHref(canonicalBookings, hint), canonicalBookings);
 });
 
 test("Personal handoff pages show recovery actions only when needed", async (t) => {

@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { jsx } from "react/jsx-runtime";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
+import { AuthSessionProvider } from "@/auth/client/session-provider";
+import { SIGNED_OUT_AUTH_SESSION } from "@/auth/contracts";
 import { AccountMenu } from "@/components/account-menu";
 import {
   hasCoachWorkspace,
@@ -146,6 +149,32 @@ test("coach and personal menus remove the Profile shortcut while keeping view sw
     "/account",
     "/coach",
   ]);
+});
+
+test("the Studio account link opens the coach workspace directly with the pilot enabled", () => {
+  const studioHref =
+    "https://studio-uat.movx.club/auth/studio/start?returnTo=%2Fstudio";
+  const uat = "https://uat.movx.club";
+  const menu = (pathname: string, studioCanonicalOrigin?: string) =>
+    renderToStaticMarkup(
+      jsx(AuthSessionProvider, {
+        initialSession: SIGNED_OUT_AUTH_SESSION,
+        studioHref,
+        studioCanonicalOrigin,
+        children: createElement(AccountMenu, {
+          actor: actor("demo"),
+          pathname,
+        }),
+      }),
+    );
+
+  assert.match(menu("/coach"), /href="\/coach"[^>]*>.*?<span>Studio<\/span>/);
+  assert.doesNotMatch(menu("/coach"), /\/auth\/studio\/start/);
+  assert.match(
+    menu("/studio", uat),
+    /href="https:\/\/uat\.movx\.club\/coach"[^>]*>.*?<span>Studio<\/span>/,
+  );
+  assert.ok(menu("/sessions").includes(`href="${studioHref}"`));
 });
 
 test("account trigger preserves private-avatar preference, portrait fallback, initials and escaped identity", () => {
