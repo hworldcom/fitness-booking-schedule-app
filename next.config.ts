@@ -2,12 +2,14 @@ import type { NextConfig } from "next";
 import { discoveryPilotConfiguration } from "./src/server/discovery-pilot-config";
 
 import { personalPilotConfiguration } from "./src/server/personal-pilot-config";
+import { studioPilotConfiguration } from "./src/server/studio-pilot-config";
 
 const nextConfig: NextConfig = {
-  // Proxy must preserve absolute redirects across the two pilot origins.
+  // Proxy must preserve absolute redirects across the pilot origins.
   skipProxyUrlNormalize:
     discoveryPilotConfiguration() !== null ||
-    personalPilotConfiguration() !== null,
+    personalPilotConfiguration() !== null ||
+    studioPilotConfiguration() !== null,
   logging: {
     incomingRequests: {
       ignore: [

@@ -5,9 +5,13 @@ import { cookies, headers } from "next/headers";
 import {
   PERSONAL_POST_HEADER,
   personalPilotConfiguration,
-  personalSessionCookie,
 } from "@/server/personal-pilot-config";
-import { personalBookingAction, readPersonalSession } from "./personal-session";
+import { studioPilotConfiguration } from "@/server/studio-pilot-config";
+import { workspaceHandoffForHost } from "./workspace-handoff-config";
+import {
+  personalBookingAction,
+  readWorkspaceSession,
+} from "./workspace-session";
 
 import type { AuthError } from "@supabase/supabase-js";
 import {
@@ -159,14 +163,16 @@ export function sessionLoginContext(subject: string, session: string) {
     .digest("hex");
 }
 
-async function verifiedPersonalContext(
+async function verifiedWorkspaceContext(
   connection?: DatabaseConnection,
 ): Promise<VerifiedAuthContext | null> {
-  const pilot = personalPilotConfiguration();
-  if (!pilot) return null;
+  if (!personalPilotConfiguration() && !studioPilotConfiguration()) return null;
+
   const request = await headers();
-  if (request.get("host") !== pilot.personalHost) return null;
+  const pilot = workspaceHandoffForHost(request.get("host"));
+  if (!pilot) return null;
   if (
+    pilot.workspace === "personal" &&
     request.get(PERSONAL_POST_HEADER) === "1" &&
     !personalBookingAction.getStore()
   ) {
@@ -178,10 +184,12 @@ async function verifiedPersonalContext(
   }
 
   try {
-    const credential = (await cookies()).get(
-      personalSessionCookie(pilot),
-    )?.value;
-    const grant = await readPersonalSession(credential, connection);
+    const credential = (await cookies()).get(pilot.sessionCookie)?.value;
+    const grant = await readWorkspaceSession(
+      pilot.workspace,
+      credential,
+      connection,
+    );
     if (!grant)
       return {
         session: SIGNED_OUT_AUTH_SESSION,
@@ -214,8 +222,8 @@ async function verifiedPersonalContext(
 export async function verifiedAuthContext(
   connection?: DatabaseConnection,
 ): Promise<VerifiedAuthContext> {
-  const personal = await verifiedPersonalContext(connection);
-  if (personal) return personal;
+  const workspace = await verifiedWorkspaceContext(connection);
+  if (workspace) return workspace;
   const verified = await verifiedProviderContext();
   if (verified.session.status !== "signed-in" || !verified.authSessionId)
     return verified;

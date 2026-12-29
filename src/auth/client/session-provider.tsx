@@ -19,7 +19,9 @@ type AuthSessionContextValue = Readonly<{
   session: AuthSessionSnapshot;
   refreshSession: () => Promise<AuthSessionSnapshot>;
   myMovxHref?: string;
-  personalSignInHref?: string;
+  workspaceSignInHref?: string;
+  studioHref?: string;
+  studioCanonicalOrigin?: string;
   personalSettingsHref?: string;
 }>;
 
@@ -29,17 +31,21 @@ export function AuthSessionProvider({
   children,
   initialSession,
   guestOnly = false,
-  onPersonal = false,
+  onWorkspaceHost = false,
   myMovxHref,
-  personalSignInHref,
+  workspaceSignInHref,
+  studioHref,
+  studioCanonicalOrigin,
   personalSettingsHref,
 }: {
   children: ReactNode;
   initialSession: AuthSessionSnapshot;
   guestOnly?: boolean;
-  onPersonal?: boolean;
+  onWorkspaceHost?: boolean;
   myMovxHref?: string;
-  personalSignInHref?: string;
+  workspaceSignInHref?: string;
+  studioHref?: string;
+  studioCanonicalOrigin?: string;
   personalSettingsHref?: string;
 }) {
   const [session, setSession] = useState(initialSession);
@@ -50,7 +56,7 @@ export function AuthSessionProvider({
 
   useEffect(() => {
     if (guestOnly) return;
-    if (onPersonal) {
+    if (onWorkspaceHost) {
       const refresh = () => void refreshSession();
       window.addEventListener("focus", refresh);
       window.addEventListener("pageshow", refresh);
@@ -68,7 +74,7 @@ export function AuthSessionProvider({
         queueMicrotask(() => void refreshSession());
       }
     });
-  }, [controller, guestOnly, onPersonal, refreshSession]);
+  }, [controller, guestOnly, onWorkspaceHost, refreshSession]);
 
   return (
     <AuthSessionContext.Provider
@@ -76,7 +82,9 @@ export function AuthSessionProvider({
         session: guestOnly ? SIGNED_OUT_AUTH_SESSION : session,
         refreshSession,
         myMovxHref,
-        personalSignInHref,
+        workspaceSignInHref,
+        studioHref,
+        studioCanonicalOrigin,
         personalSettingsHref,
       }}
     >
@@ -97,11 +105,13 @@ export function useAuthSession() {
   return context;
 }
 
-export function usePersonalNavigation() {
+export function useWorkspaceNavigation() {
   const context = useContext(AuthSessionContext);
   return {
     myMovxHref: context?.myMovxHref,
-    personalSignInHref: context?.personalSignInHref,
+    workspaceSignInHref: context?.workspaceSignInHref,
+    studioHref: context?.studioHref,
+    studioCanonicalOrigin: context?.studioCanonicalOrigin,
     personalSettingsHref: context?.personalSettingsHref,
   };
 }

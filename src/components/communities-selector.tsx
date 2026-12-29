@@ -4,7 +4,10 @@ import { ChevronsUpDown, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { actorSessionKey } from "@/auth/actor-state";
 import { useActor } from "@/auth/client/actor-provider";
-import { useAuthSession } from "@/auth/client/session-provider";
+import {
+  useAuthSession,
+  useWorkspaceNavigation,
+} from "@/auth/client/session-provider";
 import { profileInitials } from "@/auth/profile-presentation";
 import { BOOKING_SITE_IMPORT_HREF } from "@/domain/booking-site-import";
 import {
@@ -76,6 +79,7 @@ function CommunitiesDisclosure({
   canCreateFirstBookingSite: boolean;
   avatarUrl: string | null;
 }) {
+  const { studioHref, studioCanonicalOrigin } = useWorkspaceNavigation();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -114,6 +118,13 @@ function CommunitiesDisclosure({
       </button>
       <div id={panelId} className="communities-selector-panel" hidden={!open}>
         {open && <WorkspaceChoices current={current} />}
+        {current.kind === "gym" && studioHref && (
+          <div className="communities-selector-actions">
+            <a className="communities-selector-create" href={studioHref}>
+              {studioCanonicalOrigin ? "All Studio workspaces" : "Open Studio"}
+            </a>
+          </div>
+        )}
         {canCreateFirstBookingSite && (
           <div className="communities-selector-actions">
             {/* Leave the workspace through the editor's existing unload guard. */}
@@ -144,6 +155,7 @@ async function loadWorkspaces(after: string | null, signal: AbortSignal) {
 }
 
 function WorkspaceChoices({ current }: { current: CurrentBusinessWorkspace }) {
+  const { studioCanonicalOrigin } = useWorkspaceNavigation();
   const [directory, setDirectory] = useState<DirectoryState>({
     status: "loading",
     after: null,
@@ -209,7 +221,16 @@ function WorkspaceChoices({ current }: { current: CurrentBusinessWorkspace }) {
                   </span>
                 ) : (
                   // A document navigation respects the current editor's unload guard.
-                  <a href={businessWorkspaceHref(workspace)}>{label}</a>
+                  <a
+                    href={
+                      studioCanonicalOrigin && workspace.role === "owner"
+                        ? studioCanonicalOrigin +
+                          businessWorkspaceHref(workspace)
+                        : businessWorkspaceHref(workspace)
+                    }
+                  >
+                    {label}
+                  </a>
                 )}
               </li>
             );

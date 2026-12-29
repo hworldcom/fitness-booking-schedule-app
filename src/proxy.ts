@@ -3,8 +3,11 @@ import { refreshAuthSession } from "@/server/auth/proxy";
 import { discoveryPilotResponse } from "@/server/discovery-pilot";
 
 import { personalPilotResponse } from "@/server/personal-pilot";
+import { studioPilotResponse } from "@/server/studio-pilot";
 
 export async function proxy(request: NextRequest) {
+  const studio = await studioPilotResponse(request);
+  if (studio) return studio;
   const personal = await personalPilotResponse(request);
   if (personal) return personal;
   const pilot = discoveryPilotResponse(request);

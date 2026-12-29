@@ -16,6 +16,10 @@ const migration = [
 ]
   .map((name) => readFileSync(`supabase/migrations/${name}`, "utf8"))
   .join("\n");
+const studioUpgrade = readFileSync(
+  "supabase/migrations/20261228000300_studio_workspace_session_handoff.sql",
+  "utf8",
+);
 const digest = () => randomBytes(32).toString("hex");
 
 function docker(args, input) {
@@ -84,6 +88,17 @@ async function exercise(sql) {
     asRuntime(
       (tx) => tx`select app.revoke_personal_workspace_session(${digest})`,
     );
+  const readStudio = (digest) =>
+    asRuntime(
+      async (tx) =>
+        (
+          await tx`select * from app.read_studio_workspace_session(${digest})`
+        )[0],
+    );
+  const revokeStudio = (digest) =>
+    asRuntime(
+      (tx) => tx`select app.revoke_studio_workspace_session(${digest})`,
+    );
   const register = async (subject, purpose = "ordinary") => {
     const source = randomUUID();
     await sql`insert into auth.sessions (id, user_id, created_at, updated_at)
@@ -101,10 +116,10 @@ async function exercise(sql) {
     );
     return source;
   };
-  const handoff = async (subject, source) => {
+  const handoff = async (subject, source, workspace = "personal") => {
     const code = digest();
     const browser = digest();
-    assert.equal(await issue(subject, source, code, browser), true);
+    assert.equal(await issue(subject, source, code, browser, workspace), true);
     return { code, browser };
   };
 
@@ -209,6 +224,77 @@ async function exercise(sql) {
   });
   assert.equal(await read(won, "studio"), undefined);
 
+  // Rehearse the forward update over an ordinary session with a live Personal grant.
+  const beforeUpgrade = await readPersonal(won);
+  execute(`begin;\n${studioUpgrade}\nrollback;`);
+  assert.equal(
+    execute(
+      "select to_regprocedure('app.read_studio_workspace_session(text)') is null",
+    ),
+    "t",
+  );
+  assert.deepEqual(await readPersonal(won), beforeUpgrade);
+  execute(`begin;\n${studioUpgrade}\ncommit;`);
+  assert.deepEqual(await readPersonal(won), beforeUpgrade);
+  for (const role of ["anon", "authenticated", "service_role", "app_runtime"]) {
+    const [studioPrivileges] = await sql`select
+      has_table_privilege(${role}, 'app.workspace_session_handoffs', 'SELECT,INSERT,UPDATE,DELETE') as direct,
+      has_function_privilege(${role}, 'app.read_studio_workspace_session(text)', 'EXECUTE') as studio_read,
+      has_function_privilege(${role}, 'app.revoke_studio_workspace_session(text)', 'EXECUTE') as studio_revoke`;
+    assert.deepEqual(studioPrivileges, {
+      direct: false,
+      studio_read: role === "app_runtime",
+      studio_revoke: role === "app_runtime",
+    });
+  }
+
+  assert.equal(
+    await issue(owner, recovery, digest(), digest(), "studio"),
+    false,
+  );
+  assert.equal(
+    await issue(owner, source, digest(), digest(), "business"),
+    false,
+  );
+  const studio = await handoff(owner, source, "studio");
+  const studioOtherDevice = await handoff(owner, secondDevice, "studio");
+  const studioSession = digest();
+  const studioOtherSession = digest();
+  assert.equal(await redeem(studio.code, studio.browser, studioSession), false);
+  assert.equal(
+    await redeem(studio.code, digest(), studioSession, "studio"),
+    false,
+  );
+  assert.equal(
+    await redeem(first.code, first.browser, studioSession, "studio"),
+    false,
+  );
+  assert.equal(await redeem(studio.code, studio.browser, won, "studio"), false);
+  assert.equal(
+    await redeem(studio.code, studio.browser, studioSession, "studio"),
+    true,
+  );
+  assert.equal(
+    await redeem(studio.code, studio.browser, studioSession, "studio"),
+    true,
+  );
+  assert.equal(
+    await redeem(studio.code, studio.browser, digest(), "studio"),
+    false,
+  );
+  assert.equal(
+    await redeem(
+      studioOtherDevice.code,
+      studioOtherDevice.browser,
+      studioOtherSession,
+      "studio",
+    ),
+    true,
+  );
+  assert.equal(await readPersonal(studioSession), undefined);
+  assert.equal(await readStudio(won), undefined);
+  assert.deepEqual(await readStudio(studioSession), beforeUpgrade);
+
   // Expiry prevents redemption even for a retry, but leaves an active grant usable.
   await sql`update app.workspace_session_handoffs set handoff_expires_at = statement_timestamp() - interval '1 second'
     where handoff_digest in (${first.code}, ${stale.code})`;
@@ -275,12 +361,17 @@ async function exercise(sql) {
   );
 
   await revokePersonal(lost);
+  await revokePersonal(studioSession);
+  await revokeStudio(won);
   assert.equal((await readPersonal(won)).source_session_id, source);
-  await revokePersonal(won);
-  await revokePersonal(won);
+  assert.equal((await readStudio(studioSession)).source_session_id, source);
+  await revokeStudio(studioSession);
+  await revokeStudio(studioSession);
   assert.equal(await read(won), undefined);
   assert.equal(await readPersonal(won), undefined);
+  assert.equal(await readStudio(studioSession), undefined);
   assert.ok(await readPersonal(otherSession));
+  assert.ok(await readStudio(studioOtherSession));
   assert.equal(await redeem(last.code, last.browser, digest()), false);
   assert.equal(
     (await read(otherSession)).auth_user_id,
@@ -292,6 +383,7 @@ async function exercise(sql) {
       tx`select app.revoke_auth_credentials(${owner}::uuid, statement_timestamp())`,
   );
   assert.equal(await read(otherSession), undefined);
+  assert.equal(await readStudio(studioOtherSession), undefined);
   assert.equal(
     (
       await sql`select count(*)::int as remaining from app.workspace_session_handoffs`
@@ -335,7 +427,7 @@ try {
   );
   await exercise(sql);
   console.log(
-    "Passed rollback, role isolation, browser binding, parallel redemption, verified projection, expiry and child-initiated parent revocation.",
+    "Passed Personal compatibility, populated Studio migration rollback, role isolation, browser binding, workspace isolation, parallel redemption, expiry and linked-device revocation.",
   );
   execFileSync(
     process.execPath,

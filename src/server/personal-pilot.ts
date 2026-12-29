@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
-  personalPrivateHeaders,
-  personalRedirect,
-} from "@/server/auth/personal-flow";
-import { readPersonalSession } from "@/server/auth/personal-session";
+  workspacePrivateHeaders,
+  workspaceRedirect,
+} from "@/server/auth/workspace-flow";
+import { readWorkspaceSession } from "@/server/auth/workspace-session";
 import {
   PERSONAL_AUTHORIZE_PATH,
   PERSONAL_BOOKINGS_PATH,
@@ -54,7 +54,7 @@ function passPersonal(request: NextRequest, action = false) {
   if (action) headers.set(PERSONAL_POST_HEADER, "1");
   return NextResponse.next({
     request: { headers },
-    headers: { ...personalPrivateHeaders, "referrer-policy": "same-origin" },
+    headers: { ...workspacePrivateHeaders, "referrer-policy": "same-origin" },
   });
 }
 
@@ -69,7 +69,7 @@ export async function personalPilotResponse(request: NextRequest) {
   const host = request.headers.get("host");
   const pilot = personalPilotOnHost(host);
   const denied = (status = 404) =>
-    new NextResponse(null, { status, headers: personalPrivateHeaders });
+    new NextResponse(null, { status, headers: workspacePrivateHeaders });
   if (!pilot)
     return host?.toLowerCase() === UAT_PERSONAL_HOST ? denied() : null;
 
@@ -101,11 +101,12 @@ export async function personalPilotResponse(request: NextRequest) {
         : denied(405);
     // Expired grants must re-enter the handoff even if a stale cookie remains.
     try {
-      const session = await readPersonalSession(
+      const session = await readWorkspaceSession(
+        "personal",
         request.cookies.get(personalSessionCookie(pilot))?.value,
       );
       if (!session)
-        return personalRedirect(
+        return workspaceRedirect(
           personalStartUrl(pilot, pathname + search),
           307,
         );
@@ -117,7 +118,7 @@ export async function personalPilotResponse(request: NextRequest) {
 
   if (!reading) return denied(405);
   if (pathname === "/")
-    return personalRedirect(
+    return workspaceRedirect(
       new URL(PERSONAL_BOOKINGS_PATH + search, pilot.personal),
       307,
     );
@@ -125,5 +126,5 @@ export async function personalPilotResponse(request: NextRequest) {
   const destination = new URL(pilot.canonical);
   destination.pathname = pathname;
   destination.search = search;
-  return personalRedirect(destination, 307);
+  return workspaceRedirect(destination, 307);
 }

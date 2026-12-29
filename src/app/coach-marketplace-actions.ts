@@ -1,6 +1,6 @@
 "use server";
 
-import { personalBookingAction } from "@/server/auth/personal-session";
+import { personalBookingAction } from "@/server/auth/workspace-session";
 import { revalidatePath } from "next/cache";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 import {

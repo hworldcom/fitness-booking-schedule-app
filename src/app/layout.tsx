@@ -39,6 +39,9 @@ import { SIGNED_OUT_ACTOR } from "@/auth/actor-contracts";
 import { SIGNED_OUT_AUTH_SESSION } from "@/auth/contracts";
 import { personalPilotConfiguration } from "@/server/personal-pilot-config";
 import { personalStartUrl } from "@/server/personal-pilot-paths";
+import { studioPilotConfiguration } from "@/server/studio-pilot-config";
+import { studioStartUrl } from "@/server/studio-pilot-paths";
+import { StudioFrame } from "@/features/studio/studio-frame";
 import { discoveryApplicationOrigin } from "@/server/discovery-pilot";
 import { publicAnalyticsHost } from "@/features/public/analytics-policy";
 import { PublicWebAnalytics } from "@/features/public/web-analytics";
@@ -62,8 +65,20 @@ export default async function RootLayout({
   const pilotApplication = discoveryApplicationOrigin(host);
   const personalPilot = personalPilotConfiguration();
   const onPersonal = personalPilot?.personalHost === host;
+  const studioPilot = studioPilotConfiguration();
+  const onStudio = studioPilot?.studioHost === host;
+  const workspaceCanonical = onStudio
+    ? studioPilot.canonical
+    : onPersonal
+      ? personalPilot.canonical
+      : undefined;
+  const studioHref = onStudio
+    ? "/studio"
+    : studioPilot && (studioPilot.canonicalHost === host || onPersonal)
+      ? studioStartUrl(studioPilot, "/studio").href
+      : undefined;
   const myMovxHref =
-    personalPilot && personalPilot.canonicalHost === host
+    personalPilot && (personalPilot.canonicalHost === host || onStudio)
       ? personalStartUrl(personalPilot, "/sessions").href
       : undefined;
   const { session: initialSession, actor: initialActor } = pilotApplication
@@ -74,7 +89,9 @@ export default async function RootLayout({
     process.env.MOVX_HOSTED_ENVIRONMENT === "prod" &&
     host === publicAnalyticsHost;
 
-  const shell = (
+  const shell = onStudio ? (
+    <StudioFrame>{children}</StudioFrame>
+  ) : (
     <Shell discoveryApplicationOrigin={pilotApplication ?? undefined}>
       {children}
     </Shell>
@@ -85,19 +102,22 @@ export default async function RootLayout({
         <AuthSessionProvider
           initialSession={initialSession}
           guestOnly={Boolean(pilotApplication)}
-          onPersonal={onPersonal}
-          myMovxHref={myMovxHref}
-          personalSignInHref={
-            onPersonal ? `${personalPilot.canonical}/sign-in` : undefined
+          onWorkspaceHost={onPersonal || onStudio}
+          myMovxHref={
+            myMovxHref ??
+            (onStudio ? `${studioPilot.canonical}/sessions` : undefined)
           }
+          workspaceSignInHref={
+            workspaceCanonical ? `${workspaceCanonical}/sign-in` : undefined
+          }
+          studioHref={studioHref}
+          studioCanonicalOrigin={onStudio ? studioPilot.canonical : undefined}
           personalSettingsHref={
-            onPersonal
-              ? personalPilot.canonical + PERSONAL_SETTINGS_PATH
-              : undefined
+            onPersonal ? personalPilot.canonical + PERSONAL_SETTINGS_PATH : undefined
           }
         >
           <ActorProvider initialActor={initialActor}>
-            {onPersonal ? (
+            {onPersonal || onStudio ? (
               shell
             ) : (
               <AssistantProvider>{shell}</AssistantProvider>

@@ -20,7 +20,12 @@ function within(path: string, root: string) {
 }
 
 export function workspaceViewForPath(path: string): WorkspaceView | null {
-  if (within(path, "/coach") || within(path, "/profile/coach")) return "coach";
+  if (
+    within(path, "/coach") ||
+    within(path, "/profile/coach") ||
+    path === "/studio"
+  )
+    return "coach";
   if (
     path === PERSONAL_SETTINGS_PATH ||
     within(path, "/sessions") ||

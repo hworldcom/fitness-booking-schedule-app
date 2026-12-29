@@ -1,6 +1,6 @@
 "use server";
 import { headers } from "next/headers";
-import { personalBookingAction } from "@/server/auth/personal-session";
+import { personalBookingAction } from "@/server/auth/workspace-session";
 import {
   PERSONAL_POST_HEADER,
   personalPilotConfiguration,

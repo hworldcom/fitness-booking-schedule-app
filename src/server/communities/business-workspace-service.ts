@@ -20,20 +20,19 @@ type WorkspaceRead<T> =
       status: "invalid" | "signed-out" | "forbidden" | "unavailable";
     }>;
 
-export async function businessWorkspaces(
-  after: string | null,
-): Promise<WorkspaceRead<BusinessWorkspacePage>> {
-  if (after !== null && !isCanonicalUuid(after)) return { status: "invalid" };
+export async function businessWorkspaceDirectory(after: string | null) {
+  if (after !== null && !isCanonicalUuid(after))
+    return { status: "invalid" } as const;
 
-  const result = await withAuthorizedActor(
+  return withAuthorizedActor(
     async (transaction, actor) => {
       const gyms = await gymWorkspaceEntries(transaction, after);
       const workspaces: BusinessWorkspace[] = gyms.slice(
         0,
         GYM_WORKSPACE_PAGE_SIZE,
       );
+      const identity = await currentActorProjection(transaction, actor);
       if (after === null) {
-        const identity = await currentActorProjection(transaction, actor);
         const access = identity.coachAccess.status;
         if (access === "approved" || access === "demo") {
           workspaces.unshift({
@@ -45,17 +44,30 @@ export async function businessWorkspaces(
         }
       }
       return {
-        workspaces,
-        nextAfter:
-          gyms.length > GYM_WORKSPACE_PAGE_SIZE
-            ? gyms[GYM_WORKSPACE_PAGE_SIZE - 1].id
-            : null,
+        page: {
+          workspaces,
+          nextAfter:
+            gyms.length > GYM_WORKSPACE_PAGE_SIZE
+              ? gyms[GYM_WORKSPACE_PAGE_SIZE - 1].id
+              : null,
+        },
+        actorIdentity: [
+          identity.profileSlug,
+          identity.runSlug,
+          identity.role,
+        ].join(":"),
       };
     },
     { isolationLevel: "repeatable read" },
   );
+}
+
+export async function businessWorkspaces(
+  after: string | null,
+): Promise<WorkspaceRead<BusinessWorkspacePage>> {
+  const result = await businessWorkspaceDirectory(after);
   if (result.status === "authorized")
-    return { status: "ready", value: result.value };
+    return { status: "ready", value: result.value.page };
   return {
     status: result.status === "preview" ? "unavailable" : result.status,
   };

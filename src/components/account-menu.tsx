@@ -10,7 +10,7 @@ import {
   Settings2,
 } from "lucide-react";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
-import { usePersonalNavigation } from "@/auth/client/session-provider";
+import { useWorkspaceNavigation } from "@/auth/client/session-provider";
 import { authenticationGateway } from "@/auth/client/authentication-gateway";
 import { useWorkspaceView } from "@/auth/client/use-workspace-view";
 import {
@@ -55,7 +55,18 @@ function AccountDisclosure({
   const profile = actor.profile;
   const view = useWorkspaceView(actor, pathname);
   const workspacePath = workspaceHref(view);
-  const { myMovxHref, personalSignInHref } = usePersonalNavigation();
+  const {
+    myMovxHref,
+    workspaceSignInHref,
+    studioHref,
+    studioCanonicalOrigin,
+  } = useWorkspaceNavigation();
+  const coachWorkspaceHref =
+    actor.coachAccessStatus !== "suspended" && studioHref
+      ? studioHref
+      : studioCanonicalOrigin
+        ? `${studioCanonicalOrigin}/coach`
+        : "/coach";
   const switchPath = workspaceSwitchHref(
     actor,
     pathname,
@@ -109,7 +120,7 @@ function AccountDisclosure({
     setLogout("pending");
     const result = await authenticationGateway.signOut();
     if (result.status === "success") {
-      window.location.replace(personalSignInHref ?? "/sign-in");
+      window.location.replace(workspaceSignInHref ?? "/sign-in");
       return;
     }
     logoutPending.current = false;
@@ -136,7 +147,9 @@ function AccountDisclosure({
       <div id={panelId} className="account-menu-panel" hidden={!open}>
         <Link
           href={
-            view === "athlete" ? (myMovxHref ?? workspacePath) : workspacePath
+            view === "athlete"
+              ? (myMovxHref ?? workspacePath)
+              : coachWorkspaceHref
           }
           className="account-menu-link"
           aria-current={
@@ -148,7 +161,11 @@ function AccountDisclosure({
           <span>{view === "coach" ? "Studio" : "My MovX"}</span>
         </Link>
         <Link
-          href="/account"
+          href={
+            studioCanonicalOrigin
+              ? `${studioCanonicalOrigin}/account`
+              : "/account"
+          }
           className="account-menu-link"
           aria-current={pathname === "/account" ? "page" : undefined}
           onClick={choose}
@@ -165,7 +182,9 @@ function AccountDisclosure({
               href={
                 switchPath === "/sessions"
                   ? (myMovxHref ?? switchPath)
-                  : switchPath
+                  : switchPath === "/coach"
+                    ? coachWorkspaceHref
+                    : switchPath
               }
               className="account-menu-link"
               onClick={choose}

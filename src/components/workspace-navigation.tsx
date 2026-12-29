@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { PERSONAL_SETTINGS_PATH } from "@/auth/workspace-view";
-import { usePersonalNavigation } from "@/auth/client/session-provider";
+import { useWorkspaceNavigation } from "@/auth/client/session-provider";
 import { COACH_WORKSPACE_DESTINATIONS } from "./coach-workspace-destinations";
 import { selectedCoachWorkspaceDestination } from "@/domain/coach-workspace";
 import { isNavigationHrefActive } from "@/domain/workspace-navigation";
@@ -25,7 +25,7 @@ type Props = {
 export function WorkspaceNavigation(
   props: Omit<Props, "personalSettingsHref">,
 ) {
-  const { personalSettingsHref } = usePersonalNavigation();
+  const { personalSettingsHref } = useWorkspaceNavigation();
   const items = { ...props, personalSettingsHref };
   return (
     <Suspense
