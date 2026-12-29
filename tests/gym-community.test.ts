@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  gymProfilePath,
   parseOwnedGymApplication,
   parsePublicGymCommunity,
   validateGymApplication,
@@ -67,6 +68,22 @@ test("public gym projections drop private fields and owned states require approv
     decisionReason: null,
   };
   assert.deepEqual(parsePublicGymCommunity(owner), gym);
+  assert.equal(
+    gymProfilePath(parsePublicGymCommunity(owner)),
+    `/gyms/${gym.id}`,
+  );
+  assert.equal(
+    gymProfilePath(
+      parsePublicGymCommunity({ ...owner, publicSlug: "city-studio-2" }),
+    ),
+    "/gyms/city-studio-2",
+  );
+  assert.equal(
+    gymProfilePath(
+      parsePublicGymCommunity({ ...owner, publicSlug: "../../account" }),
+    ),
+    `/gyms/${gym.id}`,
+  );
   assert.equal(parseOwnedGymApplication(owner)?.phoneNumber, owner.phoneNumber);
   assert.throws(() => parseOwnedGymApplication({ ...owner, published: true }));
   assert.throws(() => parsePublicGymCommunity({ ...gym, latitude: NaN }));

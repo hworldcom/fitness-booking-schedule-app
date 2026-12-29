@@ -25,18 +25,19 @@ export function GymClassSchedule({
   gymId,
   gymName,
   classes,
+  profilePath = gymCommunityPath(gymId),
   date,
   showAll,
 }: {
   gymId: string;
   gymName: string;
   classes: readonly PublicGymClass[];
+  profilePath?: string;
   date?: string | string[];
   showAll: boolean;
 }) {
-  const path = gymCommunityPath(gymId);
   const anchor = "#gym-classes";
-  const dateHref = (day: string) => `${path}?date=${day}${anchor}`;
+  const dateHref = (day: string) => `${profilePath}?date=${day}${anchor}`;
   const calendar = gymClassCalendar(classes, date, calendarDate(new Date()));
   const rows = showAll ? classes : calendar.classes;
   return (
@@ -52,7 +53,7 @@ export function GymClassSchedule({
             href={
               showAll
                 ? dateHref(calendar.date)
-                : `${path}?classes=all&date=${calendar.date}${anchor}`
+                : `${profilePath}?classes=all&date=${calendar.date}${anchor}`
             }
           >
             {showAll ? "Back to calendar" : "See all classes"}

@@ -11,7 +11,7 @@ import { berlinWeekStart } from "@/domain/group-recurrence";
 import { isCoachGroupClass, type GroupCursor } from "@/domain/group-sessions";
 import { compareEventCursors } from "@/events/parsers";
 import {
-  gymCommunityPath,
+  gymProfilePath,
   type PublicGymCommunity,
 } from "@/domain/gym-community";
 import { publicGymDirectory } from "@/server/communities/gym-service";
@@ -173,7 +173,7 @@ function gymCard(gym: PublicGymCommunity): ExploreCommunity {
     kind: "gym",
     title: gym.name,
     description: gym.description,
-    href: gymCommunityPath(gym.id),
+    href: gymProfilePath(gym),
     cover: null,
     categories: gym.disciplines,
     place: gym.locationLabel,
