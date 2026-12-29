@@ -144,7 +144,7 @@ test("the public profile keeps schedule and sessions without reviews", () => {
     assert.match(markup, /<h2>Training with /);
     assert.doesNotMatch(markup, /id="reviews"|href="#reviews"|public reviews/i);
   }
-  for (const id of ["about", "services", "locations", "groups", "membership"]) {
+  for (const id of ["about", "services", "locations", "groups"]) {
     assert.ok(html.includes(`id="${id}"`), id);
   }
   assert.doesNotMatch(html, /aria-label="Coach website sections"/);
@@ -155,8 +155,15 @@ test("the public profile keeps schedule and sessions without reviews", () => {
   assert.ok(!html.includes(content.faqs[0].question));
   assert.ok(!page({ ownerPreview: true }).includes(content.faqs[0].answer));
   const editor = page({ ownerPreview: true, onEdit: () => {} });
-  assert.match(editor, /data-edit-field="faqs"/);
-  assert.ok(editor.includes(content.faqs[0].question));
+  assert.match(editor, /data-edit-field="introduction"/);
+  assert.doesNotMatch(editor, /data-edit-field="(?:approach|experience|faqs)"/);
+  for (const text of [
+    content.approach,
+    content.experience,
+    content.faqs[0].question,
+  ]) {
+    assert.ok(!editor.includes(text));
+  }
   assert.match(html, /Existing booking engine/);
   assert.doesNotMatch(html, /api\/coach\/website/);
 });
@@ -245,8 +252,8 @@ test("the public profile and Saved preview show the complete setup description o
     onEdit: () => {},
   });
   assert.ok(editing.includes(content.introduction));
-  assert.ok(editing.includes(content.approach));
-  assert.ok(editing.includes(content.experience));
+  assert.ok(!editing.includes(content.approach));
+  assert.ok(!editing.includes(content.experience));
   assert.equal(
     publicWebsiteIdentity(state.coach, website, null).description,
     bio.slice(0, 220),
@@ -335,51 +342,90 @@ test("only actual active bookable types render with real duration; no default of
   assert.match(html, /75(?:<!-- -->)? min/);
   assert.doesNotMatch(html, /HiddenTypeCanary|ArchivedTypeCanary/);
   const serviceImage = (markup: string) => {
-    const services = markup.match(/<section id="services"[\s\S]*?<\/section>/)?.[0];
+    const services = markup.match(
+      /<section id="services"[\s\S]*?<\/section>/,
+    )?.[0];
     assert.ok(services);
     assert.match(services, /<article class="explore-card">/);
     assert.equal((services.match(/<img\b/g) ?? []).length, 1);
     assert.ok(services.includes(`href="?session=${type.id}#private-schedule"`));
     return services;
   };
-  assert.match(serviceImage(html), /src="\/images\/default-appointment-sky\.webp"/);
+  assert.match(
+    serviceImage(html),
+    /src="\/images\/default-appointment-sky\.webp"/,
+  );
   assert.match(serviceImage(html), /Lets move together/);
   const withCover = page({
     catalog,
     appointmentCovers: {
-      [type.id]: { url: "/images/coach-appointment-cover.webp", width: 1200, height: 800 },
+      [type.id]: {
+        url: "/images/coach-appointment-cover.webp",
+        width: 1200,
+        height: 800,
+      },
     },
   });
-  assert.match(serviceImage(withCover), /src="\/images\/coach-appointment-cover.webp"/);
-  assert.doesNotMatch(serviceImage(withCover), /Lets move together/);
-  assert.match(page({ catalog, ownerPreview: true }), /href="#private-schedule" aria-label="View available times for Actual 75 minute session"/);
   assert.match(
-    page({ catalog: { enabled: true, types: [], locations: [] } }),
-    /No publicly bookable private sessions/,
+    serviceImage(withCover),
+    /src="\/images\/coach-appointment-cover.webp"/,
   );
+  assert.doesNotMatch(serviceImage(withCover), /Lets move together/);
   assert.match(
-    page({ catalog: { enabled: false, types: [], locations: [] } }),
-    /Check the schedule for this coach/,
+    page({ catalog, ownerPreview: true }),
+    /href="#private-schedule" aria-label="View available times for Actual 75 minute session"/,
   );
   assert.match(page(), /Session types are unavailable/);
 });
-test("event empty and failure states stay stable and self-profile never offers self messaging", () => {
-  assert.doesNotMatch(page({ ownProfile: true }), /href="\/messages/);
-  assert.match(
-    page({ groups: { status: "ready", sessions: [] } }),
-    /No upcoming events/,
-  );
+test("verified empty listings leave the schedule and owner management links usable", () => {
+  const empty = { status: "ready", sessions: [] } as const;
+  for (const enabled of [true, false]) {
+    const options = {
+      groups: empty,
+      catalog: { enabled, types: [], locations: [] },
+    };
+    for (const preview of [false, true]) {
+      const visitor = page({ ...options, ownerPreview: preview });
+      assert.doesNotMatch(
+        visitor,
+        /id="(?:events|groups|services)"|No upcoming events/,
+      );
+      assert.match(visitor, /href="#private-schedule"/);
+    }
+    const owner = page({
+      ...options,
+      ownerPreview: true,
+      onEdit: () => {},
+      sectionControls: {
+        events: createElement("a", { href: "/coach/events" }, "Manage events"),
+        services: createElement(
+          "a",
+          { href: "/coach/session-types" },
+          "Manage session types",
+        ),
+      },
+    });
+    assert.match(owner, /href="\/coach\/events">Manage events/);
+    assert.match(owner, /href="\/coach\/session-types">Manage session types/);
+    assert.doesNotMatch(owner, /No upcoming events|No publicly bookable/);
+  }
   assert.match(page(), /couldn’t load this coach’s events/);
+  assert.match(page(), /<p role="status">Session types are unavailable/);
 });
 
-test("Memberships links to the Membership placeholder without opening a signup", () => {
-  const html = page();
-  assert.match(html, /href="#membership">Memberships<\/a>/);
-  const match = html.match(
-    /<section id="membership"[^>]*>([\s\S]*?)<\/section>/,
-  );
-  assert.match(match?.[1] ?? "", /Membership.*Coming soon/);
-  assert.doesNotMatch(match?.[1] ?? "", /<a |<button|<form/);
+test("coach profiles omit the membership placeholder while retaining community actions", () => {
+  const community = createElement("button", null, "Follow this coach");
+  for (const options of [
+    {},
+    { ownerPreview: true },
+    { ownerPreview: true, onEdit: () => {} },
+  ]) {
+    assert.doesNotMatch(
+      page(options),
+      /href="#membership"|id="membership"|Coming soon/,
+    );
+  }
+  assert.match(page({ community }), /Follow this coach/);
 });
 
 test("the public header reports a verified total, including zero, beside the public training location", () => {

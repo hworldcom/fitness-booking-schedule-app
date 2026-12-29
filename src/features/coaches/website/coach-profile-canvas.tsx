@@ -94,10 +94,7 @@ const INITIAL: CoachProfileActionState = {
 const CONTENT = new Set([
   "brandLabel",
   "introduction",
-  "approach",
-  "experience",
   "focusLabels",
-  "faqs",
   "links",
   "languages",
   "socialLinks",

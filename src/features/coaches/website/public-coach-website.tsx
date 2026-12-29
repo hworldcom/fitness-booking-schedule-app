@@ -119,6 +119,12 @@ export function PublicCoachWebsite({
         (type) => type.format === "private" && type.bookable && !type.archived,
       )
     : [];
+  const showEvents =
+    sectionControls?.events ||
+    groups.status === "unavailable" ||
+    groups.sessions.length > 0;
+  const showServices =
+    sectionControls?.services || !catalog || types.length > 0;
   const intro = onEdit
     ? content.introduction || "Add a short introduction"
     : coach.bio.trim();
@@ -213,9 +219,6 @@ export function PublicCoachWebsite({
                   Message
                 </Link>
               )}
-              <a className="coach-website-secondary" href="#membership">
-                Memberships
-              </a>
               {!ownerPreview && (
                 <PublicWebsiteShare
                   url={identity.url}
@@ -303,110 +306,93 @@ export function PublicCoachWebsite({
             )}
           </section>
         )}
-      <section
-        id="groups"
-        className="coach-website-section coach-website-activities"
-      >
-        <h2 id="events">Events</h2>
-        {sectionControls?.events}
-        {groups.status === "unavailable" ? (
-          <p role="status">
-            We couldn’t load this coach’s events.{" "}
-            <a href={`${identity.path}#events`}>Try again</a>
-          </p>
-        ) : groups.sessions.length ? (
-          <ul className="explore-grid coach-website-activity-cards">
-            {groups.sessions.map((event) => (
-              <ProfileActivityCard
-                key={event.slug}
-                href={`/events/${event.slug}`}
-                title={event.title}
-                cover={event.cover ?? null}
-                fallback={DEFAULT_EVENT_COVER}
-              >
-                <p className="coach-website-activity-place">{event.venue.name}</p>
-                <p className="explore-card-meta">
-                  <PublicActivityTime startsAt={event.startsAt} />
-                  <strong>
-                    {publicActivityPrice(event.priceCents, event.priceMode)}
-                  </strong>
-                </p>
-              </ProfileActivityCard>
-            ))}
-          </ul>
-        ) : (
-          <p>No upcoming events.</p>
-        )}
-      </section>
-      <section
-        id="services"
-        tabIndex={-1}
-        className="coach-website-section"
-      >
-        <h2>Sessions with me</h2>
-        {sectionControls?.services}
-        {types.length ? (
-          <div className="explore-grid coach-website-services">
-            {types.map((type) => (
-              <article key={type.id} className="explore-card">
-                <div className="explore-card-media">
-                  <EventCardCover
-                    event={appointmentCovers?.[type.id] ?? null}
-                    coach={null}
-                    fallback={DEFAULT_APPOINTMENT_COVER}
-                  />
-                  <span className="explore-card-kind">
-                    Private session
-                  </span>
-                </div>
-                <div className="explore-card-body">
-                  <h3>{type.name}</h3>
-                  <p className="explore-card-place">
-                    {type.durationMinutes} min
+      {showEvents && (
+        <section
+          id="groups"
+          className="coach-website-section coach-website-activities"
+        >
+          <h2 id="events">Events</h2>
+          {sectionControls?.events}
+          {groups.status === "unavailable" ? (
+            <p role="status">
+              We couldn’t load this coach’s events.{" "}
+              <a href={`${identity.path}#events`}>Try again</a>
+            </p>
+          ) : groups.sessions.length ? (
+            <ul className="explore-grid coach-website-activity-cards">
+              {groups.sessions.map((event) => (
+                <ProfileActivityCard
+                  key={event.slug}
+                  href={`/events/${event.slug}`}
+                  title={event.title}
+                  cover={event.cover ?? null}
+                  fallback={DEFAULT_EVENT_COVER}
+                >
+                  <p className="coach-website-activity-place">
+                    {event.venue.name}
                   </p>
-                  {type.description && (
-                    <p className="explore-card-description">
-                      {type.description}
-                    </p>
-                  )}
                   <p className="explore-card-meta">
-                    <a
-                      className="explore-card-title"
-                      href={
-                        ownerPreview
-                          ? "#private-schedule"
-                          : coachRedirectHref("", { session: type.id })
-                      }
-                      aria-label={`View available times for ${type.name}`}
-                    >
-                      View available times ↗
-                    </a>
+                    <PublicActivityTime startsAt={event.startsAt} />
+                    <strong>
+                      {publicActivityPrice(event.priceCents, event.priceMode)}
+                    </strong>
                   </p>
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <p>
-            {catalog?.enabled
-              ? "No publicly bookable private sessions right now."
-              : catalog
-                ? "Check the schedule for this coach’s private availability."
-                : "Session types are unavailable."}
-          </p>
-        )}
-      </section>
+                </ProfileActivityCard>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      )}
+      {showServices && (
+        <section id="services" tabIndex={-1} className="coach-website-section">
+          <h2>Sessions with me</h2>
+          {sectionControls?.services}
+          {types.length ? (
+            <div className="explore-grid coach-website-services">
+              {types.map((type) => (
+                <article key={type.id} className="explore-card">
+                  <div className="explore-card-media">
+                    <EventCardCover
+                      event={appointmentCovers?.[type.id] ?? null}
+                      coach={null}
+                      fallback={DEFAULT_APPOINTMENT_COVER}
+                    />
+                    <span className="explore-card-kind">Private session</span>
+                  </div>
+                  <div className="explore-card-body">
+                    <h3>{type.name}</h3>
+                    <p className="explore-card-place">
+                      {type.durationMinutes} min
+                    </p>
+                    {type.description && (
+                      <p className="explore-card-description">
+                        {type.description}
+                      </p>
+                    )}
+                    <p className="explore-card-meta">
+                      <a
+                        className="explore-card-title"
+                        href={
+                          ownerPreview
+                            ? "#private-schedule"
+                            : coachRedirectHref("", { session: type.id })
+                        }
+                        aria-label={`View available times for ${type.name}`}
+                      >
+                        View available times ↗
+                      </a>
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            !catalog && <p role="status">Session types are unavailable.</p>
+          )}
+        </section>
+      )}
       <div className="coach-website-details">
         <div className="coach-website-main">
-          <section
-            id="membership"
-            tabIndex={-1}
-            aria-labelledby="coach-website-membership-title"
-            className="coach-website-section coach-website-membership"
-          >
-            <h2 id="coach-website-membership-title">Membership</h2>
-            <p>Coming soon</p>
-          </section>
           {!!locations.length && (
             <div
               id="locations"
@@ -502,53 +488,7 @@ export function PublicCoachWebsite({
                 />
               ),
             )}
-            {onEdit && (
-              <div className="coach-about-details">
-                {region(
-                  "approach",
-                  "approach",
-                  <div id="approach" tabIndex={-1}>
-                    <h3>My approach</h3>
-                    <p>{content.approach || "Add your coaching approach"}</p>
-                  </div>,
-                )}
-                {region(
-                  "experience",
-                  "experience and qualifications",
-                  <div id="experience" tabIndex={-1}>
-                    <h3>Experience &amp; qualifications</h3>
-                    <p>
-                      {content.experience ||
-                        "Add experience and qualifications"}
-                    </p>
-                    <p className="coach-website-note">
-                      Coach-provided information.
-                    </p>
-                  </div>,
-                )}
-              </div>
-            )}
           </section>
-          {onEdit &&
-            region(
-              "faqs",
-              "frequently asked questions",
-              <section
-                id="questions"
-                tabIndex={-1}
-                className="coach-website-section"
-              >
-                <h2>FAQs</h2>
-                {!content.faqs.length &&
-                  placeholder("Add answers to common questions")}
-                {content.faqs.map((faq, index) => (
-                  <details key={index}>
-                    <summary>{faq.question}</summary>
-                    <p>{faq.answer}</p>
-                  </details>
-                ))}
-              </section>,
-            )}
           {(!!content.links.length || onEdit) &&
             region(
               "links",
