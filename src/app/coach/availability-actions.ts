@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { isAvailabilityDate } from "@/domain/effective-availability";
-import { parseAvailabilityCommand } from "@/features/coaches/availability-editor-model";
+import { parseAvailabilityCommand } from "@/availability/command";
 import type {
   AvailabilityActionResult,
   AvailabilityLoadResult,

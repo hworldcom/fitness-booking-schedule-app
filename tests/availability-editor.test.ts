@@ -1,3 +1,4 @@
+import { parseAvailabilityCommand } from "@/availability/command";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -7,7 +8,6 @@ import {
   availabilityMonth,
   copyAvailabilityDay,
   expandDateOverrideRanges,
-  parseAvailabilityCommand,
   rangesFromHours,
   weeklyHours,
   weeklyRanges,
@@ -89,7 +89,11 @@ const second = { ...venue, locationId: "60000000-0000-4000-8000-000000000002" };
 const operationId = "10000000-0000-4000-8000-000000000001";
 
 test("a combined command replaces weekly hours and only the selected date overrides", () => {
-  const restored = { date: "2026-10-19", mode: "unavailable" as const, hours: [] };
+  const restored = {
+    date: "2026-10-19",
+    mode: "unavailable" as const,
+    hours: [],
+  };
   const unchanged = { ...restored, date: "2026-10-28" };
   const initial: EffectiveAvailabilityPolicy = {
     revision: 1,
@@ -280,6 +284,9 @@ test("untrusted action payloads reject cross-venue duplicate hours, forged scope
     [],
     { ...weekly, ownerId: "forged" },
     { ...weekly, expectedRevision: -1 },
+    { ...weekly, expectedRevision: 1.5 },
+    { ...weekly, expectedRevision: 1_000_000_000 },
+    { ...weekly, operationId: "forged" },
     { ...weekly, hours: [hours[0], { ...hours[0], ...second }] },
     { ...weekly, hours: [{ ...hours[0], localStartTime: "23:00" }] },
     { ...weekly, hours: [{ ...hours[0], locationUpdatedAt: "invalid" }] },
@@ -292,10 +299,18 @@ test("untrusted action payloads reject cross-venue duplicate hours, forged scope
     dates: [{ date: "2026-10-20", mode: "unavailable", hours: [] }],
   };
   assert.ok(parseAvailabilityCommand(dates));
+  const month = Array.from({ length: 31 }, (_, index) => ({
+    ...dates.dates[0],
+    date: "2026-10-" + String(index + 1).padStart(2, "0"),
+  }));
+  assert.deepEqual(parseAvailabilityCommand({ ...dates, dates: month }), {
+    ...dates,
+    dates: month,
+  });
   for (const entries of [
     [...dates.dates, ...dates.dates],
     [],
-    Array.from({ length: 32 }, () => dates.dates[0]),
+    [...month, { ...dates.dates[0], date: "2026-11-01" }],
     [{ date: "2027-02-29", mode: "unavailable", hours: [] }],
     [{ date: "2026-10-20", mode: "custom", hours: [] }],
     [
