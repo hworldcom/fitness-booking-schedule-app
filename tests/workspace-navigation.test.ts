@@ -21,7 +21,7 @@ const athlete: ActorSnapshot = {
   coachAccessStatus: "not-applied",
 };
 
-test("customer navigation selects bookings and communities only, including during query loading", () => {
+test("personal navigation selects bookings, communities or settings, including during query loading", () => {
   for (const [pathname, selectedHref] of [
     ["/", null],
     ["/sessions", "/sessions"],
@@ -31,6 +31,9 @@ test("customer navigation selects bookings and communities only, including durin
     ["/sessions/preview/booking-id", "/sessions"],
     ["/sessions/booking-other", "/sessions"],
     ["/my-communities/history", "/my-communities"],
+    ["/settings", "/settings"],
+    ["/settings-other", null],
+    ["/account", null],
     ["/sessions-other", null],
     ["/coaches/fixture", null],
   ] as const) {
@@ -58,6 +61,23 @@ test("customer navigation selects bookings and communities only, including durin
           assert.ok(current[0][0].includes(`href="${selectedHref}"`));
       }
   }
+});
+
+test("personal subdomain Settings opens the canonical app without retargeting bookings", () => {
+  const html = renderToStaticMarkup(
+    createElement(WorkspaceNavigationItems, {
+      navigation: navigationForActor(athlete, "/sessions"),
+      pathname: "/sessions",
+      personalSettingsHref: "https://uat.movx.club/settings",
+      mobile: true,
+      viewValues: [],
+    }),
+  );
+  assert.match(html, /aria-current="page"[^>]*href="[/]sessions"/);
+  assert.match(
+    html,
+    /aria-label="Settings"[^>]*href="https:\/\/uat.movx.club\/settings"/,
+  );
 });
 
 const cases = [

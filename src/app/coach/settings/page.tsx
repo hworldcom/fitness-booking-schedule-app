@@ -10,7 +10,7 @@ import {
   confirmedPublicBookingSitePath,
   currentCoachAvailabilityWorkspace,
 } from "@/server/coaches/service";
-import styles from "./settings.module.css";
+import styles from "@/components/workspace-settings.module.css";
 
 export const metadata = { title: "Coach business settings" };
 

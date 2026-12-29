@@ -4,6 +4,7 @@ export type WorkspaceView = "athlete" | "coach";
 
 export const BUSINESS_WORKSPACE_LABEL = "Business workspace";
 export const PERSONAL_BOOKINGS_LABEL = "My bookings";
+export const PERSONAL_SETTINGS_PATH = "/settings";
 
 export function hasCoachWorkspace(actor: ActorSnapshot) {
   return (
@@ -21,6 +22,7 @@ function within(path: string, root: string) {
 export function workspaceViewForPath(path: string): WorkspaceView | null {
   if (within(path, "/coach") || within(path, "/profile/coach")) return "coach";
   if (
+    path === PERSONAL_SETTINGS_PATH ||
     within(path, "/sessions") ||
     within(path, "/my-communities") ||
     within(path, "/my-coaches") ||

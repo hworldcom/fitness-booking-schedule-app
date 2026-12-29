@@ -58,7 +58,7 @@ test("coach-capable message accounts default to athlete view until a browser pre
     assert.match(html, /href="\/account"/);
     assert.match(html, /aria-label="Account menu for Message Athlete"/);
     assert.match(html, /href="\/sessions"/);
-    assert.ok(html.includes(`href="/profile"`));
+    assert.doesNotMatch(html, /href="[/]profile(?:[/]coach)?"/);
   }
 });
 test("unauthorized message shells expose sign-in and Home without fabricated private destinations", () => {

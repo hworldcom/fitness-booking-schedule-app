@@ -8,7 +8,6 @@ import {
   LogOut,
   Menu,
   Settings2,
-  UserRound,
 } from "lucide-react";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
 import { usePersonalNavigation } from "@/auth/client/session-provider";
@@ -17,7 +16,6 @@ import { useWorkspaceView } from "@/auth/client/use-workspace-view";
 import {
   hasCoachWorkspace,
   workspaceHref,
-  workspaceProfileHref,
   workspaceSwitchHref,
   workspaceSwitchLabel,
   workspaceViewLabel,
@@ -56,7 +54,6 @@ function AccountDisclosure({
 }) {
   const profile = actor.profile;
   const view = useWorkspaceView(actor, pathname);
-  const profileHref = workspaceProfileHref(actor, view);
   const workspacePath = workspaceHref(view);
   const { myMovxHref, personalSignInHref } = usePersonalNavigation();
   const switchPath = workspaceSwitchHref(
@@ -137,15 +134,6 @@ function AccountDisclosure({
         />
       </button>
       <div id={panelId} className="account-menu-panel" hidden={!open}>
-        <Link
-          href={profileHref}
-          className="account-menu-link"
-          aria-current={pathname === profileHref ? "page" : undefined}
-          onClick={choose}
-        >
-          <UserRound size={18} aria-hidden="true" />
-          <span>Profile</span>
-        </Link>
         <Link
           href={
             view === "athlete" ? (myMovxHref ?? workspacePath) : workspacePath

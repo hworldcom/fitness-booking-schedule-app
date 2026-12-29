@@ -106,7 +106,7 @@ test("personal sessions are omitted from every unauthorized shell state", () => 
   }
 });
 
-test("athlete view shows only My bookings and Communities for every account", () => {
+test("personal view shows My bookings, Communities and Settings for every account", () => {
   for (const status of [
     "not-applied",
     "pending",
@@ -123,10 +123,12 @@ test("athlete view shows only My bookings and Communities for every account", ()
       "/sessions/groups/example",
       "/my-communities",
       "/my-communities/history",
+      "/settings",
     ]) {
       const expected = [
         { label: "My bookings", href: "/sessions" },
         { label: "Communities", href: "/my-communities" },
+        { label: "Settings", href: "/settings" },
       ];
       assert.deepEqual(
         navigationForActor(actor, path, "athlete").map(({ label, href }) => ({
@@ -186,7 +188,7 @@ test("coach view exclusively exposes its existing authorized workspace", () => {
       navigationForActor(authorizedActor(status), "/coach", "coach").map(
         ({ href }) => href,
       ),
-      ["/sessions", "/my-communities"],
+      ["/sessions", "/my-communities", "/settings"],
     );
   }
 });
@@ -292,6 +294,21 @@ test("workspace role label describes the view and preserves pending/suspended no
   assert.equal(
     workspaceRoleLabel(authorizedActor("pending")),
     "Coach application pending",
+  );
+});
+
+test("personal Settings keeps the mobile bar and Account settings stays standalone", () => {
+  assert.equal(
+    shouldRenderMobileNavigation(authorizedActor("not-applied"), "/settings"),
+    true,
+  );
+  assert.equal(
+    shouldRenderMobileNavigation({ status: "signed-out" }, "/settings"),
+    false,
+  );
+  assert.equal(
+    shouldRenderMobileNavigation(authorizedActor("not-applied"), "/account"),
+    false,
   );
 });
 

@@ -885,6 +885,7 @@ try {
     "profile",
     "profile/coach",
     "account",
+    "settings",
     "messages",
     "",
     "events",
@@ -1220,6 +1221,10 @@ try {
         }),
       ).toBeVisible();
     }
+    await open("/settings");
+    await expect(page.getByRole("navigation", { name: "Mobile navigation" })
+      .getByRole("link", { name: "Settings", exact: true }))
+      .toHaveAttribute("aria-current", "page");
     await open("/profile");
     await page
       .getByRole("button", {
@@ -1233,7 +1238,7 @@ try {
       .click();
     await expect(page).toHaveURL(base + "/profile/coach");
     record(
-      "public desktop and standalone framings stay independent; the existing dropdown retains Profile switching",
+      "personal Settings retains workspace navigation; Profile, Account settings and Messages keep their independent framing",
     );
     await context.addInitScript(() =>
       Object.defineProperty(window, "sessionStorage", {

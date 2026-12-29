@@ -119,36 +119,47 @@ export async function rehearseProfileEditing({
   }
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: 1000 });
+    const navigation = page.getByRole("navigation", {
+      name: width > 760 ? "Main navigation" : "Mobile navigation",
+      exact: true,
+    });
+    const settings = navigation.getByRole("link", { name: "Settings", exact: true });
+
     await page.goto(base + "/profile");
     await expect(page.locator(".account-profile-workspace")).toBeVisible();
     await checkAccountHeader();
+    await openAccountMenu();
+    await expect(accountPanel.getByRole("link", { name: "Profile", exact: true })).toHaveCount(0);
     await accountDestination("Switch to business", "/profile/coach");
-    await expect(canvas).toBeVisible();
-    await page.reload();
     await expect(canvas).toBeVisible();
     await checkAccountHeader();
-    await accountDestination("Profile", "/profile/coach");
-    await accountDestination("Switch to personal", "/profile");
-    await expect(page.locator(".account-profile-workspace")).toBeVisible();
-    await expect(canvas).toHaveCount(0);
-    await page.reload();
-    await accountDestination("My MovX", "/sessions");
-    await accountDestination("Profile", "/profile");
-    await accountDestination("Switch to business", "/profile/coach");
+    await openAccountMenu();
+    await expect(accountPanel.getByRole("link", { name: "Profile", exact: true })).toHaveCount(0);
     await accountDestination("Studio", "/coach", "/coach/get-started");
-    await accountDestination("Profile", "/profile/coach");
-    for (const neutral of ["/account", "/messages", "/"]) {
-      await page.goto(base + neutral);
-      await page.reload();
-      if (neutral === "/account") await checkAccountHeader();
-      await accountDestination("Profile", "/profile/coach");
-      await expect(canvas).toBeVisible();
-    }
+    await settings.press("Enter");
+    await expect(page).toHaveURL(base + "/coach/settings");
+    await expect(page.getByRole("link", { name: "View booking site" })).toHaveAttribute("href", publicPath);
+    await page.getByRole("link", { name: "Edit booking site" }).press("Enter");
+    await expect(canvas).toBeVisible();
+
+    await page.goto(base + "/sessions");
+    await settings.press("Enter");
+    await expect(page).toHaveURL(base + "/settings");
+    await expect(settings).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: "View personal profile", exact: true })).toHaveAttribute(
+      "href", `/members/${coach.profileId}`,
+    );
+    await page.getByRole("link", { name: "Edit personal profile", exact: true }).press("Enter");
+    await expect(page).toHaveURL(base + "/profile");
+    await expect(page.locator(".account-profile-workspace")).toBeVisible();
+    await checkAccountHeader();
+    await accountDestination("Account settings", "/account");
+    await checkAccountHeader();
+    await expect(page.getByRole("navigation", { name: "Account settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Edit personal profile", exact: true })).toHaveCount(0);
     await openAccountMenu();
     assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > innerWidth,
-      ),
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
       false,
     );
     await page.screenshot({
@@ -160,7 +171,7 @@ export async function rehearseProfileEditing({
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   pass(
-    "Profile view switching stays on Profile in both directions; coach Profile entry survives navigation/reload with keyboard menus and bounded 44px standalone Profile/Account controls at 1440/375/320px",
+    "personal and business Settings own their profile actions at 1440/375/320px, with keyboard navigation and no duplicate Profile menu entry",
   );
   await page.goto(base + "/profile/coach");
   await expect(canvas).toBeVisible();

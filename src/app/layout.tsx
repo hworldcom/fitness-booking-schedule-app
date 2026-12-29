@@ -1,3 +1,4 @@
+import { PERSONAL_SETTINGS_PATH } from "@/auth/workspace-view";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import "@/features/coaches/website/public-profile-share.css";
@@ -88,6 +89,11 @@ export default async function RootLayout({
           myMovxHref={myMovxHref}
           personalSignInHref={
             onPersonal ? `${personalPilot.canonical}/sign-in` : undefined
+          }
+          personalSettingsHref={
+            onPersonal
+              ? personalPilot.canonical + PERSONAL_SETTINGS_PATH
+              : undefined
           }
         >
           <ActorProvider initialActor={initialActor}>

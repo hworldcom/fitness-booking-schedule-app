@@ -20,6 +20,7 @@ type AuthSessionContextValue = Readonly<{
   refreshSession: () => Promise<AuthSessionSnapshot>;
   myMovxHref?: string;
   personalSignInHref?: string;
+  personalSettingsHref?: string;
 }>;
 
 const AuthSessionContext = createContext<AuthSessionContextValue | null>(null);
@@ -31,6 +32,7 @@ export function AuthSessionProvider({
   onPersonal = false,
   myMovxHref,
   personalSignInHref,
+  personalSettingsHref,
 }: {
   children: ReactNode;
   initialSession: AuthSessionSnapshot;
@@ -38,6 +40,7 @@ export function AuthSessionProvider({
   onPersonal?: boolean;
   myMovxHref?: string;
   personalSignInHref?: string;
+  personalSettingsHref?: string;
 }) {
   const [session, setSession] = useState(initialSession);
   const [controller] = useState(() =>
@@ -74,6 +77,7 @@ export function AuthSessionProvider({
         refreshSession,
         myMovxHref,
         personalSignInHref,
+        personalSettingsHref,
       }}
     >
       {children}
@@ -98,5 +102,6 @@ export function usePersonalNavigation() {
   return {
     myMovxHref: context?.myMovxHref,
     personalSignInHref: context?.personalSignInHref,
+    personalSettingsHref: context?.personalSettingsHref,
   };
 }
