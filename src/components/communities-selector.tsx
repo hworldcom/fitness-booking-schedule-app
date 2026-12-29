@@ -79,7 +79,7 @@ function CommunitiesDisclosure({
   canCreateFirstBookingSite: boolean;
   avatarUrl: string | null;
 }) {
-  const { studioHref, studioCanonicalOrigin } = useWorkspaceNavigation();
+  const { studioDirectoryHref } = useWorkspaceNavigation();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -118,10 +118,13 @@ function CommunitiesDisclosure({
       </button>
       <div id={panelId} className="communities-selector-panel" hidden={!open}>
         {open && <WorkspaceChoices current={current} />}
-        {current.kind === "gym" && studioHref && (
+        {current.kind === "gym" && studioDirectoryHref && (
           <div className="communities-selector-actions">
-            <a className="communities-selector-create" href={studioHref}>
-              {studioCanonicalOrigin ? "All Studio workspaces" : "Open Studio"}
+            <a
+              className="communities-selector-create"
+              href={studioDirectoryHref}
+            >
+              All Studio workspaces
             </a>
           </div>
         )}

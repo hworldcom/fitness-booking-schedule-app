@@ -36,7 +36,11 @@ import { SIGNED_OUT_ACTOR } from "@/auth/actor-contracts";
 import { SIGNED_OUT_AUTH_SESSION } from "@/auth/contracts";
 import { personalPilotConfiguration } from "@/server/personal-pilot-config";
 import { personalStartUrl } from "@/server/personal-pilot-paths";
-import { studioPilotConfiguration } from "@/server/studio-pilot-config";
+import {
+  STUDIO_DIRECTORY_PATH,
+  STUDIO_PATH,
+  studioPilotConfiguration,
+} from "@/server/studio-pilot-config";
 import { studioStartUrl } from "@/server/studio-pilot-paths";
 import { StudioFrame } from "@/features/studio/studio-frame";
 import { discoveryApplicationOrigin } from "@/server/discovery-pilot";
@@ -70,9 +74,14 @@ export default async function RootLayout({
       ? personalPilot.canonical
       : undefined;
   const studioHref = onStudio
-    ? "/studio"
+    ? STUDIO_PATH
     : studioPilot && (studioPilot.canonicalHost === host || onPersonal)
-      ? studioStartUrl(studioPilot, "/studio").href
+      ? studioStartUrl(studioPilot, STUDIO_PATH).href
+      : undefined;
+  const studioDirectoryHref = onStudio
+    ? STUDIO_DIRECTORY_PATH
+    : studioPilot && studioHref
+      ? studioStartUrl(studioPilot, STUDIO_DIRECTORY_PATH).href
       : undefined;
   const myMovxHref =
     personalPilot && (personalPilot.canonicalHost === host || onStudio)
@@ -108,6 +117,7 @@ export default async function RootLayout({
             workspaceCanonical ? `${workspaceCanonical}/sign-in` : undefined
           }
           studioHref={studioHref}
+          studioDirectoryHref={studioDirectoryHref}
           studioCanonicalOrigin={onStudio ? studioPilot.canonical : undefined}
           personalSettingsHref={
             onPersonal ? personalPilot.canonical + PERSONAL_SETTINGS_PATH : undefined

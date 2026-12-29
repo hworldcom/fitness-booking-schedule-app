@@ -3,10 +3,15 @@ import { test, type TestContext } from "node:test";
 import { NextRequest } from "next/server";
 import { workspaceResumeHref } from "@/auth/workspace-resume";
 import {
+  STUDIO_DIRECTORY_PATH,
   studioPilotConfiguration,
   studioSessionCookie,
 } from "@/server/studio-pilot-config";
-import { studioReturnTo, studioStartUrl } from "@/server/studio-pilot-paths";
+import {
+  automaticStudioWorkspaceHref,
+  studioReturnTo,
+  studioStartUrl,
+} from "@/server/studio-pilot-paths";
 import { studioPilotResponse } from "@/server/studio-pilot";
 import { workspaceHandoffHandlers } from "@/server/auth/workspace-handoff";
 import { workspaceHandoff } from "@/server/auth/workspace-handoff-config";
@@ -148,6 +153,10 @@ test("Studio retains directory and exact instructor destinations", () => {
     studioReturnTo("/studio?after=cursor", pilot),
     "/studio?after=cursor",
   );
+  assert.equal(
+    studioReturnTo(STUDIO_DIRECTORY_PATH, pilot),
+    STUDIO_DIRECTORY_PATH,
+  );
   for (const path of [
     "/coach",
     "/gym-workspace",
@@ -158,6 +167,84 @@ test("Studio retains directory and exact instructor destinations", () => {
     "/studio/%5c%5celsewhere.example",
   ])
     assert.equal(studioReturnTo(path, pilot), "/studio");
+});
+
+test("the first Studio visit opens its sole verified workspace on the correct host", () => {
+  const pilot = studioPilotConfiguration(uat);
+  assert.ok(pilot);
+  const id = "12345678-9abc-4def-8123-456789abcdef";
+  const coach = { kind: "coach", role: "owner", id, name: "Coach" } as const;
+  const gym = { kind: "gym", role: "owner", id, name: "Gym" } as const;
+  const instructor = { ...gym, role: "instructor" } as const;
+
+  assert.equal(
+    automaticStudioWorkspaceHref(
+      { workspaces: [coach], nextAfter: null },
+      {},
+      pilot,
+    ),
+    pilot.canonical + "/coach",
+  );
+  assert.equal(
+    automaticStudioWorkspaceHref(
+      { workspaces: [gym], nextAfter: null },
+      {},
+      pilot,
+    ),
+    pilot.canonical + `/gym-workspace?view=activities&gymId=${id}`,
+  );
+  const instructorHref = automaticStudioWorkspaceHref(
+    { workspaces: [instructor], nextAfter: null },
+    {},
+    pilot,
+  );
+  assert.ok(instructorHref);
+  assert.equal(
+    new URL(instructorHref, pilot.studio).href,
+    pilot.studio + `/gym-workspace/${id}/assigned-classes`,
+  );
+});
+
+test("Studio retains the directory for choices, pagination, and explicit browsing", () => {
+  const pilot = studioPilotConfiguration(uat);
+  assert.ok(pilot);
+  const id = "12345678-9abc-4def-8123-456789abcdef";
+  const coach = { kind: "coach", role: "owner", id, name: "Coach" } as const;
+  const gym = {
+    kind: "gym",
+    role: "owner",
+    id: "23456789-9abc-4def-8123-456789abcdef",
+    name: "Gym",
+  } as const;
+  const singlePage = { workspaces: [coach], nextAfter: null };
+  assert.equal(
+    automaticStudioWorkspaceHref(singlePage, { view: "workspaces" }, pilot),
+    null,
+  );
+  assert.equal(
+    automaticStudioWorkspaceHref(singlePage, { after: id }, pilot),
+    null,
+  );
+  assert.equal(
+    automaticStudioWorkspaceHref({ ...singlePage, nextAfter: id }, {}, pilot),
+    null,
+  );
+  assert.equal(
+    automaticStudioWorkspaceHref(
+      { workspaces: [], nextAfter: null },
+      {},
+      pilot,
+    ),
+    null,
+  );
+  assert.equal(
+    automaticStudioWorkspaceHref(
+      { workspaces: [coach, gym], nextAfter: null },
+      {},
+      pilot,
+    ),
+    null,
+  );
 });
 
 test("Studio validates the host and origin before granting the narrow route scope", async () => {

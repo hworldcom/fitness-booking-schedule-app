@@ -22,6 +22,7 @@ type AuthSessionContextValue = Readonly<{
   myMovxHref?: string;
   workspaceSignInHref?: string;
   studioHref?: string;
+  studioDirectoryHref?: string;
   studioCanonicalOrigin?: string;
   personalSettingsHref?: string;
 }>;
@@ -36,6 +37,7 @@ export function AuthSessionProvider({
   myMovxHref,
   workspaceSignInHref,
   studioHref,
+  studioDirectoryHref,
   studioCanonicalOrigin,
   personalSettingsHref,
 }: {
@@ -46,6 +48,7 @@ export function AuthSessionProvider({
   myMovxHref?: string;
   workspaceSignInHref?: string;
   studioHref?: string;
+  studioDirectoryHref?: string;
   studioCanonicalOrigin?: string;
   personalSettingsHref?: string;
 }) {
@@ -85,6 +88,7 @@ export function AuthSessionProvider({
         myMovxHref,
         workspaceSignInHref,
         studioHref,
+        studioDirectoryHref,
         studioCanonicalOrigin,
         personalSettingsHref,
       }}
@@ -119,6 +123,9 @@ export function useWorkspaceNavigation() {
     studioHref:
       context?.studioHref &&
       workspaceResumeHref(context.studioHref, loginContext),
+    studioDirectoryHref:
+      context?.studioDirectoryHref &&
+      workspaceResumeHref(context.studioDirectoryHref, loginContext),
     studioCanonicalOrigin: context?.studioCanonicalOrigin,
     personalSettingsHref: context?.personalSettingsHref,
   };
