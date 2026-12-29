@@ -1,5 +1,9 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  PERSONAL_LOGIN_CONTEXT,
+  PERSONAL_RESUME_QUERY,
+} from "@/auth/personal-resume";
 import { signInHref } from "@/auth/return-to";
 import { sessionLoginContext, verifiedAuthContext } from "./session";
 import {
@@ -38,8 +42,11 @@ export function workspaceHandoffHandlers(workspace: SessionWorkspace) {
       const pilot = workspaceHandoff(workspace);
       if (!pilot || !matchesWorkspaceFlowHost(request, pilot, "workspace"))
         return new Response(null, { status: 404 });
+      const resume =
+        workspace === "personal" &&
+        request.nextUrl.searchParams.get(PERSONAL_RESUME_QUERY) === "1";
       if (request.method !== "POST")
-        return workspaceFlowDocument(pilot, "start");
+        return workspaceFlowDocument(pilot, "start", resume);
 
       const form = await workspaceFlowForm(request);
       if (!form) return workspaceFlowDocument(pilot, "retry");
@@ -53,6 +60,22 @@ export function workspaceHandoffHandlers(workspace: SessionWorkspace) {
       const returnTo = pilot.returnTo(
         `${target.pathname}${target.search}${target.hash}`,
       );
+
+      const loginContext = form.get("loginContext");
+      if (resume && loginContext && PERSONAL_LOGIN_CONTEXT.test(loginContext)) {
+        const credential = request.cookies.get(pilot.sessionCookie)?.value;
+        // An unavailable or stale grant falls back to canonical sign-in.
+        const grant = await readWorkspaceSession(workspace, credential).catch(
+          () => null,
+        );
+        if (
+          grant &&
+          sessionLoginContext(grant.auth_user_id, grant.source_session_id) ===
+            loginContext
+        ) {
+          return workspaceRedirect(new URL(returnTo, pilot.origin));
+        }
+      }
 
       const browser = newWorkspaceProof();
       const destination = new URL(pilot.authorizePath, pilot.canonical);
