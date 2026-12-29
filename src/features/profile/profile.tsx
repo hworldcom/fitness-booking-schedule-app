@@ -12,13 +12,16 @@ import { profileInitials } from "@/auth/profile-presentation";
 import { signInHref } from "@/auth/return-to";
 import { Avatar, Empty } from "@/components/ui";
 import type { CoachAccessProjection } from "@/domain/coaches";
+import type { ReactNode } from "react";
 import { accountProfileImagePresentation } from "@/profile-images/presentation";
 import { ProfileImageUploader } from "./profile-image-uploader";
 
 export function Profile({
   coachAccess,
+  sharing,
 }: {
   coachAccess: CoachAccessProjection | null;
+  sharing?: ReactNode;
 }) {
   const { actor } = useActor();
   const coachEntry = coachAccountEntry(coachAccess?.status ?? "not-applied");
@@ -118,6 +121,7 @@ export function Profile({
               </p>
             </div>
           </section>
+          {sharing}
         </div>
 
         <aside className="account-profile-summary">

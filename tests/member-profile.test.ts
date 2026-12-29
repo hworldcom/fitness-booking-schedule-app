@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   memberAvatarUrl,
   isMemberAvatarUrl,
+  memberPublicHref,
+  memberPublicSlug,
   memberProfileHref,
 } from "@/domain/member-profile";
 const id = "ae011700-0000-4000-8000-000000000001";
@@ -28,4 +30,18 @@ test("equivalent database and JavaScript timestamps share one photo cache key", 
     memberAvatarUrl(id, "2026-10-18T11:28:33.952853+00:00"),
     memberAvatarUrl(id, "2026-10-18T11:28:33.952Z"),
   );
+});
+
+test("public sharing uses a separate bounded handle", () => {
+  assert.equal(memberPublicSlug("%40Maya_Lee"), "maya_lee");
+  assert.equal(memberPublicHref("maya_lee"), "/members/@maya_lee");
+  for (const segment of [
+    id,
+    "../account",
+    "@../account",
+    "%2540maya",
+    "@maya%2fprofile",
+    "@maya?tab=account",
+  ])
+    assert.equal(memberPublicSlug(segment), null);
 });
