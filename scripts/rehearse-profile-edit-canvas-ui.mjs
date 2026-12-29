@@ -153,10 +153,7 @@ export const updateCoachTrainingLocationAction=createCoachTrainingLocationAction
     content: {
       brandLabel: "Alex Coaching",
       introduction: "Build confidence with deliberate practice.",
-      approach: "One step at a time.",
-      experience: "Coach-provided experience.",
       focusLabels: ["Beginners"],
-      faqs: [],
       links: [],
     },
     banner: null,

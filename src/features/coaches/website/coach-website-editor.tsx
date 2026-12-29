@@ -435,7 +435,7 @@ function ScopedWebsiteEditor({
               </p>
               <p>
                 {contentState.saved.content.introduction ||
-                  "Add a short introduction, your approach and answers to common questions."}
+                  "Add an introduction, coaching focus, languages and links."}
               </p>
               <button
                 className="button secondary"
@@ -487,28 +487,6 @@ function ScopedWebsiteEditor({
                   rows={3}
                   onChange={(value) => change("introduction", value)}
                 />
-                <TextField
-                  label="Your approach (optional)"
-                  id={fieldId("approach")}
-                  issues={issuesFor("approach")}
-                  value={draft.approach}
-                  limit={2000}
-                  rows={5}
-                  onChange={(value) => change("approach", value)}
-                />
-                <TextField
-                  label="Experience & qualifications (optional)"
-                  id={fieldId("experience")}
-                  issues={issuesFor("experience")}
-                  value={draft.experience}
-                  limit={2000}
-                  rows={5}
-                  onChange={(value) => change("experience", value)}
-                />
-                <p>
-                  Experience and qualifications are coach-provided information,
-                  separate from MOVX approval.
-                </p>
                 <label className="coach-field">
                   <span>Focus &amp; levels (one per line, up to 8)</span>
                   <textarea
@@ -641,74 +619,6 @@ function ScopedWebsiteEditor({
                     </label>
                   );
                 })}
-                <h4 id={fieldId("faqs")} tabIndex={-1}>
-                  Frequently asked questions
-                </h4>
-                <WebsiteFieldErrors
-                  id={`${fieldId("faqs")}-errors`}
-                  issues={issuesFor("faqs")}
-                />
-                {draft.faqs.map((faq, index) => (
-                  <fieldset className="website-editor-row" key={index}>
-                    <legend>Question {index + 1}</legend>
-                    <TextField
-                      label={`FAQ ${index + 1} question`}
-                      id={fieldId(`faqs.${index}.question`)}
-                      issues={issuesFor(`faqs.${index}.question`)}
-                      value={faq.question}
-                      limit={160}
-                      onChange={(question) =>
-                        change(
-                          "faqs",
-                          draft.faqs.map((row, i) =>
-                            i === index ? { ...row, question } : row,
-                          ),
-                        )
-                      }
-                    />
-                    <TextField
-                      label={`FAQ ${index + 1} answer`}
-                      id={fieldId(`faqs.${index}.answer`)}
-                      issues={issuesFor(`faqs.${index}.answer`)}
-                      value={faq.answer}
-                      limit={1000}
-                      rows={3}
-                      onChange={(answer) =>
-                        change(
-                          "faqs",
-                          draft.faqs.map((row, i) =>
-                            i === index ? { ...row, answer } : row,
-                          ),
-                        )
-                      }
-                    />
-                    <button
-                      className="website-editor-text-button"
-                      type="button"
-                      onClick={() =>
-                        change(
-                          "faqs",
-                          draft.faqs.filter((_, i) => i !== index),
-                        )
-                      }
-                    >
-                      Remove question {index + 1}
-                    </button>
-                  </fieldset>
-                ))}
-                <button
-                  className="button secondary"
-                  type="button"
-                  disabled={draft.faqs.length >= 6}
-                  onClick={() =>
-                    change("faqs", [
-                      ...draft.faqs,
-                      { question: "", answer: "" },
-                    ])
-                  }
-                >
-                  Add question
-                </button>
                 <h4 id={fieldId("links")} tabIndex={-1}>
                   Website & other links
                 </h4>

@@ -17,6 +17,8 @@ import {
   publicCoachWebsiteCards,
 } from "@/server/db/coaches/website-repository";
 
+// This rehearsal runs the archived MOV-135 validator before MOV-519.
+const retiredDefaults = { approach: "", experience: "", faqs: [] };
 const target = process.env.DATABASE_TEST_URL;
 test(
   "MOV-135 current-chain SQL public socials/languages, privacy, bounds and revisions",
@@ -103,7 +105,7 @@ test(
         content = extended,
       ) =>
         work(actor, (tx) =>
-          mutateOwnedCoachWebsiteRecord(tx, actor, revision, content),
+          mutateOwnedCoachWebsiteRecord(tx, actor, revision, { ...content, ...retiredDefaults }),
         );
       await t.test(
         "legacy reads do not publish private contacts or create content; extension reloads without touching links",
@@ -171,9 +173,9 @@ test(
             },
           ];
           for (const patch of invalid) {
-            const input = { ...extended, ...patch };
+            const input = { ...extended, ...retiredDefaults, ...patch };
             const [result] =
-              await admin`select app.valid_coach_website_content(${JSON.stringify(input)}::jsonb) valid`;
+              await admin`select app.valid_coach_website_content(${admin.json(input)}::jsonb) valid`;
             assert.equal(result.valid, false, JSON.stringify(patch));
             await assert.rejects(
               work(owner, (tx) =>

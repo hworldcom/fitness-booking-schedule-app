@@ -284,8 +284,10 @@ test(
             ...EMPTY_COACH_WEBSITE_CONTENT,
             introduction: "Existing content remains separate.",
           };
+          // This rehearsal exercises the archived validator before MOV-519.
+          const archivedContent = { ...content, approach: "", experience: "", faqs: [] };
           await work(owner, (tx) =>
-            mutateOwnedCoachWebsiteRecord(tx, owner, 0, content),
+            mutateOwnedCoachWebsiteRecord(tx, owner, 0, archivedContent),
           );
           await save(owner, 6, 5999, false);
           const website = await work(owner, (tx) =>
@@ -295,7 +297,7 @@ test(
           assert.deepEqual(website?.content, content);
           await work(owner, (tx) =>
             mutateOwnedCoachWebsiteRecord(tx, owner, 1, {
-              ...content,
+              ...archivedContent,
               introduction: "Changed content.",
             }),
           );

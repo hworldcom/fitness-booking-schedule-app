@@ -20,10 +20,7 @@ export type CoachSocialLinks = Readonly<
 export type CoachWebsiteContent = Readonly<{
   brandLabel: string;
   introduction: string;
-  approach: string;
-  experience: string;
   focusLabels: readonly string[];
-  faqs: readonly Readonly<{ question: string; answer: string }>[];
   links: readonly Readonly<{ label: string; url: string }>[];
   // Absent on legacy rows; reading or editing unrelated fields never backfills them.
   socialLinks?: CoachSocialLinks;
@@ -71,10 +68,7 @@ export type CoachWebsiteResult =
 export const EMPTY_COACH_WEBSITE_CONTENT: CoachWebsiteContent = Object.freeze({
   brandLabel: "",
   introduction: "",
-  approach: "",
-  experience: "",
   focusLabels: Object.freeze([]),
-  faqs: Object.freeze([]),
   links: Object.freeze([]),
 });
 
@@ -201,7 +195,9 @@ export function validateCoachWebsiteContent(value: unknown): {
     Object.keys(value).some(
       (key) =>
         !Object.hasOwn(EMPTY_COACH_WEBSITE_CONTENT, key) &&
-        !["socialLinks", "languages", "websiteUrl"].includes(key),
+        !["socialLinks", "languages", "websiteUrl"].includes(key) &&
+        // Older rows and requests may still carry retired fields. The DTO drops them.
+        !["approach", "experience", "faqs"].includes(key),
     )
   )
     issue(
@@ -213,7 +209,6 @@ export function validateCoachWebsiteContent(value: unknown): {
     field: string,
     label: string,
     max: number,
-    multiline = false,
     emptyMessage?: string,
   ) {
     if (typeof raw !== "string") {
@@ -235,7 +230,7 @@ export function validateCoachWebsiteContent(value: unknown): {
         field,
         `${label} contains unsupported characters. Remove angle brackets and hidden control characters.`,
       );
-    if (!multiline && /[\n\t]/.test(result))
+    if (/[\n\t]/.test(result))
       issue(field, `${label} must be on one line, without tabs.`);
     if (!result && emptyMessage) issue(field, emptyMessage);
     return result;
@@ -253,20 +248,6 @@ export function validateCoachWebsiteContent(value: unknown): {
     "introduction",
     "Short introduction",
     220,
-  );
-  const approach = text(
-    optional("approach"),
-    "approach",
-    "Your approach",
-    2000,
-    true,
-  );
-  const experience = text(
-    optional("experience"),
-    "experience",
-    "Experience & qualifications",
-    2000,
-    true,
   );
   function rows(key: string, max: number, label: string): unknown[] {
     const raw = record[key] === undefined ? [] : record[key];
@@ -292,7 +273,6 @@ export function validateCoachWebsiteContent(value: unknown): {
       "focusLabels",
       `Focus & levels line ${i + 1}`,
       60,
-      false,
       `Focus & levels line ${i + 1} is empty. Add a label or remove this line.`,
     );
     if (label && seen.has(label))
@@ -302,37 +282,6 @@ export function validateCoachWebsiteContent(value: unknown): {
       );
     else if (label) seen.set(label, i);
     return label;
-  });
-  const faqs = rows("faqs", 6, "Frequently asked questions").map((raw, i) => {
-    const field = `faqs.${i}`;
-    if (
-      !isWebsiteRecord(raw) ||
-      Object.keys(raw).some((key) => !["question", "answer"].includes(key))
-    ) {
-      issue(
-        "faqs",
-        `FAQ ${i + 1} could not be read. Remove it and add the question again.`,
-      );
-      return { question: "", answer: "" };
-    }
-    return Object.freeze({
-      question: text(
-        raw.question,
-        `${field}.question`,
-        `FAQ ${i + 1} question`,
-        160,
-        false,
-        `FAQ ${i + 1} question is empty. Add a question or remove FAQ ${i + 1}.`,
-      ),
-      answer: text(
-        raw.answer,
-        `${field}.answer`,
-        `FAQ ${i + 1} answer`,
-        1000,
-        true,
-        `FAQ ${i + 1} answer is empty. Add an answer or remove FAQ ${i + 1}.`,
-      ),
-    });
   });
   const links = rows("links", 4, "External links").map((raw, i) => {
     const field = `links.${i}`;
@@ -351,7 +300,6 @@ export function validateCoachWebsiteContent(value: unknown): {
       `${field}.label`,
       `Link ${i + 1} label`,
       60,
-      false,
       `Link ${i + 1} label is empty. Add a label or remove link ${i + 1}.`,
     );
     const url = externalUrl(raw.url, (message) =>
@@ -399,7 +347,6 @@ export function validateCoachWebsiteContent(value: unknown): {
       "languages",
       `Language line ${i + 1}`,
       60,
-      false,
       `Language line ${i + 1} is empty. Add a language or remove this line.`,
     );
     const key = language.toLowerCase();
@@ -417,10 +364,7 @@ export function validateCoachWebsiteContent(value: unknown): {
       : Object.freeze({
           brandLabel,
           introduction,
-          approach,
-          experience,
           focusLabels: Object.freeze(focusLabels),
-          faqs: Object.freeze(faqs),
           links: Object.freeze(links),
           ...(record.socialLinks !== undefined
             ? { socialLinks: Object.freeze(socialLinks) }

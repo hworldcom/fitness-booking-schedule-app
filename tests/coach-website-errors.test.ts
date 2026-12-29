@@ -10,7 +10,7 @@ import {
 
 test("website error summary announces actual numbered problems and links each field to its inline error", () => {
   const { issues } = validateCoachWebsiteContent({
-    faqs: [{ question: "", answer: "" }],
+    links: [{ label: "", url: "" }],
   });
   const summary = renderToStaticMarkup(
     createElement(WebsiteContentErrorSummary, { prefix: "website", issues }),
@@ -18,19 +18,19 @@ test("website error summary announces actual numbered problems and links each fi
   assert.match(summary, /role="alert"/);
   assert.match(summary, /tabindex="-1"/);
   assert.match(summary, /aria-labelledby="website-errors-title"/);
-  assert.match(summary, /href="#website-faqs-0-question"/);
-  assert.match(summary, /href="#website-faqs-0-answer"/);
+  assert.match(summary, /href="#website-links-0-label"/);
+  assert.match(summary, /href="#website-links-0-url"/);
   assert.match(summary, /Your draft is retained/);
-  assert.doesNotMatch(summary, /duplicate|HTTPS|field limits/);
+  assert.doesNotMatch(summary, /duplicate|field limits/);
   const inline = renderToStaticMarkup(
     createElement(WebsiteFieldErrors, {
-      id: "website-faqs-0-answer-errors",
-      issues: issues.filter((issue) => issue.field === "faqs.0.answer"),
+      id: "website-links-0-url-errors",
+      issues: issues.filter((issue) => issue.field === "links.0.url"),
     }),
   );
-  assert.match(inline, /id="website-faqs-0-answer-errors"/);
-  assert.match(inline, /FAQ 1 answer is empty/);
-  assert.doesNotMatch(inline, /question is empty/);
+  assert.match(inline, /id="website-links-0-url-errors"/);
+  assert.match(inline, /Link 1 address is empty/);
+  assert.doesNotMatch(inline, /label is empty/);
   assert.equal(
     renderToStaticMarkup(
       createElement(WebsiteContentErrorSummary, {

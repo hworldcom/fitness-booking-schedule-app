@@ -672,8 +672,8 @@ rehearsal: try {
   let descriptionDraftState = "ready";
   let finishDescriptionDraft;
   const websiteContent = {
-    brandLabel: "", introduction: "", approach: "", experience: "",
-    focusLabels: [], faqs: [], links: [],
+    brandLabel: "", introduction: "",
+    focusLabels: [], links: [],
   };
   const coverBytes = Buffer.from(coverPreviewUrl.split(",")[1], "base64");
   const replacementCover = await sharp({

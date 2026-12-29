@@ -118,7 +118,7 @@
   width: 20px;
 }
 .coach-website-editor :is(button, input, textarea):focus-visible,
-.coach-website-preview :is(summary, a):focus-visible {
+.coach-website-preview a:focus-visible {
   outline: 3px solid #497c64;
   outline-offset: 4px;
 }
@@ -273,15 +273,6 @@
 }
 .website-preview-location p {
   margin: 5px 0;
-}
-.website-preview-sections details {
-  border-bottom: 1px solid #d9ded3;
-  padding: 16px 0;
-}
-.website-preview-sections summary {
-  cursor: pointer;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
 }
 .website-preview-sections a {
   display: block;

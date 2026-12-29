@@ -10,8 +10,6 @@ const samples = [
     approach:
       "We start with your goals and a comfortable warm-up, then work on stance, movement and combinations. Each session finishes with a short recap and something practical to work on next time. Beginners and returning athletes are welcome.",
     focusLabels: ["Boxing fundamentals", "Footwork", "Beginner confidence"],
-    bring:
-      "Comfortable training clothes, water and your own hand wraps. Ask about gloves before your first session.",
   },
   {
     previousBio:
@@ -21,8 +19,6 @@ const samples = [
     approach:
       "We build from stance and balance to punches, kicks and controlled knees. Short technical rounds leave room for questions and feedback. Training intensity follows your experience and goals; contact drills are always discussed first.",
     focusLabels: ["Muay Thai", "Pad work", "Balance and timing"],
-    bring:
-      "Training clothes, water, hand wraps and gloves if you have them. We discuss suitable equipment before training.",
   },
   {
     previousBio:
@@ -32,8 +28,6 @@ const samples = [
     approach:
       "Each session has one clear theme, from distance management to moving safely between standing and ground positions. We practise progressively, agree contact levels together and leave time to review what felt useful. You do not need competition experience.",
     focusLabels: ["MMA fundamentals", "Movement", "Controlled partner drills"],
-    bring:
-      "Clean training clothes, water and a towel. Ask which gloves or protective equipment suit your planned session.",
   },
   {
     previousBio:
@@ -43,8 +37,6 @@ const samples = [
     approach:
       "We explore one position at a time, connecting frames, balance and movement before adding resistance. Repetition and clear stopping signals keep practice collaborative. Sessions can focus on first steps or a specific problem from your regular training.",
     focusLabels: ["No-gi grappling", "Escapes", "Positional understanding"],
-    bring:
-      "Clean close-fitting sportswear without zips, water and a towel. Remove jewellery before stepping onto the mats.",
   },
   {
     previousBio:
@@ -54,8 +46,6 @@ const samples = [
     approach:
       "A typical session combines an easy warm-up, technique on pads and short conditioning rounds. We develop guard, footwork and balanced kicks before adding speed. New starters can learn without sparring; every session is adapted together.",
     focusLabels: ["Kickboxing", "Pad combinations", "Fitness and confidence"],
-    bring:
-      "Comfortable sportswear, water, hand wraps and gloves if available. Ask about equipment before your first visit.",
   },
   {
     previousBio:
@@ -65,8 +55,6 @@ const samples = [
     approach:
       "We start with your goals and current routine, then practise comfortable squat, hinge, push and pull patterns. Sessions mix technique, manageable resistance and short conditioning rounds. Clear feedback and steady progression help beginners and returning athletes build consistency.",
     focusLabels: ["Fitness", "Strength fundamentals", "Conditioning"],
-    bring:
-      "Comfortable sportswear, clean training shoes, water and a towel. We agree the session intensity together before starting.",
   },
 ] as const;
 
@@ -80,23 +68,7 @@ export const DEMO_COACH_FIXTURES = SEEDED_COACH_ACCOUNTS.map((coach, index) => {
     website: {
       brandLabel: `${coach.displayName} Coaching`,
       introduction: sample.introduction,
-      approach: sample.approach,
-      experience:
-        "Fictional development profile for testing MovX. This sample does not represent a real coach or verified professional qualifications.",
       focusLabels: [...sample.focusLabels],
-      faqs: [
-        {
-          question: "Can I start as a beginner?",
-          answer:
-            "Yes. Tell me about your experience and goals so we can agree a comfortable starting point.",
-        },
-        { question: "What should I bring?", answer: sample.bring },
-        {
-          question: "Where will we train?",
-          answer:
-            "Choose one of the active Berlin training locations on this profile. These are fictional development examples, not real venue offers.",
-        },
-      ],
       links: [],
     },
   });

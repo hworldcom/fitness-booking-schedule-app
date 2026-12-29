@@ -64,6 +64,11 @@ test(
         };
         people.push(actor);
         await work(actor, submitOwnedCoachApplicationRecord);
+        await work(actor, (tx) =>
+          tx.execute(sql`select app.save_owned_coach_application_contact(
+            0, '{"phoneNumber":"+493012345678","instagramUrl":null,"facebookUrl":null,"linkedinUrl":null}'::jsonb
+          )`),
+        );
         const ownSlug = await work(actor, (tx) =>
           upsertOwnedCoachProfileRecord(tx, {
             displayName: `Website Coach ${i}`,
@@ -81,9 +86,7 @@ test(
       const content = parseCoachWebsiteContent({
         brandLabel: "Example Boxing",
         introduction: "Personal coaching",
-        experience: "Coach-supplied claim",
         focusLabels: ["Beginner"],
-        faqs: [{ question: "Where?", answer: "At the listed venue." }],
         links: [{ label: "Site", url: "https://example.com/" }],
       })!;
       await t.test(
@@ -95,8 +98,25 @@ test(
           assert.equal(existing?.revision, 0);
           assert.deepEqual(existing?.content, EMPTY_COACH_WEBSITE_CONTENT);
           assert.equal(await publicCoachWebsiteRecord(slug), null);
-          await work(owner, (tx) =>
-            mutateOwnedCoachWebsiteRecord(tx, owner, 0, content),
+          const legacy = {
+            ...content,
+            approach: "Retired approach",
+            experience: "Retired qualifications",
+            faqs: [{ question: "Retired question", answer: "Retired answer" }],
+          };
+          const saved = await work(owner, (tx) =>
+            tx.execute<{ content: unknown }>(sql`
+              select content from app.mutate_owned_coach_website(
+                0, ${JSON.stringify(legacy)}::jsonb, null, null, false
+              )
+            `),
+          );
+          assert.deepEqual(saved[0]?.content, content);
+          assert.deepEqual(
+            (
+              await admin`select content from app.coach_website_content where profile_id=${owner.profileId}::uuid`
+            )[0]?.content,
+            content,
           );
           assert.equal(
             (
@@ -133,17 +153,23 @@ test(
         async () => {
           for (const invalid of [
             { ...content, brandLabel: "x".repeat(81) },
-            { ...content, approach: "<b>html</b>" },
+            { ...content, introduction: "<b>html</b>" },
+            { ...content, approach: "Retired" },
+            { ...content, experience: "Retired" },
+            { ...content, faqs: [] },
             {
               ...content,
               links: [{ label: "Bad", url: "javascript:alert(1)" }],
             },
-            { ...content, faqs: [{ question: "Q", answer: "x".repeat(1001) }] },
+            {
+              ...content,
+              links: [{ label: "x".repeat(61), url: "https://example.com" }],
+            },
             { ...content, privateAvatar: "secret" },
           ]) {
             assert.equal(
               (
-                await admin`select app.valid_coach_website_content(${JSON.stringify(invalid)}::jsonb) valid`
+                await admin`select app.valid_coach_website_content(${admin.json(invalid)}::jsonb) valid`
               )[0].valid,
               false,
             );
@@ -247,7 +273,7 @@ test(
           const anon = async () =>
             admin.begin(async (tx) => {
               await tx`set local role anon`;
-              return tx`select name from storage.objects where bucket_id='coach-banners'`;
+              return tx`select name from storage.objects where bucket_id='coach-banners' and name in (${card}, ${hero})`;
             });
           assert.equal((await anon()).length, 2);
           await assert.rejects(

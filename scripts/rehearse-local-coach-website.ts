@@ -67,15 +67,7 @@ const api = "/api/coach/website";
 const content = {
   brandLabel: "DEV0321 Boxing",
   introduction: "Individual coaching with clear feedback.",
-  approach: "Deliberate practice.\nProgress at your own pace.",
-  experience: "Coach-supplied experience claim.",
   focusLabels: ["Beginner confidence"],
-  faqs: [
-    {
-      question: "Where do we train?",
-      answer: "At a listed training location.",
-    },
-  ],
   links: [{ label: "Website", url: "https://example.com/" }],
 };
 function textInput(revision: number, value: unknown = content): RequestInit {

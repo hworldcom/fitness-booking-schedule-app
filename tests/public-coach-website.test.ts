@@ -5,23 +5,25 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PUBLIC_SCHEDULE_COACH as coach } from "./fixtures/public-schedule-data";
 import { PublicCoachWebsite } from "@/features/coaches/website/public-coach-website";
 import {
-  EMPTY_COACH_WEBSITE_CONTENT,
+  parseCoachWebsiteContent,
   projectCoachWebsite,
 } from "@/domain/coach-website";
 import { publicCoachStartingRate } from "@/domain/coach-starting-rate";
 import { publicWebsiteIdentity } from "@/coaches/public-website";
 import type { SessionType } from "@/domain/session-types";
 
-const content = {
-  ...EMPTY_COACH_WEBSITE_CONTENT,
-  brandLabel: "Deliberate practice",
-  introduction: "Find a rhythm that works for you.",
+const retiredContent = {
   approach: "Build confidence, one session at a time.",
   experience: "Coach-supplied qualification claim",
-  focusLabels: ["Beginners"],
   faqs: [{ question: "What should I bring?", answer: "Comfortable shoes." }],
-  links: [{ label: "My coaching story", url: "https://example.org/coaching" }],
 };
+const content = parseCoachWebsiteContent({
+  ...retiredContent,
+  brandLabel: "Deliberate practice",
+  introduction: "Find a rhythm that works for you.",
+  focusLabels: ["Beginners"],
+  links: [{ label: "My coaching story", url: "https://example.org/coaching" }],
+})!;
 const website = projectCoachWebsite(
   content,
   2,
@@ -118,7 +120,9 @@ test("training media stays within the About section with no separate media navig
   assert.ok(
     html.indexOf('<section id="about"') < html.indexOf("Training with me"),
   );
-  assert.ok(html.indexOf('id="services"') < html.indexOf('<section id="about"'));
+  assert.ok(
+    html.indexOf('id="services"') < html.indexOf('<section id="about"'),
+  );
   assert.match(html, /<section id="about"/);
   assert.doesNotMatch(html, /href="#(?:media|approach|experience)"/);
   assert.match(html, /loading="lazy"/);
@@ -152,15 +156,17 @@ test("the public profile keeps schedule and sessions without reviews", () => {
     html,
     /Booking information|MEET YOUR COACH|WAYS TO TRAIN|ATHLETE EXPERIENCES|Good to know|id="questions"/,
   );
-  assert.ok(!html.includes(content.faqs[0].question));
-  assert.ok(!page({ ownerPreview: true }).includes(content.faqs[0].answer));
+  assert.ok(!html.includes(retiredContent.faqs[0].question));
+  assert.ok(
+    !page({ ownerPreview: true }).includes(retiredContent.faqs[0].answer),
+  );
   const editor = page({ ownerPreview: true, onEdit: () => {} });
   assert.match(editor, /data-edit-field="introduction"/);
   assert.doesNotMatch(editor, /data-edit-field="(?:approach|experience|faqs)"/);
   for (const text of [
-    content.approach,
-    content.experience,
-    content.faqs[0].question,
+    retiredContent.approach,
+    retiredContent.experience,
+    retiredContent.faqs[0].question,
   ]) {
     assert.ok(!editor.includes(text));
   }
@@ -170,7 +176,11 @@ test("the public profile keeps schedule and sessions without reviews", () => {
 
 test("gym and event cards keep distinct destination links and published covers", () => {
   const startsAt = "2026-12-29T16:00:00Z";
-  const cover = { url: "/images/default-activity-preview.webp", width: 1200, height: 800 };
+  const cover = {
+    url: "/images/default-activity-preview.webp",
+    width: 1200,
+    height: 800,
+  };
   const html = page({
     gymSchedule: {
       status: "ready",
@@ -205,11 +215,21 @@ test("gym and event cards keep distinct destination links and published covers",
       })),
     },
   });
-  const gymSection = html.slice(html.indexOf('id="gym-schedule"'), html.indexOf('id="groups"'));
-  const eventSection = html.slice(html.indexOf('id="groups"'), html.indexOf('id="services"'));
+  const gymSection = html.slice(
+    html.indexOf('id="gym-schedule"'),
+    html.indexOf('id="groups"'),
+  );
+  const eventSection = html.slice(
+    html.indexOf('id="groups"'),
+    html.indexOf('id="services"'),
+  );
   assert.match(html, /id="groups"[\s\S]*?<\/section><section id="services"/);
   for (const section of [gymSection, eventSection]) {
-    assert.equal((section.match(/class="explore-card profile-activity-card"/g) ?? []).length, 2);
+    assert.equal(
+      (section.match(/class="explore-card profile-activity-card"/g) ?? [])
+        .length,
+      2,
+    );
     assert.ok(section.includes(cover.url));
   }
   for (const id of ["east", "canal"]) {
@@ -239,8 +259,8 @@ test("the public profile and Saved preview show the complete setup description o
     assert.equal(html.split(bio).length, 2);
     for (const previous of [
       content.introduction,
-      content.approach,
-      content.experience,
+      retiredContent.approach,
+      retiredContent.experience,
     ]) {
       assert.ok(!html.includes(previous), previous);
     }
@@ -252,8 +272,8 @@ test("the public profile and Saved preview show the complete setup description o
     onEdit: () => {},
   });
   assert.ok(editing.includes(content.introduction));
-  assert.ok(!editing.includes(content.approach));
-  assert.ok(!editing.includes(content.experience));
+  assert.ok(!editing.includes(retiredContent.approach));
+  assert.ok(!editing.includes(retiredContent.experience));
   assert.equal(
     publicWebsiteIdentity(state.coach, website, null).description,
     bio.slice(0, 220),

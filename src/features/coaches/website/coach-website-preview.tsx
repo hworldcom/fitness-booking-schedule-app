@@ -75,9 +75,7 @@ export function CoachWebsitePreview({
             onError={() => setFailedBanner(bannerUrl)}
           />
         ) : (
-          <span>
-            {bannerUrl ? "Banner unavailable" : "Your coaching. Your approach."}
-          </span>
+          <span>{bannerUrl ? "Banner unavailable" : "No banner added"}</span>
         )}
       </div>
       <div className="website-preview-content">
@@ -146,19 +144,6 @@ export function CoachWebsitePreview({
             <h3>About your coach</h3>
             <p>{coach.bio}</p>
           </section>
-          {content.approach && (
-            <section>
-              <h3>My approach</h3>
-              <p>{content.approach}</p>
-            </section>
-          )}
-          {content.experience && (
-            <section>
-              <h3>Experience &amp; qualifications</h3>
-              <p>{content.experience}</p>
-              <small>Coach-provided information.</small>
-            </section>
-          )}
           {!!locations.length && (
             <section>
               <h3>Where we train</h3>
@@ -170,17 +155,6 @@ export function CoachWebsitePreview({
                     <small>Primary training location</small>
                   )}
                 </div>
-              ))}
-            </section>
-          )}
-          {!!content.faqs.length && (
-            <section>
-              <h3>Good to know</h3>
-              {content.faqs.map((faq, index) => (
-                <details key={index}>
-                  <summary>{faq.question}</summary>
-                  <p>{faq.answer}</p>
-                </details>
               ))}
             </section>
           )}
