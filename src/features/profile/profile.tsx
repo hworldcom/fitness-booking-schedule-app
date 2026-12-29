@@ -187,15 +187,6 @@ export function coachAccountEntry(
   status: CoachAccessProjection["status"],
 ): CoachAccountEntryContent | null {
   switch (status) {
-    case "approved":
-    case "demo":
-      return Object.freeze({
-        title: "Coach workspace",
-        description:
-          "Manage your approved coach profile, athlete sessions and published availability.",
-        href: "/coach",
-        action: "Open coach workspace",
-      });
     case "suspended":
       return Object.freeze({
         title: "Coach access suspended",
@@ -220,6 +211,8 @@ export function coachAccountEntry(
         href: "/profile/coach",
         action: "Open coach application",
       });
+    case "approved":
+    case "demo":
     case "not-applied":
       return null;
   }
