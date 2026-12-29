@@ -81,7 +81,6 @@ test("the exact opt-in is limited to UAT or a same-port loopback pair", () => {
 
 test("discovery holds Explore and its public media while excluding personal credentials", () => {
   for (const path of [
-    "/explore?format=group&format=event",
     "/explore/communities?host=gym",
     "/images/default-event-sky.webp",
     "/icon.svg",
@@ -119,14 +118,50 @@ test("discovery holds Explore and its public media while excluding personal cred
   }
 });
 
-test("the root opens Explore and browser pages preserve their exact canonical destination", () => {
-  const home = discoveryPilotResponse(request("/?format=event"), uat);
-  assert.equal(home?.status, 307);
-  assert.equal(
-    home.headers.get("location"),
-    "https://app-uat.movx.club/explore?format=event",
+test("the app root serves guest Explore and redirects older Explore URLs", () => {
+  const search = "?format=group&format=event&layout=map&pin=listing-1";
+  const home = discoveryPilotResponse(
+    request("/" + search, {
+      headers: {
+        cookie: "movx-test=present",
+        authorization: "Bearer synthetic",
+      },
+    }),
+    uat,
   );
+  assert.equal(home?.status, 200);
+  assert.equal(home.headers.get("location"), null);
+  assert.equal(
+    home.headers.get("x-middleware-rewrite"),
+    "https://app-uat.movx.club/explore" + search,
+  );
+  assert.equal(home.headers.has("x-middleware-request-cookie"), false);
+  assert.equal(home.headers.has("x-middleware-request-authorization"), false);
+  assert.equal(home.headers.has("set-cookie"), false);
 
+  const legacy = discoveryPilotResponse(request("/explore" + search), uat);
+  assert.equal(legacy?.status, 307);
+  assert.equal(
+    legacy.headers.get("location"),
+    "https://app-uat.movx.club/" + search,
+  );
+  assert.equal(
+    discoveryPilotResponse(
+      request("/", { headers: { host: "uat.movx.club" } }),
+      uat,
+    ),
+    null,
+  );
+  assert.equal(
+    discoveryPilotResponse(request("/"), {
+      ...uat,
+      MOVX_DISCOVERY_PILOT_ORIGIN: undefined,
+    })?.status,
+    404,
+  );
+});
+
+test("browser pages preserve their exact canonical destination", () => {
   for (const path of [
     "/gyms/test-gym/classes/test-class",
     "/events/group-0123456789abcdef0123456789abcdef",

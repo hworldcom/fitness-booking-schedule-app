@@ -14,6 +14,10 @@ export const explorePaths = {
   activities: "/explore",
   communities: "/explore/communities",
 } as const;
+export const discoveryExplorePaths = {
+  ...explorePaths,
+  activities: "/",
+} as const;
 export const exploreGroupActivitiesHref = "/explore?format=group&format=event";
 export const exploreFormats = {
   private: "Private classes",
@@ -31,6 +35,7 @@ export const exploreCalendarDays = 84;
 export const exploreListPageSize = 25;
 
 export type ExploreSection = keyof typeof explorePaths;
+export type ExplorePaths = Readonly<Record<ExploreSection, string>>;
 export type ExploreFormat = keyof typeof exploreFormats;
 export type ExploreHost = keyof typeof exploreHosts;
 export type ExploreQuery = Record<string, string | string[] | undefined>;
@@ -176,15 +181,20 @@ export function exploreParams(filters: ExploreFilters) {
   return params;
 }
 
-export function exploreHref(section: ExploreSection, filters: ExploreFilters) {
+export function exploreHref(
+  section: ExploreSection,
+  filters: ExploreFilters,
+  paths: ExplorePaths = explorePaths,
+) {
   const params = exploreParams(filters);
-  return `${explorePaths[section]}${params.size ? `?${params}` : ""}`;
+  return `${paths[section]}${params.size ? `?${params}` : ""}`;
 }
 
 export function canonicalExploreHref(
   section: ExploreSection,
   filters: ExploreFilters,
   search: ExploreQuery,
+  paths: ExplorePaths = explorePaths,
 ) {
   const expected = exploreParams(filters);
   if (typeof search.pin === "string" && /^[\w-]{1,120}$/.test(search.pin)) {
@@ -199,10 +209,14 @@ export function canonicalExploreHref(
   actual.sort();
   return expected.toString() === actual.toString()
     ? null
-    : `${explorePaths[section]}${target ? `?${target}` : ""}`;
+    : `${paths[section]}${target ? `?${target}` : ""}`;
 }
 
-export function legacyCoachExploreHref(search: ExploreQuery, today: string) {
+export function legacyCoachExploreHref(
+  search: ExploreQuery,
+  today: string,
+  paths: ExplorePaths = explorePaths,
+) {
   if (!legacyKeys.some((key) => search[key] !== undefined)) return null;
 
   const section = ["date", "format", "sessionType", "min", "max"].some(
@@ -226,6 +240,7 @@ export function legacyCoachExploreHref(search: ExploreQuery, today: string) {
     section,
     exploreFilters(translated, section, today),
     search,
+    paths,
   );
 }
 

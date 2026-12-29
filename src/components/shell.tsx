@@ -39,6 +39,7 @@ import {
   COACH_GET_STARTED_HREF,
 } from "@/domain/coach-workspace";
 import { HOW_IT_WORKS_PATH } from "@/domain/public-guides";
+import { discoveryExplorePaths, explorePaths } from "@/explore/contracts";
 import { CoachActivityCreateMenu } from "./booking-site-first-session";
 import {
   mobileNavigationForActor,
@@ -139,7 +140,11 @@ export function Shell({
   children: ReactNode;
   discoveryApplicationOrigin?: string;
 }) {
-  const path = usePathname();
+  const pathname = usePathname();
+  const path =
+    discoveryApplicationOrigin && pathname === discoveryExplorePaths.activities
+      ? explorePaths.activities
+      : pathname;
   if (path === COACH_APPOINTMENT_TYPES_HREF) return children;
   return (
     <WorkspaceShell
@@ -335,6 +340,7 @@ function WorkspaceShell({
             pathname={path}
             messageBadge={messageBadge}
             homeHref={discoveryApplicationOrigin}
+            discovery={Boolean(discoveryApplicationOrigin)}
           />
         ) : (
           <header className="topbar authenticated-topbar">
