@@ -171,7 +171,7 @@ try {
   ]);
   for (const script of unavailable
     ? ["build", "test:e2e"]
-    : ["lint", "typecheck", "format:check", "build", "test:e2e"]) {
+    : ["lint", "typecheck", "build", "test:e2e"]) {
     try {
       const fd = openSync(
         path.join(output, script.replace(":", "-") + ".log"),

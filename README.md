@@ -357,6 +357,8 @@ The local stack uses port `55322`. `db:migrate` checks the existing ledger and a
 
 ## Checks
 
+Run `npm run format:check` separately from the browser checks. It remains required even if a browser run succeeds. Lint and type checking exclude only the root evidence directories `work`, `tmp`, `temp`, `test-results`, `playwright-report`, `blob-report` and `coverage` in addition to the existing generated-file exclusions. Keep maintained source, scripts, tests and configuration outside those directories.
+
 ```sh
 npm test
 npm run test:auth
