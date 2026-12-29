@@ -13,7 +13,7 @@ import {
   eventHref,
   registrationStatus,
 } from "@/features/events/event-contract";
-import { coachEventHref, ownerPageHref } from "./contract";
+import { coachEventHref, ownerPageHref } from "@/events/owner-form";
 import type { CoachEventContext } from "@/events/contracts";
 import { CoachEventDecisionForm } from "./forms";
 import "@/features/events/events.css";

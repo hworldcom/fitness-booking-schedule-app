@@ -4,7 +4,7 @@ import {
 } from "@/server/group-sessions/event-photo-service";
 import { ActivityDetail } from "@/features/activities/activity-detail";
 import { ActivityPhotoGallery } from "@/features/event-photos/gallery";
-import { DEFAULT_APPOINTMENT_COVER } from "@/features/session-types/activity-cover";
+import { DEFAULT_APPOINTMENT_COVER } from "@/components/activities/activity-cover";
 import { publicSessionCatalog } from "@/server/coaches/typed-session-service";
 import { TypeFirstBooking } from "@/features/session-types/public-booking";
 import Link from "next/link";
@@ -22,6 +22,7 @@ import { currentPublicCoachMedia } from "@/server/coaches/media-service";
 import { publicPrivateScheduleSummary } from "@/server/coaches/private-schedule-summary-service";
 import { PrivateScheduleAccess } from "@/features/coaches/private-schedule-access";
 import "@/features/coaches/public-schedule.css";
+import "@/features/activities/discovery-cards.css";
 import "@/features/coaches/website/coach-media.css";
 import { calendarDate } from "@/domain/coach-calendar";
 import { coachRedirectHref } from "@/domain/coach-public-url";

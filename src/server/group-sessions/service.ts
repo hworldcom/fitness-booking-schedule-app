@@ -1,10 +1,14 @@
 import "server-only";
+import { isCoachPublicSlug } from "@/domain/coaches";
 import {
+  type GroupCursor,
   parseGroupSessionCommand,
   parsePublicGroupQuery,
 } from "@/domain/group-sessions";
+import { authorizedActorScope } from "@/server/authorization/contracts";
 import { withAuthorizedActor } from "@/server/authorization/service";
 import {
+  type PublicGroupRead,
   groupSessionCommandRecord,
   publicGroupSeriesDatesRecord,
   publicGroupSessionRecord,
@@ -49,6 +53,40 @@ export async function publicGroupSessions(
   } catch {
     return { status: "unavailable" as const };
   }
+}
+
+// Older databases paginate the directory. All pages must describe the same audience.
+export function createCoachEventReader(
+  slug: string,
+  { authorize, read } = {
+    authorize: withAuthorizedActor,
+    read: publicGroupSessionRecord,
+  },
+) {
+  let audience: string | undefined;
+  return async (after: GroupCursor | null) => {
+    if (!isCoachPublicSlug(slug)) return null;
+    const query: PublicGroupRead = after
+      ? { action: "list", args: { after } }
+      : { action: "website", slug };
+    const result = await authorize(
+      async (tx, actor) => {
+        const scope = authorizedActorScope(actor);
+        if (audience !== undefined && audience !== scope) return null;
+        audience = scope;
+        return read(query, tx);
+      },
+      { rethrow: () => true },
+    );
+    if (result.status === "unavailable") return null;
+    if (result.status !== "authorized") {
+      if (audience !== undefined && audience !== "guest") return null;
+      audience = "guest";
+    }
+    const page =
+      result.status === "authorized" ? result.value : await read(query);
+    return page && "items" in page ? page : null;
+  };
 }
 
 export async function publicGroupSeriesDates(slug: string, community: boolean) {

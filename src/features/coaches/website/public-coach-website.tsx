@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { ProfileActivityCard } from "@/features/activities/profile-activity-card";
-import { EventCardCover } from "@/features/events/event-card-cover";
+import { ProfileActivityCard } from "@/components/activities/profile-activity-card";
+import { EventCardCover } from "@/components/activities/event-card-cover";
 import {
   DEFAULT_APPOINTMENT_COVER,
   DEFAULT_EVENT_COVER,
-} from "@/features/session-types/activity-cover";
+} from "@/components/activities/activity-cover";
 import {
   ProfileEditRegion,
   type ProfileEditField,

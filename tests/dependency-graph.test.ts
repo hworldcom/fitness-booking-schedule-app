@@ -302,21 +302,28 @@ test("declared Server Actions stop the client walk without exempting their own d
   );
 });
 
-test("availability action parser dependency is scoped; page-to-UI composition remains valid", () => {
-  const source = `import '@/features/coaches/model';`;
-  assert.ok(
-    check({
-      "src/app/coach/availability-actions.ts": source,
-      "src/features/coaches/model.ts": "export {};",
-    }).some((error) => error.startsWith("[reverse]")),
-  );
-  assert.deepEqual(
-    check({
-      "src/app/page.tsx": source,
-      "src/features/coaches/model.ts": "export {};",
-    }),
-    [],
-  );
+test("all declared actions reject UI dependencies while pages can compose features", () => {
+  for (const action of [
+    "src/app/coach/availability-actions.ts",
+    "src/app/coach/events/actions.ts",
+    "src/app/new/submit.ts",
+  ]) {
+    for (const edge of [
+      "import '@/features/coaches/model';",
+      "import type { Draft } from '@/features/coaches/model';",
+    ]) {
+      const sources = {
+        "src/features/coaches/model.ts": "export type Draft = string;",
+      };
+      assert.ok(
+        check({ ...sources, [action]: `'use server'; ${edge}` }).some((error) =>
+          error.startsWith("[reverse]"),
+        ),
+        action,
+      );
+      assert.deepEqual(check({ ...sources, "src/app/page.tsx": edge }), []);
+    }
+  }
 });
 
 test("unresolved code and nonliteral loads are visible, while frontend assets are not code edges", () => {

@@ -15,7 +15,7 @@ import {
   type ManagedGymAppointment,
 } from "@/domain/gym-workspace";
 import { AVAILABILITY_DAYS } from "@/features/coaches/availability-editor-model";
-import { DEFAULT_APPOINTMENT_COVER } from "@/features/session-types/activity-cover";
+import { DEFAULT_APPOINTMENT_COVER } from "@/components/activities/activity-cover";
 import { SessionCreationPreview } from "@/features/session-types/session-creation-layout";
 import "@/features/session-types/private-session-sections.css";
 import { ActivityCoverControl, ActivityGalleryControls } from "@/features/event-photos/activity-rail";

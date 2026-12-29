@@ -98,12 +98,12 @@ test("guest opens a coach profile without fabricated availability", async ({
   await expect(
     page.getByRole("heading", { name: "Sam Lee", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Muay Thai", { exact: true })).toBeVisible();
   await expect(
-    page
-      .locator(".coach-website-facts")
-      .getByRole("link", { name: /Northside Combat/ }),
-  ).toBeVisible();
+    page.getByRole("link", { name: "View schedule", exact: true }),
+  ).toHaveAttribute("href", "#private-schedule");
+  await expect(
+    page.getByRole("link", { name: /Near Amerika-Gedenkbibliothek/ }),
+  ).toHaveAttribute("href", "#locations");
   await expect(
     page
       .getByRole("region", { name: "Training locations" })
@@ -169,13 +169,10 @@ test("guest opens a coach profile without fabricated availability", async ({
   await expect(
     schedule.getByRole("button", { name: /request|book/i }),
   ).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: "Sign in to view schedule" }),
-  ).toHaveAttribute("href", /\/sign-in\?returnTo=/);
   await expect(page.getByText(/not live tracking/)).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Back to coaches" }),
-  ).toHaveAttribute("href", "/explore");
+    page.getByRole("link", { name: "Back to communities" }),
+  ).toHaveAttribute("href", "/explore/communities");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

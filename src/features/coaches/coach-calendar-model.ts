@@ -1,6 +1,6 @@
 import type { ActorSnapshot } from "@/auth/actor-contracts";
 import type { AuthSessionSnapshot } from "@/auth/contracts";
-import { coachEventHref } from "@/features/coach-events/contract";
+import { coachEventHref } from "@/events/owner-form";
 import type { CalendarItem } from "@/domain/coach-calendar";
 import type { CoachCalendarData } from "@/calendar/contracts";
 export function calendarActorAccess(

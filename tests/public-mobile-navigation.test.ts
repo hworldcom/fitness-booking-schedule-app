@@ -5,8 +5,8 @@ import {
   isPublicBrowsingPath,
   isPublicMarketplacePath,
   shouldRenderMobileNavigation,
-  mobileNavigationForActor,
-} from "@/components/shell";
+} from "@/components/shell-routes";
+import { mobileNavigationForActor } from "@/components/shell-navigation";
 
 const actor: Extract<ActorSnapshot, { status: "authorized" }> = {
   status: "authorized",
@@ -25,7 +25,7 @@ const browsing = [
   "/explore",
   "/explore/communities",
   "/gyms/e45f0141-16c0-4b79-aac0-f4ae94744034",
-  "/events",
+  "/gyms/berlin-boxing-2",
   "/events/fixture",
   "/how-it-works",
   "/privacy",
@@ -55,6 +55,10 @@ test("public shell keeps exact browsing and Auth route boundaries while mobile b
     "/coaches",
     "/coaches/fixture/edit",
     "/events/fixture/edit",
+    "/gyms/berlin-boxing-2/edit",
+    "/gyms/Bad_Slug",
+    "/gyms/not--a-slug",
+    "/gyms/00000000-0000-0000-0000-000000000000",
     "/privacy/other",
     "/explore-more",
     "/explore/communities/edit",
@@ -126,7 +130,7 @@ test("public bottom destinations retain the selected view without elevating ordi
       [
         "/coach/events",
         "/coach?view=schedule",
-        "/coach?view=bookings",
+        "/coach/session-types",
         "/coach/athletes",
         "/coach/marketing",
         "/coach/settings",
@@ -143,11 +147,11 @@ test("public bottom destinations retain the selected view without elevating ordi
           path,
           "coach",
         ).map((x) => x.href),
-        ["/sessions", "/my-communities"],
+        ["/sessions", "/my-communities", "/settings"],
       );
     assert.deepEqual(
       mobileNavigationForActor(actor, path, "athlete").map((x) => x.href),
-      ["/sessions", "/my-communities"],
+      ["/sessions", "/my-communities", "/settings"],
     );
   }
 });

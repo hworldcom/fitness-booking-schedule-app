@@ -12,7 +12,7 @@ import { requestEventPhotoSnapshot } from "@/features/event-photos/editor";
 import type { CoachBannerImage } from "@/domain/coach-website";
 import type { EventPhotoTarget } from "@/domain/event-photos";
 import { SessionActorBoundary } from "./actor-boundary";
-import { DEFAULT_APPOINTMENT_COVER } from "./activity-cover";
+import { DEFAULT_APPOINTMENT_COVER } from "@/components/activities/activity-cover";
 import {
   SessionCreationControls,
   SessionCreationDisclosure,

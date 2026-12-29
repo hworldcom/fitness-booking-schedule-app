@@ -3,10 +3,8 @@ import type { BookingSiteImportResult } from "@/domain/booking-site-import";
 import { currentCoachAccess } from "@/server/coaches/service";
 import { importCoachBookingSiteDetails } from "@/server/coaches/booking-site-import";
 import { boundedRequestBody } from "@/server/http/bounded-body";
-import {
-  searchLocationAddress,
-  type LocationAddressSearchResult,
-} from "@/server/location-address-search";
+import type { LocationAddressSearchResult } from "@/location/contracts";
+import { searchLocationAddress } from "@/server/location-address-search";
 
 export const runtime = "nodejs";
 

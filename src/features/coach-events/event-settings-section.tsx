@@ -5,7 +5,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Modal } from "@/components/ui";
 import { SessionCreationDisclosure } from "@/features/session-types/session-creation-layout";
-import type { DraftValues } from "./contract";
+import type { DraftValues } from "@/events/owner-form";
 import "@/features/session-types/private-session-sections.css";
 
 export function EventSettingsSection({

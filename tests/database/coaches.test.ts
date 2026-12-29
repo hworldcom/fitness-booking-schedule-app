@@ -18,12 +18,16 @@ import {
   upsertOwnedCoachProfileRecord,
 } from "@/server/db/coaches/repository";
 import { enrollApplicationProfile } from "@/server/db/identity/repository";
+import { saveFixtureContact } from "./coach-contact-fixture";
 
 const adminConnectionString = process.env.DATABASE_TEST_URL;
-if (!adminConnectionString) {
-  throw new Error(
-    "DATABASE_TEST_URL is required for database integration tests.",
-  );
+if (
+  !adminConnectionString ||
+  !/^postgresql:\/\/[^/]+@127\.0\.0\.1:55322\/mov427_[a-f0-9]{32}$/.test(
+    adminConnectionString,
+  )
+) {
+  throw new Error("Run the isolated current database suite.");
 }
 
 const runtimeUrl = new URL(adminConnectionString);
@@ -146,11 +150,10 @@ before(async () => {
   assert.ok(second);
   firstActor = actorFromRecord(firstAuthUserId, first);
   secondActor = actorFromRecord(secondAuthUserId, second);
-  await withActorDatabaseContext(firstActor, submitOwnedCoachApplicationRecord);
-  await withActorDatabaseContext(
-    secondActor,
-    submitOwnedCoachApplicationRecord,
-  );
+  for (const actor of [firstActor, secondActor]) {
+    await withActorDatabaseContext(actor, submitOwnedCoachApplicationRecord);
+    await saveFixtureContact(actor);
+  }
   await withActorDatabaseContext(firstActor, (transaction) =>
     upsertOwnedCoachProfileRecord(transaction, {
       ...gymProfile,

@@ -4,7 +4,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   coachAthleteHref,
-  coachAthleteStatusLabel,
   isCoachAthleteCursor,
   isCoachAthleteFilter,
   mergeCoachAthletes,
@@ -121,9 +120,10 @@ test("athlete rows keep history and external invitations after connection retire
       canDisconnect: false,
     },
   };
-  assert.equal(coachAthleteStatusLabel(pending), "Request received");
-  assert.doesNotMatch(render([pending]), /View request|Request received/);
-  assert.doesNotMatch(render([pending]), /Connect</);
+  assert.doesNotMatch(
+    render([pending]),
+    /View request|Request received|Connect</,
+  );
   const connected: CoachAthlete = {
     ...pending,
     status: "connected",

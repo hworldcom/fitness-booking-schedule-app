@@ -7,7 +7,7 @@ import {
 import {
   isPublicMarketplacePath,
   shouldRenderMobileNavigation,
-} from "@/components/shell";
+} from "@/components/shell-routes";
 
 const coach = {
   kind: "coach",

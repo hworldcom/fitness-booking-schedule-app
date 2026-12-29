@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { berlinLocalInput, berlinLocalInstant } from "@/domain/berlin-time";
 import {
-  berlinLocalInput,
-  berlinLocalInstant,
   euroCents,
   ownerEventId,
-  ownerIssueMessage,
   ownerPageCursor,
   ownerPageHref,
   parseOwnerForm,
-} from "@/features/coach-events/contract";
+} from "@/events/owner-form";
+import { ownerIssueMessage } from "@/features/coach-events/contract";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const scope = Array(3).fill(id).join(":");

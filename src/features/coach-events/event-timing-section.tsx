@@ -10,12 +10,8 @@ import {
   ActivityDateTimeField,
   SESSION_START_TIMES,
 } from "@/features/session-types/session-start-field";
-import {
-  berlinLocalInput,
-  berlinLocalInstant,
-  classScheduleRecurrence,
-  type DraftValues,
-} from "./contract";
+import { berlinLocalInput, berlinLocalInstant } from "@/domain/berlin-time";
+import { classScheduleRecurrence, type DraftValues } from "@/events/owner-form";
 import { EventSettingsSection } from "./event-settings-section";
 
 const timingFields = [

@@ -92,16 +92,6 @@ export function coachAthleteHref(athlete: CoachAthlete) {
     ? `/members/${athlete.profileId}`
     : "/coach/athletes";
 }
-export function coachAthleteStatusLabel(athlete: CoachAthlete) {
-  if (athlete.status === "connected") return "Connected";
-  if (athlete.status === "external") return "External athlete";
-  if (athlete.status === "pending")
-    return athlete.connection?.recipientProfileId ===
-      athlete.connection?.coachProfileId
-      ? "Request received"
-      : "Request sent";
-  return "Not connected";
-}
 export function mergeCoachAthletes<T extends CoachAthlete>(
   current: readonly T[],
   next: readonly T[],

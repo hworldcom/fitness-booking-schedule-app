@@ -16,7 +16,7 @@ export type PrivateScheduleSummary =
 export function legacyPrivateScheduleSummary(
   slots: readonly PublicCoachAvailabilitySlot[],
   databaseTime: string,
-): PrivateScheduleSummary {
+): Extract<PrivateScheduleSummary, { status: "ready" }> {
   const today = calendarDate(databaseTime);
   const eligible = publicScheduleSlots(slots, databaseTime);
   return privateScheduleSummary(

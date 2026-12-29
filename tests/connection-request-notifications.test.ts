@@ -24,7 +24,7 @@ const page = (item: object) => ({
   snapshotAt: at,
 });
 
-test("connection request notices whitelist private metadata and use the recipient's requests tab", () => {
+test("historical notices whitelist private metadata and open the recipient's current community page", () => {
   for (const recipientRole of ["coach", "athlete"] as const) {
     const parsed = parseNotificationPage(
       page({
@@ -40,8 +40,8 @@ test("connection request notices whitelist private metadata and use the recipien
     assert.equal(
       notificationHref(parsed.items[0]),
       recipientRole === "coach"
-        ? "/coach/athletes?section=requests"
-        : "/my-coaches?section=requests",
+        ? "/coach/athletes?section=members"
+        : "/my-communities",
     );
   }
 });

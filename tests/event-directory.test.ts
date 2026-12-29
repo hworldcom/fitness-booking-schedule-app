@@ -3,14 +3,13 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { GroupSession } from "@/domain/group-sessions";
-import { eventPageHref } from "@/events/queries";
+import { eventSearchParams } from "@/events/queries";
 import { compareEventCursors, parseEventDirectory } from "@/events/parsers";
-import { visibleEventCover } from "@/features/events/event-card-cover";
+import { visibleEventCover } from "@/components/activities/event-card-cover";
 import { EventTerms } from "@/features/events/event-ui";
 
 const id = (n: number) =>
   `93580000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const filters = { discipline: null, location: "", after: null };
 function session(n: number): GroupSession {
   return {
     id: id(n),
@@ -53,14 +52,17 @@ function session(n: number): GroupSession {
 }
 test("event view URLs preserve core filters/cursor and reject ambiguous queries", () => {
   const cursor = { at: session(20).startsAt, id: id(20) };
-  const href =
-    eventPageHref(
-      { ...filters, discipline: "Boxing", location: "A&B / Berlin" },
-      cursor,
-    ) + "&view=map";
-  const directory = parseEventDirectory(
-    Object.fromEntries(new URL(href, "http://localhost").searchParams),
-  );
+  const params = new URLSearchParams({
+    discipline: "Boxing",
+    location: "A&B / Berlin",
+    afterAt: cursor.at,
+    afterId: cursor.id,
+    view: "map",
+  });
+  const directory = parseEventDirectory(eventSearchParams(params));
+  assert.equal(directory?.filters.discipline, "Boxing");
+  params.append("view", "list");
+  assert.equal(parseEventDirectory(eventSearchParams(params)), null);
   assert.equal(directory?.view, "map");
   assert.equal(directory?.filters.location, "A&B / Berlin");
   assert.deepEqual(directory?.filters.after, cursor);

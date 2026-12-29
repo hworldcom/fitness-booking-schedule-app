@@ -1,3 +1,4 @@
+import { saveFixtureContact } from "./coach-contact-fixture";
 import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import postgres from "postgres";
@@ -119,6 +120,7 @@ before(async () => {
   other = actorFromRecord(otherAuthUserId, otherRecord);
 
   await withActorDatabaseContext(owner, submitOwnedCoachApplicationRecord);
+  await saveFixtureContact(owner);
   const draft: CoachProfileInput = Object.freeze({
     displayName: "Profile Image Owner",
     bio: "Private boxing coaching with deliberate practice and clear feedback for every developing athlete.",

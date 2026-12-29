@@ -55,13 +55,9 @@ export async function rehearseExternalClients({
     ],
   );
   await page.goto(base + "/coach/athletes");
-  const athleteActions = page.locator(".coach-connections-heading-actions");
   await expect(
-    athleteActions.getByRole("button", {
-      name: "Refresh connections",
-      exact: true,
-    }),
-  ).toHaveCount(0);
+    page.getByRole("heading", { name: "Customers", exact: true }),
+  ).toBeVisible();
   await page.goto(base + "/coach/athletes/external");
   await expect(
     page.getByRole("heading", { name: "External customers", exact: true }),
@@ -610,7 +606,7 @@ export async function rehearseExternalClients({
     )[0].linked_profile_id,
     null,
   );
-  await newPage.goto(base + "/my-coaches");
+  await newPage.goto(base + "/my-communities");
   const reminder = newPage.getByRole("complementary", {
     name: "Coach invitation",
     exact: true,
@@ -618,7 +614,7 @@ export async function rehearseExternalClients({
   for (const width of [1440, 430, 375, 320]) {
     await newPage.setViewportSize({ width, height: 1000 });
     await expect(reminder).toContainText(
-      coach.name + " invited you to connect",
+      coach.name + " invited you to access your sessions",
     );
     const review = reminder.getByRole("link", {
       name: "Review invitation",
@@ -654,16 +650,17 @@ export async function rehearseExternalClients({
     newPage.getByRole("heading", { name: "Invitation accepted", exact: true }),
   ).toBeVisible();
   await newPage
-    .getByRole("link", { name: "View My coaches", exact: true })
+    .getByRole("link", { name: "View bookings", exact: true })
     .click();
-  await expect(newPage).toHaveURL(base + "/my-coaches");
-  await expect(reminder).toHaveCount(0);
+  await expect(newPage).toHaveURL(base + "/sessions");
   await expect(
-    newPage.getByRole("article", {
-      name: coach.name + " · Connected",
-      exact: true,
-    }),
+    newPage.locator(`#athlete-booking-${freshBooking.value.bookingId}`),
+  ).toContainText(coach.name);
+  await newPage.goto(base + "/my-communities");
+  await expect(
+    newPage.getByRole("heading", { name: "Communities", exact: true }),
   ).toBeVisible();
+  await expect(reminder).toHaveCount(0);
   const [freshAccount] =
     await database`select p.id,p.display_name from app.profiles p join auth.users u on u.id=p.auth_user_id where u.email=${freshEmail}`;
   assert.equal(freshAccount.display_name, "My chosen name");
@@ -675,7 +672,7 @@ export async function rehearseExternalClients({
   );
   await newContext.close();
   pass(
-    "new recipient registers/verifies, resumes pending invitation from My coaches at 1440/430/375/320 with keyboard, explicitly accepts and sees the connected coach on the previously visited page without profile overwrite",
+    "new recipient registers, reviews the invitation from Communities at 1440/430/375/320 with the keyboard, explicitly accepts and sees the shared booking without profile overwrite",
   );
   await page.setViewportSize({ width: 1440, height: 1000 });
 }

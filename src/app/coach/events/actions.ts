@@ -7,7 +7,7 @@ import {
   parseOwnerForm,
   submittedDraftValues,
   type DraftFormState,
-} from "@/features/coach-events/contract";
+} from "@/events/owner-form";
 import { submitGroupDraft } from "@/server/group-sessions/direct-submission";
 import {
   ownedGroupEvent,
@@ -40,7 +40,9 @@ export async function saveCoachEventDraftAction(
     return { issue: "invalid" };
   if (!(form instanceof FormData)) return { issue: "invalid" };
   const photoStage = form.get("photoStage") === "yes";
-  const resumed = !!previous.pending || (photoStage && form.get("resumePhotoStage") === "yes");
+  const resumed =
+    !!previous.pending ||
+    (photoStage && form.get("resumePhotoStage") === "yes");
   form.delete("photoStage");
   form.delete("resumePhotoStage");
 
@@ -66,7 +68,11 @@ export async function saveCoachEventDraftAction(
   ) as Record<string, string>;
   form.delete("submission");
   const parsed = parseOwnerForm(form);
-  if (!parsed || parsed.command.action !== "save-draft" || (photoStage && parsed.command.args.expectedRevision !== null))
+  if (
+    !parsed ||
+    parsed.command.action !== "save-draft" ||
+    (photoStage && parsed.command.args.expectedRevision !== null)
+  )
     return { issue: "invalid", values: submittedDraftValues(form) };
   const result = await submitGroupDraft(
     parsed.command,
@@ -127,13 +133,14 @@ async function coachEventDecisionDestination(form: FormData): Promise<string> {
   return `${coachEventHref(parsed.command.args.id)}?issue=${issue}`;
 }
 
-
 export async function decideCoachEventAction(form: FormData): Promise<void> {
   redirect(await coachEventDecisionDestination(form));
 }
 
 export async function publishCoachActivityWithPhotos(
-  id: string, scope: string, revision: number,
+  id: string,
+  scope: string,
+  revision: number,
 ): Promise<string> {
   const form = new FormData();
   form.set("intent", "publish");

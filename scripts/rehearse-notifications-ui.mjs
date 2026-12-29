@@ -564,8 +564,8 @@ try {
         await expect(link).toHaveAttribute(
           "href",
           recipientRole === "coach"
-            ? "/coach/athletes?section=requests"
-            : "/my-coaches?section=requests",
+            ? "/coach/athletes?section=members"
+            : "/my-communities",
         );
         await expect(link).toContainText("They sent you a connection request.");
         await expect(bell()).toHaveAttribute(

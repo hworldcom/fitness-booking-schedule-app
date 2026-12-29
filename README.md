@@ -342,6 +342,8 @@ Project creation, domain assignment, hosted migrations and Auth redirect configu
 
 ## Database operations
 
+For isolated current SQL checks, run `npm run test:db` with the local Supabase stack and restricted login available. It creates and removes its own databases. Use `npm run test:db -- --list` to locate dedicated migration replays and read the [database guide](supabase/README.md#local-development-and-database-tests) first. No reset of an existing database is needed.
+
 ```sh
 npm run db:start
 npm run db:migrate -- --check
@@ -357,6 +359,8 @@ The local stack uses port `55322`. `db:migrate` checks the existing ledger and a
 
 ## Checks
 
+Run `npm run format:check` separately from the browser checks. It remains required even if a browser run succeeds. Lint and type checking exclude only the root evidence directories `work`, `tmp`, `temp`, `test-results`, `playwright-report`, `blob-report` and `coverage` in addition to the existing generated-file exclusions. Keep maintained source, scripts, tests and configuration outside those directories.
+
 ```sh
 npm test
 npm run test:auth
@@ -365,16 +369,16 @@ npm run test:google-calendar-db
 npm run test:google-calendar-deletion-db
 npm run test:assistant-speech-access-db
 npm run test:google-calendar-ui
-npm run test:coach-availability
+node scripts/rehearse-availability-editor-ui.mjs
 npm run test:coach-availability-hosted -- --environment dev --check
-npm run test:coach-locations
-npm run test:coach-requests
+npm run test:coach-location-commands-db
+node scripts/rehearse-coach-schedule-tabs-ui.mjs
 npm run test:private-messages
 npm run test:group-discovery
 npm run test:coach-events-ui
 npm run test:coach-events-hosted -- --environment dev --check
-npm run test:client-requests
-npm run test:profile-images
+node scripts/rehearse-public-coach-schedule-ui.mjs --production
+npm run test:profile-images-compatibility
 npm run test:profile-storage
 npm run test:shared-coach-picture
 npm run test:coach-website-db
@@ -394,13 +398,13 @@ npm run test:e2e
 
 `node scripts/rehearse-athlete-coaches-database.mjs` validates the retained athlete coach projection in owned disposable `mov292_*` databases. `node --import tsx --conditions=react-server --test tests/server/athlete-coaches.test.ts` checks the compatibility parser and scope. The historical My coaches UI is retired and its old URL opens Communities.
 
-`node scripts/rehearse-coach-athletes-ui.mjs` checks Customers sections, search and paging, external identity, connection/request actions, exact unknown retries, protected contact drafts, account changes and coach booking-card cleanup at1440/375/320. It requires installed dependencies, Chrome and free3220; its owned source copy uses fictional Auth/services and sends no real invitation. `node scripts/rehearse-coach-athletes-database.mjs` separately validates the additive roster read with real restricted SQL in exact disposable fresh/upgrade databases on Docker55322, preserving retained rows/roles. Read [setup and SQL-before-UI recovery](supabase/README.md#runtime-authority) first. Focused tests are `node --import tsx --test tests/coach-athletes.test.ts tests/coach-athletes-navigation.test.ts`; full server/parser coverage is in `npm test`. `node scripts/rehearse-coach-customers-database.mjs` checks the expanded roster function in an isolated schema copy on the local Docker instance, including owner and dataset boundaries and legacy read compatibility.
+`node scripts/rehearse-coach-athletes-ui.mjs` checks Customers sections, search and paging, external identity, protected contact drafts, account changes and coach booking cards. Use `--community-only` for community approvals, following, legacy bookmarks and explicit invitation acceptance from Communities through the View bookings link. Both modes use fictional accounts and services at 1440, 375 and 320 px. They need installed dependencies, Chrome and port 3220. No invitations are sent. `node scripts/rehearse-coach-athletes-database.mjs` separately validates the additive roster read with real restricted SQL in exact disposable fresh/upgrade databases on Docker55322, preserving retained rows/roles. Read [setup and SQL-before-UI recovery](supabase/README.md#runtime-authority) first. Focused tests are `node --import tsx --test tests/coach-athletes.test.ts tests/coach-athletes-navigation.test.ts`; full server/parser coverage is in `npm test`. `node scripts/rehearse-coach-customers-database.mjs` checks the expanded roster function in an isolated schema copy on the local Docker instance, including owner and dataset boundaries and legacy read compatibility.
 
 `node --import tsx --test tests/refresh-controls.test.ts` checks contextual Google recovery and deduplicated visible-return reads (MOV-287). Normal reload toolbar buttons are removed across scheduling, connections, media, group registration and Calendar settings; existing capability rehearsals below check drafts, errors and same-submission recovery. `node scripts/rehearse-coach-schedule-tabs-ui.mjs --refresh-recovery` checks catalog return/drafts/retry and both connection-count roles with isolated Auth/service/API fixtures and free3196. Their shared browser visibility helper simulates returning to a tab; no new environment setting or database migration is needed.
 
 `node --import tsx --test tests/public-explore.test.ts tests/explore-device-location.test.ts tests/explore-discovery.test.ts tests/home-marketplace.test.ts` checks the current Explore URL contract, retired coach list redirects, explicit location requests and ephemeral location scope. The public browser matrix below also exercises old bookmarks, keyboard filter controls and public read recovery. Old browser-local coach favorites and Home or Work shortcuts have been retired. MovX uses Follow on public coach profiles. No database or environment changes are required.
 
-`npm run test:public-browser` builds a clean source copy and runs the full desktop/mobile public suite against a uniquely owned scratch database with all current migrations and the canonical seed. It requires Node24, locked dependencies, Chrome, the running local Supabase stack and its existing restricted test login, plus free port3101. The explicit [browser fixture](tests/fixtures/public-browser-directory.json) defines expected coach names, a portrait fallback and one temporary second venue only inside that scratch database. Public Auth configuration comes from loopback Supabase; guest checks create no accounts or retained sessions. The helper never migrates, resets or seeds retained data, removes its exact scratch target and verifies retained app/Auth/Storage hashes and role credentials. Private recovery/results and failure artifacts are under ignored `test-results/public-browser/<run-id>/`. Run sequentially with other database rehearsals and keep the normal app stopped during preservation checks. `npm run test:public-browser -- --unavailable` separately builds without database/Auth configuration and checks the unavailable-directory and public-story states; its matrix skips are intentional. Direct `test:e2e` expects an already configured production build and the matching isolated fixture; it must not target retained demo accounts as test data.
+`npm run test:public-browser` builds a clean source copy and runs the full desktop/mobile public suite against a uniquely owned scratch database with all current migrations and the canonical seed. It requires Node24, locked dependencies, Chrome, the running local Supabase stack and its existing restricted test login, plus free port3101. The explicit [browser fixture](tests/fixtures/public-browser-directory.json) defines expected coach names, a portrait fallback and one temporary second venue only inside that scratch database. Public Auth configuration comes from loopback Supabase; guest checks create no accounts or retained sessions. The helper never migrates, resets or seeds retained data, removes its exact scratch target and verifies retained app/Auth/Storage hashes and role credentials. Private recovery/results and failure artifacts are under ignored `test-results/public-browser/<run-id>/`. Run sequentially with other database rehearsals and keep the normal app stopped during preservation checks. `npm run test:public-browser -- --unavailable` separately builds without database/Auth configuration and checks guest profile access, unavailable listings and public navigation. Both modes need local Docker for retained-data checks. Direct `test:e2e` expects an already configured production build and the matching isolated fixture; it must not target retained demo accounts as test data.
 
 `npm run test:google-auth` checks current Google sign-in UI and installed-SDK PKCE transport in an owned temporary app with loopback fixtures, Chrome and ports3196/3197. It reads no populated environment files, uses no database or real account, and removes its exact app/listeners. Screenshots/results are under ignored `test-results/google-authentication/`. These checks do not prove real Google login or account linking; provider activation and live acceptance follow [Google setup](docs/google-auth-setup.md).
 
@@ -412,7 +416,7 @@ For source dependency checks, run `node --import tsx --test tests/boundaries.tes
 
 `test:coach-events-hosted -- --environment dev --check` verifies the confirmed hosted-dev project/runtime and CLI admin access without creating fixture accounts or application rows. The live version is `npm run test:coach-events-hosted -- --environment dev --run`: it requires the ignored hosted-dev configuration, a logged-in Supabase CLI, Node 24, Chrome and free localhost port 3143. It creates at most five exactly tagged temporary accounts, verifies admin-generated OTPs through real Auth without sending email, and runs the committed coach Events screens against the real restricted runtime. It never restores Docker or applies migrations. Exact fixture cleanup and protected non-test data fingerprints gate success; another administratively tagged rehearsal's rows are excluded from preservation comparisons and never restored or deleted. Cleanup failure retains a private UUID-only recovery manifest. Production, existing accounts and SMTP settings are outside the run.
 
-`npm run test:profile-storage` validates the DEV0292 image Storage boundary against the existing local Docker/Auth/Storage stack and the running app at `localhost:3100`. It uses three tagged temporary accounts authenticated through the current password gateway, verifies normalized private/public bytes, wrong-actor denial, request/booking/connection media and disconnect revocation, then checks desktop/phone rendering. It refuses hosted targets and leftover DEV0292 accounts, cleans its own test cohort, and checks original profile/coach/Storage row hashes. CLI credentials stay in memory; private UUID-only recovery manifests, results and screenshots are ignored under `test-results/dev0292-storage/`. This is local proof, not migration, restore, hosted rollout or deployment. The older `test:profile-images` script retains retired email-code UI assumptions and is not the DEV0292 validation command.
+`npm run test:profile-storage` validates the DEV0292 image Storage boundary against the existing local Docker/Auth/Storage stack and the running app at `localhost:3100`. It uses three tagged temporary accounts authenticated through the current password gateway, verifies normalized private/public bytes, wrong-actor denial, request/booking/connection media and disconnect revocation, then checks desktop/phone rendering. It refuses hosted targets and leftover DEV0292 accounts, cleans its own test cohort, and checks original profile/coach/Storage row hashes. CLI credentials stay in memory; private UUID-only recovery manifests, results and screenshots are ignored under `test-results/dev0292-storage/`. This is local proof, not migration, restore, hosted rollout or deployment. Use `npm run test:profile-images-compatibility` for isolated browser upload checks.
 
 `npm run test:shared-coach-picture` checks the [explicit shared-picture contract](docs/mvp-spec.md#profile-images) against the existing local Supabase stack. It builds an owned source copy on `localhost:3182`, uses exact tagged temporary accounts, checks real private/public Storage, replacement/removal/revocation and unchanged original records, then stops its server. It never resets, migrates or provisions retained accounts. Apply the repository migrations first; diagnostics are under the printed owned preview path and ignored `test-results/dev0382-shared-picture/`.
 
@@ -432,7 +436,13 @@ For Messages profile links, run `node scripts/rehearse-message-profile-links-dat
 
 The former `test:coach-connections` and `test:athlete-connections` browser journeys belong to the retired connection UI. Git revision `cf7790c8` retains their source and exact tagged-fixture cleanup code. The current [feature map](docs/architecture/feature-map.md#connections-and-reviews) lists supported workspace and compatibility checks.
 
-`test:auth`, `test:coach-availability`, `test:coach-locations`, `test:coach-requests` and `test:client-requests` require the configured Auth-enabled local stack and a running application on port 3100. The availability rehearsal creates an approved local coach with two reviewed gyms; verifies local assignment, explicit keep/move/remove, one request per save, inactive-location conflict recovery, actual occurrence venues and responsive keyboard use; then removes only its exact `dev0104-coach-*` local accounts. The location rehearsal requires the provisioned Daniel Park coach account; it exercises add/edit/conflict/primary/public/deactivation flows, captures responsive evidence and removes only its unreferenced `DEV0178 …` local locations afterward. The coach-request rehearsal also uses the provisioned Daniel account, creates isolated `dev0189-client-*` local identities and authorized requests, validates pagination, decisions, closure, history, keyboard and responsive behavior, then removes those identities and their exact scheduling records. The athlete-request rehearsal uses the provisioned Hoang and Daniel accounts plus one isolated competitor; it validates request persistence, withdrawal and retry, coach decline and retry, acceptance, closure, expiry, candidate privacy, confirmed-session continuity, keyboard use and responsive layout, then removes only its three fixed occurrences, related records and isolated competitor. Database checks require isolated local PostgreSQL. Playwright starts a production server on port 3101 and writes ignored evidence to `test-results/`.
+`npm run test:auth` needs the local Auth stack and an application on port 3100. Follow the [local setup and recovery instructions](supabase/README.md#local-development-and-database-tests). Use disposable fixtures for scheduling and profile checks. The old local scripts used the retired email-code login and some wrote to retained demo accounts.
+
+- Run `node scripts/rehearse-availability-editor-ui.mjs` on port 3137 for weekly hours, date overrides and save recovery.
+- Run `node scripts/rehearse-public-coach-schedule-ui.mjs --production` on port 3199 for athlete requests and retries. Run `node scripts/rehearse-coach-schedule-tabs-ui.mjs` on port 3196 for coach decisions and queue recovery. The latter also uses port 3220 for Customers.
+- Run `node scripts/rehearse-coach-profile-locations-ui.mjs` on port 3188 for the location list and map. The separate `npm run test:coach-location-commands-db` checks location writes in [disposable databases](supabase/README.md#runtime-authority).
+
+These browser fixtures require Chrome. They exercise the user interface with fictional services. The hosted checks and isolated database checks above have separate prerequisites.
 
 ## Application structure
 

@@ -24,8 +24,7 @@ function renderWorkspace(props: Parameters<typeof CoachAthletesWorkspace>[0]) {
   );
 }
 
-test("Customers keeps the default and legacy request keys and maps all directory sections", () => {
-  assert.equal(coachAthletesSection("requests"), "requests");
+test("Customers maps only active directory sections", () => {
   assert.equal(coachAthletesSection("members"), "members");
   assert.equal(coachAthletesSection("attendees"), "attendees");
   assert.equal(coachAthletesSection("followers"), "followers");
@@ -35,6 +34,7 @@ test("Customers keeps the default and legacy request keys and maps all directory
   for (const value of [
     undefined,
     "connected",
+    "requests",
     "unknown",
     ["requests", "requests"],
   ])

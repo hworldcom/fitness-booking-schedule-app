@@ -146,6 +146,7 @@ import {useState} from "react";
 import {AuthSessionProvider} from "@/auth/client/session-provider";
 import {ActorProvider} from "@/auth/client/actor-provider";
 import {AccountSettingsView} from "@/features/account/account-settings";
+import "@/features/account/google-calendar-connection.css";
 import {GoogleCalendarConnection} from "@/features/account/google-calendar-connection";
 export function Controls({notice}:{notice?:string}) {const [out,setOut]=useState(false);return <>
 <button onClick={()=>{document.documentElement.dataset.calendarFixtureSignedOut="true";setOut(true)}}>Sign out fixture</button>

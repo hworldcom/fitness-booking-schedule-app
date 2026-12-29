@@ -8,7 +8,7 @@ import {
   type CoachPublicGroups,
 } from "@/coaches/public-website";
 import { loadCoachPublicGroups } from "./public-website-groups";
-import { publicGroupSessions } from "@/server/group-sessions/service";
+import { createCoachEventReader } from "@/server/group-sessions/service";
 import { publicEventPresentations } from "@/server/group-sessions/banner-service";
 import { visibleActivityCover } from "@/server/group-sessions/event-photo-service";
 
@@ -53,18 +53,10 @@ export async function publicCoachWebsiteMetadata(
 export async function publicCoachWebsiteGroups(
   slug: string,
 ): Promise<CoachPublicGroups> {
-  const groups = await loadCoachPublicGroups(slug, async (after) => {
-    const result = await publicGroupSessions(
-      {
-        action: "list",
-        args: { after },
-      },
-      true,
-    );
-    return result.status === "ready" && "items" in result.value
-      ? result.value
-      : null;
-  });
+  const groups = await loadCoachPublicGroups(
+    slug,
+    createCoachEventReader(slug),
+  );
   if (groups.status === "unavailable" || !groups.sessions.length) return groups;
   const media = await publicEventPresentations(
     groups.sessions
@@ -75,13 +67,16 @@ export async function publicCoachWebsiteGroups(
     status: "ready",
     sessions: await Promise.all(
       groups.sessions.map(async (event) => {
-        const banner = media.status === "ready"
-          ? media.presentations.get(event.id)?.eventBanner
-          : null;
-        const cover = banner ?? (await visibleActivityCover(
-          { eventId: event.id },
-          event.audience === "community" ? "community" : "public",
-        ));
+        const banner =
+          media.status === "ready"
+            ? media.presentations.get(event.id)?.eventBanner
+            : null;
+        const cover =
+          banner ??
+          (await visibleActivityCover(
+            { eventId: event.id },
+            event.audience === "community" ? "community" : "public",
+          ));
         return { ...event, cover };
       }),
     ),

@@ -1,6 +1,6 @@
 import "server-only";
-export type LocationProviderFailure =
-  "configuration" | "quota" | "provider" | "response" | "cancelled";
+import type { LocationProviderFailure } from "@/location/contracts";
+
 export type LocationProviderJson =
   | { status: "ready"; value: unknown }
   | { status: "unavailable"; reason: LocationProviderFailure };

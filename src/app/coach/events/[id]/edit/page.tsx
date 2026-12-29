@@ -1,11 +1,8 @@
 import { redirect } from "next/navigation";
 import { signInHref } from "@/auth/return-to";
 import { isCoachGroupClass } from "@/domain/group-sessions";
-import {
-  coachEventHref,
-  draftValues,
-  ownerEventId,
-} from "@/features/coach-events/contract";
+import { coachEventHref, ownerEventId } from "@/events/owner-form";
+import { draftValues } from "@/features/coach-events/contract";
 import { CoachEventsAccess } from "@/features/coach-events/access";
 import { CoachEventDraftForm } from "@/features/coach-events/forms";
 import {

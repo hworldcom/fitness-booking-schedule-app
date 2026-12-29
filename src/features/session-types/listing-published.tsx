@@ -11,8 +11,8 @@ import {
   DEFAULT_CLASS_COVER,
   DEFAULT_COVER_SLOGAN,
   DEFAULT_EVENT_COVER,
-} from "./activity-cover";
-import "./activity-cover.css";
+} from "@/components/activities/activity-cover";
+import "@/components/activities/activity-cover.css";
 import "./listing-published.css";
 
 const defaultCovers = {

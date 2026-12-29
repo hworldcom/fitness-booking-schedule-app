@@ -44,6 +44,13 @@ export type GymApplicationInput = Omit<
   }>;
 
 export const gymCommunityPath = (id: string) => `/gyms/${id}`;
+export function isGymProfilePath(path: string) {
+  const prefix = "/gyms/";
+  if (!path.startsWith(prefix)) return false;
+  const id = path.slice(prefix.length);
+  return isCanonicalUuid(id) || isGymPublicSlug(id);
+}
+
 export function isGymPublicSlug(value: unknown): value is string {
   return (
     typeof value === "string" &&

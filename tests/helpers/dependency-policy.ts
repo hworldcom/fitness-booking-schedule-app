@@ -13,11 +13,14 @@ const neutralRoots = [
   "src/coaches",
   "src/training",
 ];
-const availabilityAction = "src/app/coach/availability-actions.ts";
 const key = (source: string, target: string, kind: string) =>
   `${source} -> ${target} (${kind})`;
-const reverseFeatureEdge = (source: string, target: string) =>
-  (within(source, "src/server") || source === availabilityAction) &&
+const reverseFeatureEdge = (
+  graph: DependencyGraph,
+  source: string,
+  target: string,
+) =>
+  (within(source, "src/server") || graph.get(source)?.serverAction === true) &&
   within(target, "src/features");
 const databasePackage = (name: string) =>
   name === "postgres" ||
@@ -45,7 +48,7 @@ export function dependencyViolations(
       !entry.reason.trim() ||
       !["runtime", "type"].includes(entry.kind) ||
       /[*?]/.test(entry.source + entry.target) ||
-      !reverseFeatureEdge(entry.source, entry.target)
+      !reverseFeatureEdge(graph, entry.source, entry.target)
     ) {
       violations.push(`[exception] Invalid exact edge/owner/rationale: ${id}`);
     }
@@ -98,7 +101,7 @@ export function dependencyViolations(
         );
       }
       if (!edge.target) continue;
-      if (reverseFeatureEdge(file, edge.target)) {
+      if (reverseFeatureEdge(graph, file, edge.target)) {
         const id = key(file, edge.target, edge.kind);
         if (allowed.has(id)) used.add(id);
         else violations.push(`[reverse] ${location} imports unapproved ${id}`);

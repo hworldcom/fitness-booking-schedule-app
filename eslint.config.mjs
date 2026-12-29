@@ -11,7 +11,13 @@ export default defineConfig([
     "out/**",
     "next-env.d.ts",
     "public/vendor/**",
+    "work/**",
+    "tmp/**",
+    "temp/**",
     "test-results/**",
+    "playwright-report/**",
+    "blob-report/**",
+    "coverage/**",
   ]),
   {
     files: ["src/domain/**/*.{ts,tsx}"],

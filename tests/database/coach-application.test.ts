@@ -1,3 +1,4 @@
+import { saveFixtureContact } from "./coach-contact-fixture";
 import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import postgres from "postgres";
@@ -170,6 +171,7 @@ test("submission is pending and isolated until an owner approves a complete draf
   assert.equal(submitted, "pending");
   assert.equal(repeated, "pending");
 
+  await saveFixtureContact(firstActor);
   firstCoachSlug = await withActorDatabaseContext(firstActor, (transaction) =>
     upsertOwnedCoachProfileRecord(transaction, hiddenCoachProfile),
   );
@@ -296,6 +298,13 @@ test("rejection can be resubmitted and suspension removes public coach authority
       submitOwnedCoachApplicationRecord,
     ),
     "pending",
+  );
+  await saveFixtureContact(secondActor);
+  await withActorDatabaseContext(secondActor, (tx) =>
+    upsertOwnedCoachProfileRecord(tx, {
+      ...hiddenCoachProfile,
+      displayName: "Other Owner",
+    }),
   );
   const [rejected] = await admin<{ status: string }[]>`
     select app.review_coach_application(

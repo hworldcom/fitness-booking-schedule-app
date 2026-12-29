@@ -22,8 +22,7 @@ import {
 import { gymClassPath } from "@/domain/gym-workspace";
 import { publicGymActivityRecords } from "@/server/db/communities/gym-repository";
 import { publicCoachDirectory } from "@/server/coaches/service";
-import { publicSessionCatalog } from "@/server/coaches/typed-session-service";
-import { publicPrivateScheduleSummary } from "@/server/coaches/private-schedule-summary-service";
+import { privateListings, type PrivateListing } from "./private-listings";
 import { publicEventDirectory } from "@/server/group-sessions/directory-service";
 import {
   visibleActivityCover,
@@ -254,35 +253,14 @@ async function coachActivities(
   return { items, unavailable: true };
 }
 
-async function privateActivity(
+function privateActivity(
   entry: CoachDirectoryEntry,
   filters: ExploreFilters,
   today: string,
+  { types, summary }: PrivateListing,
 ) {
   const community = communityCard(entry);
   const priceCents = entry.website?.startingRate?.amountCents ?? null;
-  if (
-    !matchesExplorePrice(priceCents, filters) ||
-    !matchesExploreItem(community, { ...filters, query: "" })
-  )
-    return null;
-  const catalog = await publicSessionCatalog(entry.coach.slug);
-  if (!catalog) return null;
-  const types = catalog.types.filter(
-    (type) => type.format === "private" && type.bookable && !type.archived,
-  );
-  if (catalog.enabled && (!types.length || !catalog.locations.length))
-    return null;
-  const referenceTime = new Date().toISOString();
-  const summary = await publicPrivateScheduleSummary(
-    entry.coach.slug,
-    catalog,
-    entry.todaySlots,
-    referenceTime,
-  );
-  if (!catalog.enabled && !entry.todaySlots.length) return null;
-  if (summary.status !== "ready")
-    throw new Error("Private schedule preview is unavailable.");
   const availableDates = summary.days.filter(
     ({ date, count }) =>
       count > 0 &&
@@ -310,7 +288,10 @@ async function privateActivity(
       .join(" "),
     href:
       dates[0]?.href ??
-      coachRedirectHref(community.href, { session, section: "private-schedule" }),
+      coachRedirectHref(community.href, {
+        session,
+        section: "private-schedule",
+      }),
     ...(session && { photoTarget: { eventId: session, appointment: "owned" } }),
     point: {
       ...community.point,
@@ -358,14 +339,20 @@ export async function publicExplore(
           left.id.localeCompare(right.id),
       );
     return {
-      items: await readInBatches(items.slice(0, filters.limit), async (item) => {
-        if (item.kind !== "gym") return item;
-        const gymId = item.id.slice("gym-".length);
-        const schedule = await publicGymActivities(gymId);
-        if (schedule.status !== "ready") return item;
-        const cover = await publicGymCommunityCover(gymId, schedule.activities);
-        return cover ? { ...item, cover: cover.url } : item;
-      }),
+      items: await readInBatches(
+        items.slice(0, filters.limit),
+        async (item) => {
+          if (item.kind !== "gym") return item;
+          const gymId = item.id.slice("gym-".length);
+          const schedule = await publicGymActivities(gymId);
+          if (schedule.status !== "ready") return item;
+          const cover = await publicGymCommunityCover(
+            gymId,
+            schedule.activities,
+          );
+          return cover ? { ...item, cover: cover.url } : item;
+        },
+      ),
       hasMore: items.length > filters.limit,
       unavailable: directory?.status === "unavailable" || gyms.unavailable,
     };
@@ -400,19 +387,18 @@ export async function publicExplore(
       : { items: [], unavailable: false },
     includePrivate ? directoryEntries() : null,
   ]);
-  const privateItems =
+  const candidates =
     directory?.status === "ready"
-      ? await readInBatches(directory.entries, async (entry) => {
-          try {
-            return {
-              item: await privateActivity(entry, filters, today),
-              unavailable: false,
-            };
-          } catch {
-            return { item: null, unavailable: true };
-          }
-        })
+      ? directory.entries.filter(
+          (entry) =>
+            matchesExplorePrice(
+              entry.website?.startingRate?.amountCents ?? null,
+              filters,
+            ) &&
+            matchesExploreItem(communityCard(entry), { ...filters, query: "" }),
+        )
       : [];
+  const privateItems = await privateListings(candidates);
   const items = new Map<string, ActivityWithPhotoTarget>();
   for (const page of groups) {
     for (const item of page.items) {
@@ -424,7 +410,12 @@ export async function publicExplore(
       items.set(item.id, { ...(previous ?? item), href: dates[0].href, dates });
     }
   }
-  for (const { item } of privateItems) if (item) items.set(item.id, item);
+  for (const entry of candidates) {
+    const listing = privateItems.listings.get(entry.coach.slug);
+    if (!listing) continue;
+    const item = privateActivity(entry, filters, today, listing);
+    if (item) items.set(item.id, item);
+  }
   for (const item of gymClasses.items) items.set(item.id, item);
   const sorted = [...items.values()].sort((a, b) => {
     const aDate = a.dates[0]?.date ?? "9999";
@@ -454,7 +445,7 @@ export async function publicExplore(
       groups.some((page) => page.unavailable) ||
       gymClasses.unavailable ||
       directory?.status === "unavailable" ||
-      privateItems.some((item) => item.unavailable),
+      privateItems.unavailable,
     privateDatesLimited:
       includePrivate &&
       filters.dates.some((date) => date > addCalendarDays(today, 6)),

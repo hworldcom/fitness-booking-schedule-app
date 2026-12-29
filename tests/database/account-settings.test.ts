@@ -211,6 +211,7 @@ test("private account names, reserved usernames and current chat presentation", 
       );
       await act(tx, coach);
       await tx`select app.submit_owned_coach_application()`;
+      await tx`select app.save_owned_coach_application_contact(0,'{"phoneNumber":"+493012345678","instagramUrl":null,"facebookUrl":null,"linkedinUrl":null}'::jsonb)`;
       await tx`select app.upsert_owned_coach_profile('Public Coaching Name','Focused private boxing practice with clear session preparation for every athlete.',array['Boxing'],'Europe/Berlin','hidden','40000000-0000-4000-8000-000000000001'::uuid,null,null,null,null,null)`;
       await tx.unsafe("reset role");
       await tx`select app.review_coach_application(${coach.id}::uuid,'pending','approved','DEV0295 fixture reviewed.','database-test','movx-identity-application-v1')`;

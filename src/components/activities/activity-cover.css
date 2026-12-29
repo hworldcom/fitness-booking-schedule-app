@@ -4,12 +4,19 @@
   display: grid;
   place-items: center;
   padding: 5%;
-  background: radial-gradient(ellipse, #21152abf, #21152a59 42%, transparent 76%);
+  background: radial-gradient(
+    ellipse,
+    #21152abf,
+    #21152a59 42%,
+    transparent 76%
+  );
   color: #fff;
   font-family: var(--font-display), sans-serif;
   text-align: center;
   text-wrap: balance;
-  text-shadow: 0 1px 3px #21152a, 0 2px 8px #21152a99;
+  text-shadow:
+    0 1px 3px #21152a,
+    0 2px 8px #21152a99;
   font-size: var(--activity-cover-slogan-size, clamp(18px, 3.2vw, 30px));
   font-weight: 800;
   line-height: 1.2;

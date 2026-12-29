@@ -4,8 +4,8 @@ import Image from "next/image";
 import { useState } from "react";
 import type { CoachBannerImage } from "@/domain/coach-website";
 import type { EventPhotos } from "@/domain/event-photos";
-import { DEFAULT_COVER_SLOGAN } from "@/features/session-types/activity-cover";
-import "@/features/session-types/activity-cover.css";
+import { DEFAULT_COVER_SLOGAN } from "@/components/activities/activity-cover";
+import "@/components/activities/activity-cover.css";
 
 export function ActivityPhotoGallery({
   title,

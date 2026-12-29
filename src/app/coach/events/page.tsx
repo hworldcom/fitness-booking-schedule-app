@@ -8,7 +8,7 @@ import {
   coachEventHref,
   ownerPageCursor,
   ownerPageHref,
-} from "@/features/coach-events/contract";
+} from "@/events/owner-form";
 import { CoachEventsAccess } from "@/features/coach-events/access";
 import {
   CoachEventsFrame,

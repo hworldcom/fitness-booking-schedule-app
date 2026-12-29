@@ -2,12 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- normalized public card variants already have bounded dimensions */
 import { useState } from "react";
 import type { CoachBannerImage } from "@/domain/coach-website";
-import {
-  DEFAULT_COVER_SLOGAN,
-  DEFAULT_EVENT_COVER,
-} from "@/features/session-types/activity-cover";
-import "@/features/session-types/activity-cover.css";
-import "@/features/event-photos/event-photos.css";
+import { DEFAULT_COVER_SLOGAN, DEFAULT_EVENT_COVER } from "./activity-cover";
 
 export function visibleEventCover(
   event: CoachBannerImage | null,
@@ -16,7 +11,9 @@ export function visibleEventCover(
   fallback: CoachBannerImage | null = null,
 ) {
   return (
-    [event, coach, fallback].find((image) => image && !failed.includes(image.url)) ?? null
+    [event, coach, fallback].find(
+      (image) => image && !failed.includes(image.url),
+    ) ?? null
   );
 }
 export function EventCardCover({

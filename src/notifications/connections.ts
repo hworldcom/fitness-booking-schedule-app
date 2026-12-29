@@ -1,6 +1,6 @@
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 import { coachAthletesHref } from "@/domain/coach-athletes-navigation";
-import { myCoachesHref } from "@/domain/my-coaches-navigation";
+import { MY_COMMUNITIES_PATH } from "@/domain/workspace-navigation";
 
 export type ConnectionRequestNotification = Readonly<{
   kind: "connection-request";
@@ -39,6 +39,6 @@ export function connectionRequestNotificationHref(
 ) {
   const value = parseConnectionRequestNotification(item);
   return value.recipientRole === "coach"
-    ? coachAthletesHref("requests")
-    : myCoachesHref("requests");
+    ? coachAthletesHref("members")
+    : MY_COMMUNITIES_PATH;
 }
