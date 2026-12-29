@@ -23,8 +23,8 @@ import {
   assistantLocationAddressPage,
   assistantLocationAddressTopic,
   assistantLocationAddressFollowupEvidence,
-  stageOneTools,
-} from "@/server/assistant/stage-one";
+} from "@/server/assistant/stage-one/intent";
+import { stageOneTools } from "@/server/assistant/stage-one";
 import { createAddressChoiceProof } from "@/server/assistant/location-address-choice";
 import {
   assistantCommandHttp,

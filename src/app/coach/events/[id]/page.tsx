@@ -5,9 +5,9 @@ import type { EventSearch } from "@/events/contracts";
 import {
   coachEventHref,
   ownerEventId,
-  ownerIssueMessage,
   ownerPageCursor,
-} from "@/features/coach-events/contract";
+} from "@/events/owner-form";
+import { ownerIssueMessage } from "@/features/coach-events/contract";
 import { CoachEventsAccess } from "@/features/coach-events/access";
 import {
   CoachEventDetail,

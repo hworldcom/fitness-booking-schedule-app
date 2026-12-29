@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
 import { Modal } from "@/components/ui";
-import { berlinLocalInstant } from "@/features/coach-events/contract";
+import { berlinLocalInstant } from "@/domain/berlin-time";
 
 const MINUTES = ["00", "15", "30", "45"];
 const HOURS = Array.from({ length: 24 }, (_, hour) =>

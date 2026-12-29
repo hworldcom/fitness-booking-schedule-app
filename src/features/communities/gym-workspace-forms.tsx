@@ -33,8 +33,12 @@ import {
   SessionCreationPreview,
 } from "@/features/session-types/session-creation-layout";
 import { ActivityDateTimeField } from "@/features/session-types/session-start-field";
-import { berlinLocalInstant } from "@/features/coach-events/contract";
-import { DEFAULT_APPOINTMENT_COVER, DEFAULT_CLASS_COVER, DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
+import { berlinLocalInstant } from "@/domain/berlin-time";
+import {
+  DEFAULT_APPOINTMENT_COVER,
+  DEFAULT_CLASS_COVER,
+  DEFAULT_EVENT_COVER,
+} from "@/components/activities/activity-cover";
 import {
   ActivityCoverControl,
   ActivityGalleryControls,

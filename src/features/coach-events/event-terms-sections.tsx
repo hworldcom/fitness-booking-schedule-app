@@ -3,7 +3,7 @@
 import { Tag, UsersRound } from "lucide-react";
 import { useState } from "react";
 import type { GroupPriceMode } from "@/domain/group-sessions";
-import { euroCents, type DraftValues } from "./contract";
+import { euroCents, type DraftValues } from "@/events/owner-form";
 import { EventSettingsSection } from "./event-settings-section";
 
 const paidOptions = [

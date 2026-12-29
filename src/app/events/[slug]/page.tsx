@@ -25,7 +25,10 @@ import {
   EventsUnavailable,
 } from "@/features/events/event-ui";
 import { ActivityPhotoGallery } from "@/features/event-photos/gallery";
-import { DEFAULT_CLASS_COVER, DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
+import {
+  DEFAULT_CLASS_COVER,
+  DEFAULT_EVENT_COVER,
+} from "@/components/activities/activity-cover";
 import { visibleEventPhotos } from "@/server/group-sessions/event-photo-service";
 import { ParticipationForm } from "@/features/events/participation-form";
 import { EventSeriesSchedule } from "@/features/events/series-schedule";

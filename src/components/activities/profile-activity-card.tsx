@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { CoachBannerImage } from "@/domain/coach-website";
-import { EventCardCover } from "@/features/events/event-card-cover";
+import { EventCardCover } from "./event-card-cover";
 
 export function ProfileActivityCard({
   href,

@@ -5,7 +5,7 @@ import { supabasePublicConfig } from "@/auth/config";
 import { gymCommunityPath, gymProfilePath } from "@/domain/gym-community";
 import { validCalendarDate } from "@/domain/group-recurrence";
 import { gymClassPath } from "@/domain/gym-workspace";
-import { ProfileActivityCard } from "@/features/activities/profile-activity-card";
+import { ProfileActivityCard } from "@/components/activities/profile-activity-card";
 import {
   PublicActivityTime,
   publicActivityPrice,
@@ -17,7 +17,7 @@ import {
   GymAppointmentCard,
   GymIdentity,
 } from "@/features/communities/gym-listing";
-import { DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
+import { DEFAULT_EVENT_COVER } from "@/components/activities/activity-cover";
 import { publicGymCommunity } from "@/server/communities/gym-service";
 import {
   publicGymActivities,

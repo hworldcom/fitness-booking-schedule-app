@@ -1,3 +1,4 @@
+import "@/features/account/google-calendar-connection.css";
 import { AccountSettings } from "@/features/account/account-settings";
 import { SchedulingAccess } from "@/features/account/scheduling-access";
 import { ProtectedAccessUnavailable } from "@/features/auth/protected-access";

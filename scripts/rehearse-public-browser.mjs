@@ -1,5 +1,6 @@
 // DEV0369: isolated current-source public browser validation; no retained seed or reset.
 import assert from "node:assert/strict";
+import { copyRehearsalSource } from "./lib/rehearsal-source.mjs";
 import { verifiedDatabaseFingerprints } from "./lib/database-fingerprints.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -8,7 +9,6 @@ import {
   readdirSync,
   openSync,
   closeSync,
-  statSync,
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -60,15 +60,6 @@ const roles = q(
   "postgres",
   "select md5(jsonb_agg(to_jsonb(r) order by oid)::text) from pg_authid r;",
 );
-const files = execFileSync(
-  "git",
-  ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-  { encoding: "utf8" },
-)
-  .split("\0")
-  .filter((n) => n && (!n.startsWith(".env") || n.endsWith(".example")))
-  // The index still lists tracked files deleted in the working tree.
-  .filter((file) => statSync(file, { throwIfNoEntry: false })?.isFile());
 const env = Object.fromEntries(
   Object.entries(process.env).filter(
     ([k]) =>
@@ -160,10 +151,7 @@ try {
       "PASS isolated current-chain canonical public fixture; retained data not seeded",
     );
   }
-  for (const file of files) {
-    await mkdir(path.dirname(path.join(scratch, file)), { recursive: true });
-    await cp(path.join(root, file), path.join(scratch, file));
-  }
+  await copyRehearsalSource(root, scratch);
   execFileSync("/bin/cp", [
     "-cR",
     path.join(root, "node_modules"),

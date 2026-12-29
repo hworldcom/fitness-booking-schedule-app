@@ -4,7 +4,7 @@ import {
 } from "@/server/group-sessions/event-photo-service";
 import { ActivityDetail } from "@/features/activities/activity-detail";
 import { ActivityPhotoGallery } from "@/features/event-photos/gallery";
-import { DEFAULT_APPOINTMENT_COVER } from "@/features/session-types/activity-cover";
+import { DEFAULT_APPOINTMENT_COVER } from "@/components/activities/activity-cover";
 import { publicSessionCatalog } from "@/server/coaches/typed-session-service";
 import { TypeFirstBooking } from "@/features/session-types/public-booking";
 import Link from "next/link";

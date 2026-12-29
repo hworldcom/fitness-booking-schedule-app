@@ -17,7 +17,7 @@ import { createServerClient } from "@supabase/ssr";
 import { chromium, expect as playwrightExpect } from "@playwright/test";
 import postgres from "postgres";
 import { hostedDevelopmentConfiguration } from "./lib/hosted-environment.mjs";
-import { berlinLocalInput } from "../src/features/coach-events/contract.ts";
+import { berlinLocalInput } from "../src/domain/berlin-time.ts";
 
 const args = process.argv.slice(2);
 assert.deepEqual(

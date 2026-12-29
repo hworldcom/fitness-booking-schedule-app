@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ActivityDetail } from "@/features/activities/activity-detail";
 import { ActivityPhotoGallery } from "@/features/event-photos/gallery";
-import { DEFAULT_APPOINTMENT_COVER } from "@/features/session-types/activity-cover";
+import { DEFAULT_APPOINTMENT_COVER } from "@/components/activities/activity-cover";
 import { visibleEventPhotos } from "@/server/group-sessions/event-photo-service";
 import { notFound } from "next/navigation";
 import { gymCommunityPath } from "@/domain/gym-community";

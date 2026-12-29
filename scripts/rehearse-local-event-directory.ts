@@ -9,7 +9,7 @@ import sharp from "sharp";
 import { localConnectionRehearsal } from "./lib/local-connection-rehearsal";
 import { parseLocalSupabaseStatus } from "./lib/local-coach-accounts";
 import { localDevelopmentProcessEnvironment } from "./lib/local-development";
-import { berlinLocalInstant } from "../src/features/coach-events/contract";
+import { berlinLocalInstant } from "../src/domain/berlin-time";
 
 const base = "http://localhost:3158";
 const status = parseLocalSupabaseStatus(

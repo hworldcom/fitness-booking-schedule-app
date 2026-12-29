@@ -20,11 +20,8 @@ import {
   SESSION_DURATIONS,
   type SessionType,
 } from "@/domain/session-types";
-import {
-  berlinLocalInput,
-  berlinLocalInstant,
-  euroCents,
-} from "@/features/coach-events/contract";
+import { berlinLocalInput, berlinLocalInstant } from "@/domain/berlin-time";
+import { euroCents } from "@/events/owner-form";
 import { ActivityDateTimeField } from "./session-start-field";
 import { AppointmentAvailability } from "./appointment-availability";
 import {

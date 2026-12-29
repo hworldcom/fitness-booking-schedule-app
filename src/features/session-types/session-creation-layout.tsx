@@ -13,8 +13,8 @@ import {
 import type { GroupAudience } from "@/domain/group-sessions";
 import type { CoachBannerImage } from "@/domain/coach-website";
 import { useState, type ReactNode } from "react";
-import { DEFAULT_COVER_SLOGAN } from "./activity-cover";
-import "./activity-cover.css";
+import { DEFAULT_COVER_SLOGAN } from "@/components/activities/activity-cover";
+import "@/components/activities/activity-cover.css";
 import "./session-creation-layout.css";
 
 export type SessionCreationView = "edit" | "preview";

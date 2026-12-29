@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { COACH_CALENDAR_HREF } from "@/domain/coach-workspace";
-import { coachEventHref } from "@/features/coach-events/contract";
+import { coachEventHref } from "@/events/owner-form";
 import {
   useCallback,
   useEffect,

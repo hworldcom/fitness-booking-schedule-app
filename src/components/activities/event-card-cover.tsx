@@ -2,10 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- normalized public card variants already have bounded dimensions */
 import { useState } from "react";
 import type { CoachBannerImage } from "@/domain/coach-website";
-import {
-  DEFAULT_COVER_SLOGAN,
-  DEFAULT_EVENT_COVER,
-} from "@/features/session-types/activity-cover";
+import { DEFAULT_COVER_SLOGAN, DEFAULT_EVENT_COVER } from "./activity-cover";
 
 export function visibleEventCover(
   event: CoachBannerImage | null,

@@ -2,7 +2,7 @@
 import { ExternalClientPicker } from "@/features/external-clients/client-picker";
 import type { ExternalClientPage } from "@/domain/external-clients";
 import { SessionNotes } from "@/features/notes/session-notes";
-import { berlinLocalInstant as berlinInstant } from "@/features/coach-events/contract";
+import { berlinLocalInstant as berlinInstant } from "@/domain/berlin-time";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";

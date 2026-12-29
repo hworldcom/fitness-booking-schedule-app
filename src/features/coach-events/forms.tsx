@@ -17,13 +17,13 @@ import {
 } from "@/app/coach/events/actions";
 import {
   coachEventHref,
-  ownerIssueMessage,
   type DraftFormState,
   type DraftValues,
-  berlinLocalInstant,
   euroCents,
   submittedDraftValues,
-} from "./contract";
+} from "@/events/owner-form";
+import { ownerIssueMessage } from "./contract";
+import { berlinLocalInstant } from "@/domain/berlin-time";
 import type { CoachEventContext } from "@/events/contracts";
 import { GROUP_PRICE_MODES, groupPriceMode } from "@/domain/group-sessions";
 import type { EventBannerResult } from "@/domain/event-banners";
@@ -35,7 +35,10 @@ import {
   type SessionCreationView,
   SessionCreationPreview,
 } from "@/features/session-types/session-creation-layout";
-import { DEFAULT_CLASS_COVER, DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
+import {
+  DEFAULT_CLASS_COVER,
+  DEFAULT_EVENT_COVER,
+} from "@/components/activities/activity-cover";
 import {
   ActivityCoverControl,
   ActivityGalleryControls,

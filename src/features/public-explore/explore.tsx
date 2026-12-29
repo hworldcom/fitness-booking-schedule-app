@@ -40,7 +40,7 @@ import {
   DEFAULT_CLASS_COVER,
   DEFAULT_COVER_SLOGAN,
   DEFAULT_EVENT_COVER,
-} from "@/features/session-types/activity-cover";
+} from "@/components/activities/activity-cover";
 import { BERLIN_SEARCH_ORIGIN, distanceInKm } from "@/explore/location";
 import type { LocationDevicePosition } from "@/location/contracts";
 import { ExploreDatePicker, ExploreDialog, ExploreFilterForm } from "./dialogs";

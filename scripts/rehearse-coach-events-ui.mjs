@@ -1,5 +1,6 @@
 // Explicit isolated UI/action fixtures only: no .env, Docker, hosted calls or migrations.
 import assert from "node:assert/strict";
+import { copyRehearsalSource } from "./lib/rehearsal-source.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import {
   cp,
@@ -19,22 +20,6 @@ const checkout = await mkdtemp(path.join(tmpdir(), "movx-dev0239-ui-"));
 const output = path.join(root, "test-results/dev0239-ui");
 const base = "http://127.0.0.1:3139";
 const original = "33333333-3333-4333-8333-333333333333";
-const own = [
-  "src",
-  "tests",
-  "public/images/default-appointment-sky.webp",
-  "public/images/default-class-sky.webp",
-  "public/images/default-event-sky.webp",
-  "src/app/coach/events",
-  "src/features/coach-events",
-  "src/features/events/event-ui.tsx",
-  "src/features/events/event-contract.ts",
-  "src/domain/group-sessions.ts",
-  "src/events/contracts.ts",
-  "src/server/group-sessions/owner-service.ts",
-  "tests/fixtures/coach-events-auth.ts",
-  "tests/fixtures/coach-events-owner-service.ts",
-];
 let server,
   browser,
   page,
@@ -42,18 +27,7 @@ let server,
 const report = (text) => console.log(`PASS ${text}`);
 try {
   await mkdir(output, { recursive: true });
-  execFileSync("tar", ["-xf", "-", "-C", checkout], {
-    input: execFileSync("git", ["archive", "HEAD"], {
-      cwd: root,
-      maxBuffer: 100 * 1024 * 1024,
-    }),
-  });
-  for (const name of own) {
-    await mkdir(path.dirname(path.join(checkout, name)), { recursive: true });
-    await cp(path.join(root, name), path.join(checkout, name), {
-      recursive: true,
-    });
-  }
+  await copyRehearsalSource(root, checkout);
   const configFile = path.join(checkout, "next.config.ts");
   await writeFile(
     configFile,
@@ -251,6 +225,10 @@ try {
   const open = async (href = "/coach/events") => {
     await page.goto(base + href, { waitUntil: "domcontentloaded" });
     await page.getByRole("main").waitFor();
+    // The title input is server-rendered before the live preview subscribes.
+    const editor = page.locator("form.coach-event-form");
+    if (await editor.count())
+      await expect(editor).toHaveAttribute("data-mobile-view", "edit");
   };
   const editorSection = (title) =>
     page.locator(".session-creation-disclosure > summary").filter({

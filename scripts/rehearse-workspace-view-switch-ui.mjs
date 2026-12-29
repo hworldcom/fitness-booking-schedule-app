@@ -836,6 +836,9 @@ try {
           },
         }};
       }
+      export async function gymClassBooking() {
+        throw new Error("The workspace fixture has no published gym classes.");
+      }
       export async function assignedGymWorkspace(gymId: string) {
         const result = await workspaceActor();
         if (result.status !== "authorized") return result;
@@ -905,7 +908,10 @@ try {
   ])
     await put(
       `src/app/${route}/page.tsx`,
-      'export {default} from "@/tests-fixtures/workspace-switch-page";',
+      (route === "messages"
+        ? 'import "@/features/messages/messages.css";\n'
+        : "") +
+        'export {default} from "@/tests-fixtures/workspace-switch-page";',
     );
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -1223,12 +1229,18 @@ try {
         }),
       ).toBeVisible();
     }
-    await open("/settings");
-    await expect(
-      page
-        .getByRole("navigation", { name: "Mobile navigation" })
-        .getByRole("link", { name: "Settings", exact: true }),
-    ).toHaveAttribute("aria-current", "page");
+    for (const [width, name] of [
+      [375, "Mobile navigation"],
+      [1440, "Main navigation"],
+    ]) {
+      await page.setViewportSize({ width, height: 812 });
+      await open("/settings");
+      await expect(
+        page
+          .getByRole("navigation", { name, exact: true })
+          .getByRole("link", { name: "Settings", exact: true }),
+      ).toHaveAttribute("aria-current", "page");
+    }
     await open("/profile");
     await page
       .getByRole("button", {

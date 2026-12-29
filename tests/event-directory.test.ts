@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { GroupSession } from "@/domain/group-sessions";
 import { eventSearchParams } from "@/events/queries";
 import { compareEventCursors, parseEventDirectory } from "@/events/parsers";
-import { visibleEventCover } from "@/features/events/event-card-cover";
+import { visibleEventCover } from "@/components/activities/event-card-cover";
 import { EventTerms } from "@/features/events/event-ui";
 
 const id = (n: number) =>

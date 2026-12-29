@@ -1,4 +1,4 @@
-@import "../session-types/activity-cover.css";
+@import "../../components/activities/activity-cover.css";
 
 .event-photos-default-cover {
   position: relative;

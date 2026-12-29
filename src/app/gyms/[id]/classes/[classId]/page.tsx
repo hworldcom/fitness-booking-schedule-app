@@ -18,7 +18,10 @@ import { MembershipDirectoryAccess } from "@/features/communities/directory-acce
 import { GymSaveForm } from "@/features/communities/gym-workspace-forms";
 import { gymClassBooking } from "@/server/communities/gym-workspace-service";
 import { ActivityPhotoGallery } from "@/features/event-photos/gallery";
-import { DEFAULT_CLASS_COVER, DEFAULT_EVENT_COVER } from "@/features/session-types/activity-cover";
+import {
+  DEFAULT_CLASS_COVER,
+  DEFAULT_EVENT_COVER,
+} from "@/components/activities/activity-cover";
 import { visibleEventPhotos } from "@/server/group-sessions/event-photo-service";
 import { changeGymClassReservationAction } from "./actions";
 import "@/features/communities/gym-workspace.css";

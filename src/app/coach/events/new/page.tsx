@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { signInHref } from "@/auth/return-to";
 import type { EventSearch } from "@/events/contracts";
-import { draftValues, ownerEventId } from "@/features/coach-events/contract";
+import { draftValues } from "@/features/coach-events/contract";
+import { ownerEventId } from "@/events/owner-form";
 import { CoachEventsAccess } from "@/features/coach-events/access";
 import { CoachEventDraftForm } from "@/features/coach-events/forms";
 import {

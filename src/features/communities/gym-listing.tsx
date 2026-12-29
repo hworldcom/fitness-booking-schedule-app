@@ -5,9 +5,9 @@ import { Avatar } from "@/components/ui";
 import { coachProfileHref } from "@/domain/coach-public-url";
 import type { CoachBannerImage } from "@/domain/coach-website";
 import type { PublicGymCommunity } from "@/domain/gym-community";
-import { ProfileActivityCard } from "@/features/activities/profile-activity-card";
-import { EventCardCover } from "@/features/events/event-card-cover";
-import { DEFAULT_APPOINTMENT_COVER } from "@/features/session-types/activity-cover";
+import { ProfileActivityCard } from "@/components/activities/profile-activity-card";
+import { EventCardCover } from "@/components/activities/event-card-cover";
+import { DEFAULT_APPOINTMENT_COVER } from "@/components/activities/activity-cover";
 import {
   GYM_TIME_ZONE,
   gymClassPath,
