@@ -25,6 +25,7 @@ import {
   publicGymProfileActivityCovers,
 } from "@/server/communities/gym-workspace-service";
 import "@/features/communities/gym-workspace.css";
+import "@/features/activities/discovery-cards.css";
 
 export const metadata = { title: "Gym community" };
 export const dynamic = "force-dynamic";

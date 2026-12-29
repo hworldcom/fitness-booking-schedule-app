@@ -21,6 +21,36 @@ async function expectTouchTargets(controls: Locator) {
   }
 }
 
+// The title link stretches over the card. Check the clickable area on the
+// cover, away from the separate host link, rather than the text line's height.
+async function expectCardTouchTargets(page: Page) {
+  const missed = await page
+    .locator(".explore-card-title")
+    .evaluateAll((links) =>
+      links
+        .filter((link) => link.checkVisibility())
+        .flatMap((link) => {
+          const cover = link
+            .closest(".explore-card")!
+            .querySelector(".explore-card-media")!;
+          cover.scrollIntoView({ block: "center", behavior: "instant" });
+          const { left, top, width, height } = cover.getBoundingClientRect();
+          for (const x of [-22, 0, 22]) {
+            for (const y of [-22, 0, 22]) {
+              const hit = document.elementFromPoint(
+                left + width / 2 + x,
+                top + height / 2 + y,
+              );
+              if (hit?.closest("a") !== link)
+                return [link.getAttribute("href")];
+            }
+          }
+          return [];
+        }),
+    );
+  expect(missed, "Cards without a 44px title link target").toEqual([]);
+}
+
 async function expectNoOverflow(page: Page) {
   expect(
     await page.evaluate(
@@ -40,7 +70,7 @@ test("public landmarks, headings, skip focus and touch controls fit every breakp
     for (const route of [
       "/",
       "/explore",
-      "/events",
+      "/explore/communities",
       "/how-it-works",
       "/sign-in",
     ]) {
@@ -79,9 +109,10 @@ test("public landmarks, headings, skip focus and touch controls fit every breakp
       );
       await expectTouchTargets(
         page.locator(
-          ".public-header a, .demo-strip button, .footer-contact, main input, main select, main button, main summary, main .button, .marketplace-discipline-chip, .explore-card-title, main .text-link",
+          ".public-header a, .footer-demo-info, .footer-contact, main input, main select, main button, main summary, main .button, .explore-card-host-link, main .text-link",
         ),
       );
+      await expectCardTouchTargets(page);
       await expectNoOverflow(page);
     }
   }
@@ -123,15 +154,12 @@ test("portraits failing before hydration retain initials and profile navigation"
   await page.goto("/explore/communities?host=coach", {
     waitUntil: "domcontentloaded",
   });
-  const cards = page.locator(".explore-grid article");
-  test.skip(
-    (await cards.count()) === 0,
-    "Portrait failure requires a configured directory; covered by the isolated public fixtures.",
-  );
-  const avatar = cards.first().locator(".avatar");
+  const card = page.locator(".explore-grid article").first();
+  await expect(card).toBeVisible();
+  const avatar = card.locator(".avatar");
   await expect(avatar.locator("img")).toHaveCount(0);
   await expect(avatar).not.toBeEmpty();
-  const profile = cards.first().locator(".explore-card-title");
+  const profile = card.locator(".explore-card-title");
   const destination = await profile.getAttribute("href");
   await profile.focus();
   await page.keyboard.press("Enter");

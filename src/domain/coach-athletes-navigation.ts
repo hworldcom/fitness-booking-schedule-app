@@ -1,14 +1,5 @@
 import type { CoachCustomerFilter } from "./coach-athletes";
 
-export type CoachAthletesSection =
-  | "connected"
-  | "attendees"
-  | "followers"
-  | "membership"
-  | "external"
-  | "requests"
-  | "members";
-
 export const CUSTOMER_SECTIONS = [
   { section: "connected", label: "All" },
   { section: "attendees", label: "Attendees" },
@@ -17,6 +8,9 @@ export const CUSTOMER_SECTIONS = [
   { section: "external", label: "External customers" },
 ] as const;
 
+export type CoachAthletesSection =
+  (typeof CUSTOMER_SECTIONS)[number]["section"] | "members";
+
 export const CUSTOMER_FILTER_BY_SECTION = {
   connected: "customers",
   attendees: "attendees",
@@ -24,14 +18,13 @@ export const CUSTOMER_FILTER_BY_SECTION = {
   external: "external-customers",
   membership: null,
   members: null,
-  requests: null,
 } as const satisfies Record<CoachAthletesSection, CoachCustomerFilter | null>;
 
 export function coachAthletesSection(
   value: string | string[] | undefined,
   status?: string | string[],
 ): CoachAthletesSection {
-  if (value === "requests" || value === "members") return value;
+  if (value === "members") return value;
   return (
     CUSTOMER_SECTIONS.find((item) => item.section === value)?.section ??
     (status === "external" ? "external" : "connected")

@@ -1,10 +1,4 @@
 "use client";
-import { isPublicCoachProfilePath } from "@/domain/coach-public-url";
-import {
-  GYM_INVITATION_PREFIX,
-  GYM_WORKSPACE_PATH,
-  isGymBookingPath,
-} from "@/domain/gym-workspace";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -12,15 +6,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   ArrowLeft,
-  BookOpenCheck,
-  House,
   Info,
   ListChecks,
   MapPin,
   MessageSquare,
-  Settings,
-  UserRound,
-  UsersRound,
 } from "lucide-react";
 import { AuthStatusLink } from "@/auth/client/auth-status-link";
 import { useActor } from "@/auth/client/actor-provider";
@@ -28,12 +17,12 @@ import type { ActorSnapshot } from "@/auth/actor-contracts";
 import { useWorkspaceView } from "@/auth/client/use-workspace-view";
 import {
   PERSONAL_BOOKINGS_LABEL,
-  PERSONAL_SETTINGS_PATH,
+  isCoachWorkspacePath,
+  isPersonalWorkspacePath,
+  isProfilePath,
   hasCoachWorkspace as hasCoachWorkspaceNavigation,
-  resolveWorkspaceView,
   workspaceHref,
   workspaceViewLabel,
-  type WorkspaceView,
 } from "@/auth/workspace-view";
 import { useUnreadMessages } from "@/messages/use-unread-messages";
 import { AccountMenu } from "./account-menu";
@@ -42,156 +31,28 @@ import { HeaderAccountControl } from "./header-account-control";
 import { AccountShell } from "@/components/account-shell";
 import { AssistantEntry } from "@/assistant/client/assistant-provider";
 import { PublicHeader } from "./public-header";
-import { GET_STARTED_PATH } from "@/auth/return-to";
 import { WorkspaceNavigation } from "./workspace-navigation";
 import { WorkspaceViewSwitch } from "./workspace-view-switch";
 import { CommunitiesSelector } from "./communities-selector";
-import { COACH_WORKSPACE_DESTINATIONS } from "./coach-workspace-destinations";
-import { COACH_GET_STARTED_HREF } from "@/domain/coach-workspace";
 import {
-  GUIDE_PATHS,
-  HOW_IT_WORKS_PATH,
-  LEGACY_ATHLETE_GUIDE_PATH,
-} from "@/domain/public-guides";
-import { CoachActivityCreateMenu } from "@/components/booking-site-first-session";
-import { isNavigationHrefActive } from "@/domain/workspace-navigation";
+  COACH_APPOINTMENT_TYPES_HREF,
+  COACH_GET_STARTED_HREF,
+} from "@/domain/coach-workspace";
+import { HOW_IT_WORKS_PATH } from "@/domain/public-guides";
+import { CoachActivityCreateMenu } from "./booking-site-first-session";
+import {
+  mobileNavigationForActor,
+  navigationForActor,
+  workspaceRoleLabel,
+} from "./shell-navigation";
+import {
+  GROUP_SESSION_CREATION_PATH,
+  isExplorePath,
+  isPublicAuthenticationPath,
+  isPublicMarketplacePath,
+  shouldRenderMobileNavigation,
+} from "./shell-routes";
 import { Brand, Modal, Pill } from "./ui";
-
-export { isNavigationHrefActive } from "@/domain/workspace-navigation";
-
-const publicNavigationBeforeAccount = [
-  { label: "Home", href: "/", Icon: House },
-  { label: "Explore", href: "/explore", Icon: MapPin },
-];
-
-const howItWorksNavigation = {
-  label: "How it works",
-  href: HOW_IT_WORKS_PATH,
-  Icon: ListChecks,
-};
-
-const accountProfileNavigation = {
-  label: "Profile",
-  href: "/profile",
-  Icon: UserRound,
-};
-
-const coachProfileNavigation = {
-  label: "Profile",
-  href: "/profile/coach",
-  Icon: UserRound,
-};
-
-const myCommunitiesNavigation = {
-  label: "Communities",
-  href: "/my-communities",
-  Icon: UsersRound,
-};
-
-const athleteBookingsNavigation = {
-  label: PERSONAL_BOOKINGS_LABEL,
-  href: workspaceHref("athlete"),
-  Icon: BookOpenCheck,
-};
-
-const personalSettingsNavigation = {
-  label: "Settings",
-  href: PERSONAL_SETTINGS_PATH,
-  Icon: Settings,
-};
-
-const messagesNavigation = {
-  label: "Messages",
-  href: "/messages",
-  Icon: MessageSquare,
-};
-
-const groupSessionCreationPath = "/coach/events/new";
-const sessionTypesPath = "/coach/session-types";
-
-const publicBrowsingPaths = new Set([
-  "/",
-  "/coming-soon/app",
-  "/explore",
-  "/explore/communities",
-  "/events",
-  HOW_IT_WORKS_PATH,
-  ...Object.values(GUIDE_PATHS),
-  LEGACY_ATHLETE_GUIDE_PATH,
-  "/privacy",
-]);
-
-const publicAuthenticationPaths = new Set([
-  GET_STARTED_PATH,
-  "/create-community",
-  "/create-community/coach",
-  "/sign-in",
-  "/register",
-  "/check-email",
-  "/forgot-password",
-  "/reset-password",
-  "/complete-profile",
-  "/auth/confirm",
-]);
-
-function isCoachWorkspacePath(path: string) {
-  return (
-    isNavigationHrefActive(path, workspaceHref("coach")) ||
-    isNavigationHrefActive(path, coachProfileNavigation.href)
-  );
-}
-
-function allNavigationForActor(
-  actor: ActorSnapshot,
-  path = "",
-  view: WorkspaceView = "athlete",
-) {
-  if (actor.status === "authorized") {
-    return resolveWorkspaceView(actor, path, view) === "coach"
-      ? [
-          ...COACH_WORKSPACE_DESTINATIONS.filter(
-            ({ id }) =>
-              actor.coachAccessStatus !== "suspended" ||
-              (id !== "marketing" && id !== "settings"),
-          ),
-          messagesNavigation,
-        ]
-      : [
-          athleteBookingsNavigation,
-          myCommunitiesNavigation,
-          personalSettingsNavigation,
-          messagesNavigation,
-        ];
-  }
-  return [
-    ...publicNavigationBeforeAccount,
-    howItWorksNavigation,
-    accountProfileNavigation,
-  ].filter(
-    ({ href }) =>
-      (!isCoachWorkspacePath(path) &&
-        !path.startsWith("/sessions/") &&
-        path !== "/sessions" &&
-        !isNavigationHrefActive(path, myCommunitiesNavigation.href) &&
-        !isNavigationHrefActive(path, accountProfileNavigation.href)) ||
-      !["/explore", howItWorksNavigation.href].includes(href),
-  );
-}
-
-// Messages lives in the header. Guests keep the separate Profile entry in mobile navigation.
-export function navigationForActor(
-  actor: ActorSnapshot,
-  path = "",
-  view: WorkspaceView = "athlete",
-) {
-  return allNavigationForActor(actor, path, view).filter(
-    ({ href }) => href !== "/messages" && !isProfilePath(href),
-  );
-}
-
-export function isProfilePath(path: string) {
-  return path === "/profile" || path.startsWith("/profile/");
-}
 
 function CoachSetupLink({ path }: { path: string }) {
   return (
@@ -204,83 +65,6 @@ function CoachSetupLink({ path }: { path: string }) {
       <span>Get started</span>
       <ArrowRight size={16} aria-hidden="true" />
     </Link>
-  );
-}
-
-export function mobileNavigationForActor(
-  actor: ActorSnapshot,
-  path = "",
-  view: WorkspaceView = "athlete",
-) {
-  if (actor.status === "authorized")
-    return navigationForActor(actor, path, view);
-  const navigationPath = isCoachWorkspacePath(path) ? path : "";
-  return allNavigationForActor(actor, navigationPath).filter(
-    ({ href }) =>
-      (href !== "/" || isCoachWorkspacePath(path)) &&
-      href !== HOW_IT_WORKS_PATH,
-  );
-}
-
-export function workspaceRoleLabel(
-  actor: ActorSnapshot,
-  view: WorkspaceView = "athlete",
-) {
-  if (actor.status !== "authorized") return "MovX preview";
-  switch (actor.coachAccessStatus) {
-    case "approved":
-    case "demo":
-      return workspaceViewLabel(view);
-    case "suspended":
-      return "Coach access limited";
-    case "pending":
-      return "Coach application pending";
-    case "rejected":
-      return "Coach application needs changes";
-    case "not-applied":
-      return workspaceViewLabel("athlete");
-  }
-}
-
-export function isPublicBrowsingPath(path: string) {
-  const eventSlug = path.startsWith("/events/")
-    ? path.slice("/events/".length)
-    : "";
-  return (
-    publicBrowsingPaths.has(path) ||
-    /^\/gyms\/[0-9a-f-]{36}$/u.test(path) ||
-    isGymBookingPath(path) ||
-    isPublicCoachProfilePath(path) ||
-    (eventSlug.length > 0 && !eventSlug.includes("/"))
-  );
-}
-
-export function isPublicMarketplacePath(path: string) {
-  return (
-    path === "/create-community/gym" ||
-    path === GYM_WORKSPACE_PATH ||
-    path.startsWith(`${GYM_WORKSPACE_PATH}/`) ||
-    path.startsWith(GYM_INVITATION_PREFIX) ||
-    publicAuthenticationPaths.has(path) ||
-    isPublicBrowsingPath(path)
-  );
-}
-
-export function shouldRenderMobileNavigation(
-  actor: ActorSnapshot,
-  path: string,
-) {
-  if (
-    path === groupSessionCreationPath ||
-    path === "/messages" ||
-    path === "/account" ||
-    (path === PERSONAL_SETTINGS_PATH && actor.status !== "authorized") ||
-    isProfilePath(path)
-  )
-    return false;
-  return (
-    !isPublicMarketplacePath(path) ||
-    (actor.status === "authorized" && isPublicBrowsingPath(path))
   );
 }
 
@@ -356,11 +140,11 @@ export function Shell({
   discoveryApplicationOrigin?: string;
 }) {
   const path = usePathname();
-  if (path === sessionTypesPath) return children;
+  if (path === COACH_APPOINTMENT_TYPES_HREF) return children;
   return (
     <WorkspaceShell
       path={path}
-      creation={path === groupSessionCreationPath ? "group" : undefined}
+      creation={path === GROUP_SESSION_CREATION_PATH ? "group" : undefined}
       discoveryApplicationOrigin={discoveryApplicationOrigin}
     >
       {children}
@@ -377,7 +161,7 @@ export function SessionTypesShell({
 }) {
   return (
     <WorkspaceShell
-      path={sessionTypesPath}
+      path={COACH_APPOINTMENT_TYPES_HREF}
       creation={startPrivate ? "private" : undefined}
     >
       {children}
@@ -407,7 +191,7 @@ function WorkspaceShell({
   if (creation) {
     const destination =
       creation === "private"
-        ? { href: sessionTypesPath, label: "Session types" }
+        ? { href: COACH_APPOINTMENT_TYPES_HREF, label: "Session types" }
         : { href: "/coach/events", label: "Activities" };
     return (
       <div className="coach-creation-shell workspace-shell-theme">
@@ -435,26 +219,22 @@ function WorkspaceShell({
       </div>
     );
   }
+  const messageLabel =
+    unreadCount === null
+      ? "Message count unavailable"
+      : `${unreadCount} unread conversations`;
   const messageBadge =
     unreadCount === 0 ? null : (
       <span
         className="mailbox-nav-badge"
-        title={
-          unreadCount === null
-            ? "Message count unavailable"
-            : `${unreadCount} unread conversations`
-        }
-        aria-label={
-          unreadCount === null
-            ? "Message count unavailable"
-            : `${unreadCount} unread conversations`
-        }
+        title={messageLabel}
+        aria-label={messageLabel}
       >
-        {unreadCount === null ? "?" : unreadCount || null}
+        {unreadCount ?? "?"}
       </span>
     );
   const publicShell = isPublicMarketplacePath(path);
-  const accountEntry = publicAuthenticationPaths.has(path);
+  const accountEntry = isPublicAuthenticationPath(path);
   const home = path === "/";
   const showMobileNavigation = shouldRenderMobileNavigation(actor, path);
   const hasWorkspaceSwitch = hasCoachWorkspaceNavigation(actor);
@@ -462,7 +242,7 @@ function WorkspaceShell({
   const visibleNavigation = navigationForActor(actor, path, view);
   const mobileNavigation = mobileNavigationForActor(actor, path, view);
   const roleLabel = workspaceRoleLabel(actor, view);
-  const coachView = resolveWorkspaceView(actor, path, view) === "coach";
+  const coachView = view === "coach";
   const canUseCoachTools =
     coachView &&
     actor.status === "authorized" &&
@@ -470,10 +250,7 @@ function WorkspaceShell({
       actor.coachAccessStatus === "demo");
   const showCommunitiesSelector =
     canUseCoachTools && isCoachWorkspacePath(path);
-  const customerWorkspace =
-    path === PERSONAL_SETTINGS_PATH ||
-    isNavigationHrefActive(path, athleteBookingsNavigation.href) ||
-    isNavigationHrefActive(path, myCommunitiesNavigation.href);
+  const customerWorkspace = isPersonalWorkspacePath(path);
   const workspaceTheme =
     coachView || customerWorkspace ? " workspace-shell-theme" : "";
   const mobileTheme =
@@ -603,7 +380,7 @@ function WorkspaceShell({
           id="main-content"
           className={`page-content ${
             publicShell ? "" : "authenticated-page-content"
-          } ${path === "/" ? "home-page-content" : ""} ${path === "/explore" || path === "/explore/communities" ? "explore-page-content" : ""}`}
+          } ${path === "/" ? "home-page-content" : ""} ${isExplorePath(path) ? "explore-page-content" : ""}`}
           tabIndex={-1}
         >
           {showCommunitiesSelector && (

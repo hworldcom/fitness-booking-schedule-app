@@ -1,3 +1,8 @@
+import {
+  isNavigationHrefActive,
+  MY_BOOKINGS_PATH,
+  MY_COMMUNITIES_PATH,
+} from "@/domain/workspace-navigation";
 import type { ActorSnapshot } from "./actor-contracts";
 
 export type WorkspaceView = "athlete" | "coach";
@@ -15,25 +20,28 @@ export function hasCoachWorkspace(actor: ActorSnapshot) {
   );
 }
 
-function within(path: string, root: string) {
-  return path === root || path.startsWith(`${root}/`);
+export function isProfilePath(path: string) {
+  return isNavigationHrefActive(path, "/profile");
+}
+
+export function isCoachWorkspacePath(path: string) {
+  return (
+    isNavigationHrefActive(path, "/coach") ||
+    isNavigationHrefActive(path, "/profile/coach")
+  );
+}
+
+export function isPersonalWorkspacePath(path: string) {
+  return (
+    path === PERSONAL_SETTINGS_PATH ||
+    isNavigationHrefActive(path, MY_BOOKINGS_PATH) ||
+    isNavigationHrefActive(path, MY_COMMUNITIES_PATH)
+  );
 }
 
 export function workspaceViewForPath(path: string): WorkspaceView | null {
-  if (
-    within(path, "/coach") ||
-    within(path, "/profile/coach") ||
-    path === "/studio"
-  )
-    return "coach";
-  if (
-    path === PERSONAL_SETTINGS_PATH ||
-    within(path, "/sessions") ||
-    within(path, "/my-communities") ||
-    within(path, "/my-coaches") ||
-    within(path, "/profile")
-  )
-    return "athlete";
+  if (isCoachWorkspacePath(path) || path === "/studio") return "coach";
+  if (isPersonalWorkspacePath(path) || isProfilePath(path)) return "athlete";
   return null;
 }
 
@@ -55,7 +63,7 @@ export function workspaceViewStorageKey(actor: ActorSnapshot) {
 }
 
 export function workspaceHref(view: WorkspaceView) {
-  return view === "coach" ? "/coach" : "/sessions";
+  return view === "coach" ? "/coach" : MY_BOOKINGS_PATH;
 }
 
 export function workspaceViewLabel(view: WorkspaceView) {
@@ -86,7 +94,7 @@ export function workspaceSwitchHref(
   const view = hasCoachWorkspace(actor) ? target : "athlete";
   const profile = workspaceProfileHref(actor, view);
   if (
-    within(pathname, "/profile") &&
+    isProfilePath(pathname) &&
     (view === "athlete" || profile === "/profile/coach")
   )
     return profile;

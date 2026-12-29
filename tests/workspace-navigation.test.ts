@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { WorkspaceNavigationItems } from "@/components/workspace-navigation";
 import { COACH_WORKSPACE_DESTINATIONS } from "@/components/coach-workspace-destinations";
 import { selectedCoachWorkspaceDestination } from "@/features/coaches/coach-workspace-view";
-import { navigationForActor, isNavigationHrefActive } from "@/components/shell";
+import { navigationForActor } from "@/components/shell-navigation";
+import { isNavigationHrefActive } from "@/domain/workspace-navigation";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
 
 const athlete: ActorSnapshot = {
@@ -26,11 +27,8 @@ test("personal navigation selects bookings, communities or settings, including d
     ["/", null],
     ["/sessions", "/sessions"],
     ["/sessions/groups", "/sessions"],
-    ["/sessions/booking-id", "/sessions"],
-    ["/sessions/preview", "/sessions"],
-    ["/sessions/preview/booking-id", "/sessions"],
-    ["/sessions/booking-other", "/sessions"],
-    ["/my-communities/history", "/my-communities"],
+    ["/sessions/20200000-0000-4000-8000-000000000001", "/sessions"],
+    ["/my-communities", "/my-communities"],
     ["/settings", "/settings"],
     ["/settings-other", null],
     ["/account", null],

@@ -58,6 +58,9 @@ function startupFixture(local = false) {
           "scripts/lib/local-development.ts",
           "scripts/lib/local-coach-accounts.ts",
           "scripts/lib/local-supabase-project.mjs",
+          "src/server/discovery-pilot-config.ts",
+          "src/server/personal-pilot-config.ts",
+          "src/server/studio-pilot-config.ts",
           "supabase/config.toml",
         ]
       : []),

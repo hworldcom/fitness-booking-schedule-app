@@ -1,3 +1,19 @@
+@import "../session-types/activity-cover.css";
+
+.event-photos-default-cover {
+  position: relative;
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.event-photos-default-cover img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .public-explore,
 .coach-website-services,
 .coach-website-activity-cards {

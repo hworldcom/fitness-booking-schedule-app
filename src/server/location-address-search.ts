@@ -5,15 +5,12 @@ import {
   parseGeoapifyResponse,
   resolveLocationSearchConfiguration,
 } from "@/location/providers/geoapify";
-import type { LocationCandidate } from "@/location/contracts";
-import {
-  locationProviderJson,
-  type LocationProviderFailure,
-} from "./location-provider-http";
+import type {
+  LocationAddressSearchResult,
+  LocationCandidate,
+} from "@/location/contracts";
+import { locationProviderJson } from "./location-provider-http";
 
-export type LocationAddressSearchResult =
-  | { status: "ready"; candidates: readonly LocationCandidate[] }
-  | { status: "unavailable"; reason: LocationProviderFailure };
 export type LocationAddressSearch = (
   query: string,
   signal: AbortSignal,

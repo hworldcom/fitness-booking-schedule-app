@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { verifiedDatabaseFingerprints } from "./lib/database-fingerprints.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
-import { readFileSync, readdirSync, openSync, closeSync } from "node:fs";
+import {
+  readFileSync,
+  readdirSync,
+  openSync,
+  closeSync,
+  statSync,
+} from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -60,7 +66,9 @@ const files = execFileSync(
   { encoding: "utf8" },
 )
   .split("\0")
-  .filter((n) => n && (!n.startsWith(".env") || n.endsWith(".example")));
+  .filter((n) => n && (!n.startsWith(".env") || n.endsWith(".example")))
+  // The index still lists tracked files deleted in the working tree.
+  .filter((file) => statSync(file, { throwIfNoEntry: false })?.isFile());
 const env = Object.fromEntries(
   Object.entries(process.env).filter(
     ([k]) =>
@@ -179,6 +187,7 @@ try {
             ? [
                 "--",
                 "tests/browser/explore-unavailable.spec.ts",
+                "tests/browser/profile.spec.ts",
                 "tests/browser/public-story.spec.ts",
               ]
             : []),

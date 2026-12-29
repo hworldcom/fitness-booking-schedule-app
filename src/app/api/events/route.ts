@@ -1,17 +1,10 @@
 import { parseEventDirectory } from "@/events/parsers";
-import type { EventSearch } from "@/events/contracts";
+import { eventSearchParams } from "@/events/queries";
 import { publicEventDirectory } from "@/server/group-sessions/directory-service";
 
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
-  const search: EventSearch = {};
-  for (const [key, value] of new URL(request.url).searchParams) {
-    const prior = search[key];
-    search[key] =
-      prior === undefined
-        ? value
-        : [...(Array.isArray(prior) ? prior : [prior]), value];
-  }
+  const search = eventSearchParams(new URL(request.url).searchParams);
   const directory = parseEventDirectory(search);
   const result = directory
     ? await publicEventDirectory(directory.filters)

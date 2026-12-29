@@ -28,9 +28,9 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  if (params.section === "requests") redirect(coachAthletesHref("members"));
   const section = coachAthletesSection(params.section, params.status);
   const search = isCoachCustomerSearch(params.q) ? params.q.trim() : "";
-  if (section === "requests") redirect(coachAthletesHref("members"));
   const after = communityPageCursor(params.after);
   const requestsAfter = communityPageCursor(params.requestsAfter);
   if (after === false || requestsAfter === false)

@@ -73,6 +73,11 @@ export type LocationDevicePosition = Readonly<{
 export type LocationSearchFailure =
   "configuration" | "quota" | "provider" | "response";
 
+export type LocationProviderFailure = LocationSearchFailure | "cancelled";
+export type LocationAddressSearchResult =
+  | { status: "ready"; candidates: readonly LocationCandidate[] }
+  | { status: "unavailable"; reason: LocationProviderFailure };
+
 export class LocationSearchError extends Error {
   constructor(readonly reason: LocationSearchFailure) {
     super("Location search is unavailable.");

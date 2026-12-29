@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { parseEventFilters, eventPageHref } from "@/events/queries";
+import { parseEventFilters, eventQueryKey } from "@/events/queries";
 import { eventIdFromSlug, parseParticipationForm } from "@/events/parsers";
 import {
   eventPrice,
@@ -111,7 +111,7 @@ test("shared event terms show an overnight end date and no confirmation invitati
   assert.match(draft, /<dt>Capacity<\/dt>/);
   assert.doesNotMatch(draft, /to enable coach confirmation/);
 });
-test("event GET filters and page links preserve exact cursor precision, literal place text and discipline", () => {
+test("event queries preserve cursor precision and group pages by the original filter key", () => {
   const filters = parseEventFilters({
     discipline: "Boxing",
     location: "  A&B / Berlin  ",
@@ -121,16 +121,13 @@ test("event GET filters and page links preserve exact cursor precision, literal 
   assert.ok(filters);
   assert.equal(filters.location, "A&B / Berlin");
   assert.equal(filters.after?.at, after.at);
-  const href = eventPageHref(filters, after);
-  const parsed = Object.fromEntries(
-    new URL(href, "http://localhost").searchParams,
-  );
-  assert.deepEqual(parseEventFilters(parsed), filters);
   assert.equal(
-    new URL(eventPageHref(filters, null), "http://localhost").searchParams.has(
-      "afterId",
-    ),
-    false,
+    eventQueryKey(filters),
+    "/events?discipline=Boxing&location=A%26B+%2F+Berlin",
+  );
+  assert.equal(
+    eventQueryKey({ ...filters, after: null }),
+    eventQueryKey(filters),
   );
   assert.deepEqual(parseEventFilters({}), {
     discipline: null,

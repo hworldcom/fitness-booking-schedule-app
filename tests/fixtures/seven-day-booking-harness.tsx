@@ -250,7 +250,7 @@ export function SevenDayBookingHarness({
         return {
           status: "unavailable",
           message:
-            "Result unknown. Retry the original time or check My sessions.",
+            "Result unknown. Retry the original time or check My bookings.",
         };
       const request = {
         ...publicFixtureRequest(slot),

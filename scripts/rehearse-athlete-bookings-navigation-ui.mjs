@@ -155,7 +155,11 @@ try {
       exact: true,
     });
     await expect(bookings).toBeVisible();
-    await expect(mainNav.getByRole("link")).toHaveCount(2);
+    await expect(mainNav.getByRole("link")).toHaveText([
+      "My bookings",
+      "Communities",
+      "Settings",
+    ]);
     await expect(mainNav.locator('[aria-current="page"]')).toHaveText(
       "Communities",
     );

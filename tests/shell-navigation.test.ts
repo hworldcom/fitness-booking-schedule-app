@@ -6,15 +6,17 @@ import type { ActorSnapshot } from "@/auth/actor-contracts";
 import type { AuthSessionSnapshot } from "@/auth/contracts";
 import { AuthSessionProvider } from "@/auth/client/session-provider";
 import { PublicHeader } from "@/components/public-header";
+import { isProfilePath } from "@/auth/workspace-view";
+import { isNavigationHrefActive } from "@/domain/workspace-navigation";
 import {
-  isNavigationHrefActive,
   isPublicMarketplacePath,
-  isProfilePath,
+  shouldRenderMobileNavigation,
+} from "@/components/shell-routes";
+import {
   mobileNavigationForActor,
   navigationForActor,
-  shouldRenderMobileNavigation,
   workspaceRoleLabel,
-} from "@/components/shell";
+} from "@/components/shell-navigation";
 import type { CoachAccessStatus } from "@/domain/coaches";
 
 const PUBLIC_PATHS = ["/", "/explore", "/how-it-works"];
@@ -119,10 +121,9 @@ test("personal view shows My bookings, Communities and Settings for every accoun
     for (const path of [
       "",
       "/sessions",
-      "/sessions/preview",
-      "/sessions/groups/example",
+      "/sessions/groups",
+      "/sessions/20200000-0000-4000-8000-000000000001",
       "/my-communities",
-      "/my-communities/history",
       "/settings",
     ]) {
       const expected = [
@@ -224,13 +225,11 @@ test("public shell mode is restricted to the adopted marketplace routes", () => 
     "/",
     "/coming-soon/app",
     "/explore",
-    "/events",
     "/events/group-00000000000040008000000000000001",
     "/coaches/daniel-park",
     "/how-it-works",
     "/how-it-works/gyms",
     "/how-it-works/coaches",
-    "/how-it-works/athletes",
     "/privacy",
     "/get-started",
     "/sign-in",
@@ -250,6 +249,9 @@ test("public shell mode is restricted to the adopted marketplace routes", () => 
 
   for (const path of [
     "/coaches",
+    "/events",
+    "/how-it-works/athletes",
+    "/coming-soon",
     "/privacy/another-page",
     "/how-it-works/unknown",
     "/get-started/another-page",
@@ -271,6 +273,24 @@ test("unauthorized mobile preview retains public navigation", () => {
     mobileNavigationForActor({ status: "preview" }).map(({ href }) => href),
     ["/explore", "/profile"],
   );
+});
+
+test("guests keep discovery from Settings and use compact links in private workspaces", () => {
+  const guest = { status: "signed-out" } as const;
+  assert.deepEqual(
+    navigationForActor(guest, "/settings").map(({ href }) => href),
+    PUBLIC_PATHS,
+  );
+  for (const path of ["/coach/events", "/sessions/groups", "/my-communities"]) {
+    assert.deepEqual(
+      navigationForActor(guest, path).map(({ href }) => href),
+      ["/"],
+    );
+    assert.deepEqual(
+      mobileNavigationForActor(guest, path).map(({ href }) => href),
+      [path === "/coach/events" ? "/" : "/explore", "/profile"],
+    );
+  }
 });
 
 test("workspace role label describes the view and preserves pending/suspended notices", () => {

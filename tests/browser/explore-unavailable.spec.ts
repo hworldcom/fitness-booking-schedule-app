@@ -1,14 +1,31 @@
 import { expect, test } from "@playwright/test";
 
+test.skip(
+  Boolean(process.env.DATABASE_URL),
+  "Requires the configuration-free preview.",
+);
+
+test("a readable gym URL keeps public navigation when the profile is unavailable", async ({
+  page,
+}) => {
+  await page.goto("/gyms/berlin-boxing-2");
+  await expect(page.locator(".public-header")).toBeVisible();
+  await expect(page.locator(".authenticated-sidebar")).toHaveCount(0);
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "Gym profile unavailable" });
+  await alert
+    .getByRole("link", { name: "Browse gym communities" })
+    .press("Enter");
+  await expect(page).toHaveURL(/\/explore\/communities\?host=gym$/);
+});
+
 test("unavailable Communities retains search and retry without substitute coaches", async ({
   page,
 }, testInfo) => {
   await page.goto("/explore?discipline=Boxing&discipline=Fitness&view=list");
   const unavailable = page.getByText("Results unavailable", { exact: true });
-  test.skip(
-    !(await unavailable.isVisible()),
-    "Requires the configuration-free production preview.",
-  );
+  await expect(unavailable).toBeVisible();
   await page.setViewportSize({
     width: testInfo.project.name === "mobile" ? 375 : 1440,
     height: 1040,

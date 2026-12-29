@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { signInHref } from "@/auth/return-to";
 import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
 import { communityPageCursor } from "@/domain/coach-community";
+import { MY_COMMUNITIES_PATH } from "@/domain/workspace-navigation";
 import { gymCommunityPath } from "@/domain/gym-community";
 import { CoachCommunity } from "@/features/coaches/website/coach-community";
 import { PendingInvitationNotice } from "@/features/external-clients/pending-invitation-notice";
@@ -26,13 +27,13 @@ export default async function Page({
 }) {
   const query = await searchParams;
   const view = query.view === "following" ? "following" : "joined";
-  const firstPage =
-    view === "following" ? "/my-communities?view=following" : "/my-communities";
+  const followingHref = `${MY_COMMUNITIES_PATH}?view=following`;
+  const firstPage = view === "following" ? followingHref : MY_COMMUNITIES_PATH;
+  const pageHref = (cursor: string) =>
+    `${firstPage}${view === "following" ? "&" : "?"}after=${cursor}`;
   const after = communityPageCursor(query.after);
   if (after === false) redirect(firstPage);
-  const href = after
-    ? `${firstPage}${view === "following" ? "&" : "?"}after=${after}`
-    : firstPage;
+  const href = after ? pageHref(after) : firstPage;
   const [result, invitation, gymResult] = await Promise.all([
     joinedCommunities(after, view),
     currentPendingCoachInvitation(),
@@ -62,13 +63,13 @@ export default async function Page({
         aria-label="Communities sections"
       >
         <Link
-          href="/my-communities"
+          href={MY_COMMUNITIES_PATH}
           aria-current={view === "joined" ? "page" : undefined}
         >
           Joined
         </Link>
         <Link
-          href="/my-communities?view=following"
+          href={followingHref}
           aria-current={view === "following" ? "page" : undefined}
         >
           Following
@@ -140,9 +141,7 @@ export default async function Page({
             </Link>
             {after && <Link href={firstPage}>Back to first page</Link>}
             {result.page.nextCursor && (
-              <Link
-                href={`${firstPage}${view === "following" ? "&" : "?"}after=${result.page.nextCursor}`}
-              >
+              <Link href={pageHref(result.page.nextCursor)}>
                 More communities
               </Link>
             )}

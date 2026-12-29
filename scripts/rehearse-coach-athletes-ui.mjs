@@ -77,12 +77,17 @@ export default nextConfig;`,
     );
   }
   const layoutFile = path.join(scratch, "src/app/layout.tsx");
+  const layout = await readFile(layoutFile, "utf8");
+  assert.ok(
+    layout.includes("</ActorProvider>"),
+    "Missing actor provider for account checks",
+  );
   await writeFile(
     layoutFile,
     'import{RosterAccountCheck}from"@/tests-fixtures/roster-controls";\n' +
-      (await readFile(layoutFile, "utf8")).replace(
-        "<Shell>{children}</Shell>",
-        "<RosterAccountCheck/><Shell>{children}</Shell>",
+      layout.replace(
+        "</ActorProvider>",
+        "<RosterAccountCheck/></ActorProvider>",
       ),
   );
   await writeFile(
@@ -105,6 +110,9 @@ export default nextConfig;`,
     const memberId = "28800000-0000-4000-8000-000000000650";
     const operationId = "28800000-0000-4000-8000-000000000651";
     const scope = "a".repeat(64);
+    export async function currentPendingCoachInvitation() {
+      return { status: "pending" as const, coachName: "Inviting Coach" };
+    }
     export async function ownedCommunityMembers() {
       const { fault } = await fixtureScenario();
       if (fault === "community-unavailable") return { status: "unavailable" as const };
@@ -181,6 +189,10 @@ export default nextConfig;`,
       (await readFile(file, "utf8"))
         .replaceAll(
           'from "@/server/coaches/community-service"',
+          'from "@/tests-fixtures/community-directories"',
+        )
+        .replaceAll(
+          'from "@/server/external-clients/pending-invitation"',
           'from "@/tests-fixtures/community-directories"',
         )
         .replaceAll(
@@ -262,6 +274,41 @@ export default nextConfig;`,
       await page.locator(".coach-athlete-roster-row").first().waitFor();
       await page.waitForFunction(() => window.__mov288RosterReady === true);
     };
+    async function checkInvitation() {
+      const decisions = [];
+      await page.route("**/api/invitations", (route) => {
+        const request = route.request();
+        if (request.method() === "POST") decisions.push(request.postDataJSON());
+        return route.fulfill({
+          json: {
+            status: "ready",
+            state: decisions.length ? "accepted" : "pending",
+            coachName: "Inviting Coach",
+            context: "fixture-review",
+          },
+        });
+      });
+      const reminder = page.getByRole("complementary", {
+        name: "Coach invitation",
+      });
+      await expect(reminder).toContainText(
+        "Inviting Coach invited you to access your sessions",
+      );
+      await reminder
+        .getByRole("link", { name: "Review invitation" })
+        .press("Enter");
+      await expect(page).toHaveURL(base + "/invitations");
+      const accept = page.getByRole("button", { name: "Accept invitation" });
+      await expect(accept).toBeVisible();
+      assert.deepEqual(decisions, []);
+      await accept.press("Enter");
+      await expect(
+        page.getByRole("link", { name: "View bookings" }),
+      ).toHaveAttribute("href", "/sessions");
+      assert.deepEqual(decisions, [
+        { action: "accept", context: "fixture-review" },
+      ]);
+    }
     async function checkCommunity() {
       if (communityOnly)
         await page.goto(base + "/coach/athletes?section=members");
@@ -319,6 +366,7 @@ export default nextConfig;`,
       await expect(
         page.getByRole("button", { name: "Unfollow" }),
       ).toBeVisible();
+      await checkInvitation();
       await page.goto(base + "/coach/qa-community");
       await page
         .getByRole("button", { name: "Follow", exact: true })
@@ -370,7 +418,7 @@ export default nextConfig;`,
     if (communityOnly) {
       await checkCommunity();
       checks.push(
-        `${width}: community approval, follow/request controls, account switch and legacy redirects`,
+        `${width}: community approval, follow/request controls, invitation consent and bookings link, account switch and legacy redirects`,
       );
       console.log("PASS " + checks.at(-1));
       await context.close();
@@ -552,10 +600,20 @@ export default nextConfig;`,
     ).toBeVisible();
     await expect(page.locator("#external-athlete-invitation")).toBeVisible();
     await open();
+    const previousCustomer = page.getByRole("article", {
+      name: "Maya Patel",
+      exact: true,
+    });
+    await expect(previousCustomer).toBeVisible();
     await cookie("fault", "read-delay");
     const beforeLate = JSON.parse(
       await readFile(env.MOV288_UI_STORE, "utf8"),
     ).reads;
+    const refresh = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/coach/athletes",
+    );
     await returnToVisiblePage(page);
     await expect
       .poll(
@@ -568,19 +626,11 @@ export default nextConfig;`,
     await expect(
       page.getByText(/account or coach access changed/),
     ).toBeVisible();
-    assert.equal(
-      await page
-        .getByRole("article", { name: "Maya Patel, Connected", exact: true })
-        .count(),
-      0,
-    );
-    await page.waitForTimeout(1000);
-    assert.equal(
-      await page
-        .getByRole("article", { name: "Maya Patel, Connected", exact: true })
-        .count(),
-      0,
-    );
+    await expect(previousCustomer).toHaveCount(0);
+    const lateRoster = await refresh;
+    assert.ok(lateRoster.ok());
+    await lateRoster.finished();
+    await expect(previousCustomer).toHaveCount(0);
     await cookie("actor", "owner");
     await cookie("fault", "none");
     await open();

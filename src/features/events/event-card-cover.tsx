@@ -6,8 +6,6 @@ import {
   DEFAULT_COVER_SLOGAN,
   DEFAULT_EVENT_COVER,
 } from "@/features/session-types/activity-cover";
-import "@/features/session-types/activity-cover.css";
-import "@/features/event-photos/event-photos.css";
 
 export function visibleEventCover(
   event: CoachBannerImage | null,
@@ -16,7 +14,9 @@ export function visibleEventCover(
   fallback: CoachBannerImage | null = null,
 ) {
   return (
-    [event, coach, fallback].find((image) => image && !failed.includes(image.url)) ?? null
+    [event, coach, fallback].find(
+      (image) => image && !failed.includes(image.url),
+    ) ?? null
   );
 }
 export function EventCardCover({

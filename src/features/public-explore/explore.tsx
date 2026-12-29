@@ -41,7 +41,6 @@ import {
   DEFAULT_COVER_SLOGAN,
   DEFAULT_EVENT_COVER,
 } from "@/features/session-types/activity-cover";
-import "@/features/session-types/activity-cover.css";
 import { BERLIN_SEARCH_ORIGIN, distanceInKm } from "@/explore/location";
 import type { LocationDevicePosition } from "@/location/contracts";
 import { ExploreDatePicker, ExploreDialog, ExploreFilterForm } from "./dialogs";
@@ -140,7 +139,9 @@ function ExploreImage({
     (url) => url && !failedSources.includes(url),
   );
   function reject(url: string) {
-    setFailedSources((known) => (known.includes(url) ? known : [...known, url]));
+    setFailedSources((known) =>
+      known.includes(url) ? known : [...known, url],
+    );
   }
   return (
     <span className={className} aria-hidden="true">
@@ -233,7 +234,11 @@ function Card({
       </div>
       <div className="explore-card-body">
         <h3>
-          <Link className="explore-card-title" href={item.href} prefetch={false}>
+          <Link
+            className="explore-card-title"
+            href={item.href}
+            prefetch={false}
+          >
             {item.title}
           </Link>
         </h3>

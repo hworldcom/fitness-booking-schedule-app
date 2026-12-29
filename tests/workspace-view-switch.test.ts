@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
 import { WorkspaceViewSwitch } from "@/components/workspace-view-switch";
 import { WorkspaceNavigationItems } from "@/components/workspace-navigation";
-import { navigationForActor } from "@/components/shell";
+import { navigationForActor } from "@/components/shell-navigation";
 
 const actor: Extract<ActorSnapshot, { status: "authorized" }> = {
   status: "authorized",

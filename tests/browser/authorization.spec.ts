@@ -26,11 +26,17 @@ test("configured guests keep public routes and are redirected from private pages
     expect(new URL(page.url()).pathname).toBe(path);
   }
 
-  for (const path of ["/profile", "/sessions", "/my-coaches"]) {
+  for (const [path, returnTo] of [
+    ["/profile", "/profile"],
+    ["/sessions", "/sessions"],
+    ["/my-communities", "/my-communities"],
+    ["/my-coaches?section=requests", "/my-communities"],
+  ]) {
     await page.goto(path);
+    await expect(page).toHaveURL(/\/sign-in\?returnTo=/);
     const destination = new URL(page.url());
     expect(destination.pathname).toBe("/sign-in");
-    expect(destination.searchParams.get("returnTo")).toBe(path);
+    expect(destination.searchParams.get("returnTo")).toBe(returnTo);
   }
 });
 

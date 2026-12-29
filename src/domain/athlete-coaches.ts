@@ -52,20 +52,3 @@ export function isAthleteCoachCursor(
     isAthleteCoachKey(cursor.key)
   );
 }
-export function athleteCoachStatusLabel(coach: AthleteCoach) {
-  if (coach.status === "connected") return "Connected";
-  if (coach.status === "pending")
-    return coach.connection?.recipientProfileId ===
-      coach.connection?.athleteProfileId
-      ? "Request received"
-      : "Request sent";
-  return "Not connected";
-}
-export function mergeAthleteCoaches(
-  current: readonly AthleteCoach[],
-  next: readonly AthleteCoach[],
-) {
-  const rows = new Map(current.map((coach) => [coach.key, coach]));
-  for (const coach of next) rows.set(coach.key, coach);
-  return [...rows.values()];
-}

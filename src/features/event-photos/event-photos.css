@@ -66,20 +66,6 @@
   border-radius: 8px;
 }
 
-.event-photos-default-cover {
-  position: relative;
-  display: block;
-  margin: 0;
-  overflow: hidden;
-  border-radius: 16px;
-}
-
-.event-photos-default-cover img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
 .session-creation-preview :is(.activity-change-cover, .activity-add-photos) {
   display: inline-flex;
   align-items: center;

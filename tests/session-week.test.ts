@@ -64,12 +64,19 @@ test("a missing, reordered, duplicate, oversized or corrupt day fails the whole 
     parseSessionWeek({ ...good, referenceTime: "not-a-clock" }, "2026-10-25"),
   );
 });
+test("a specific-date 45-minute session must match the selected offer duration", () => {
+  const week = fixture();
+  for (const day of week.days) day.times[0].endsAt = `${day.date}T09:45:00Z`;
+  assert.deepEqual(parseSessionWeek(week, "2026-10-25"), week);
+  assert.deepEqual(parseSessionWeek(week, "2026-10-25", 45), week);
+  assert.throws(() => parseSessionWeek(week, "2026-10-25", 60));
+});
 test("times reject past starts, wrong days, duplicate instants, broken duration and off-grid starts", () => {
   for (const times of [
     [{ startsAt: now, endsAt: "2026-10-24T23:30:00Z" }],
     [{ startsAt: "2026-10-26T09:00:00Z", endsAt: "2026-10-26T10:00:00Z" }],
     [fixture().days[0].times[0], fixture().days[0].times[0]],
-    [{ startsAt: "2026-10-25T09:00:00Z", endsAt: "2026-10-25T09:45:00Z" }],
+    [{ startsAt: "2026-10-25T09:00:00Z", endsAt: "2026-10-25T09:44:00Z" }],
     [{ startsAt: "2026-10-25T09:01:00Z", endsAt: "2026-10-25T10:01:00Z" }],
     [{ startsAt: "broken", endsAt: "broken" }],
     [null],

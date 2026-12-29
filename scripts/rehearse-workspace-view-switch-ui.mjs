@@ -488,6 +488,7 @@ async function publicMobileChecks(browser) {
     "/explore",
     "/events",
     "/events/fixture",
+    "/gyms/berlin-boxing-2",
     "/coaches/fixture",
     "/@fixture_coach",
     "/how-it-works",
@@ -504,6 +505,7 @@ async function publicMobileChecks(browser) {
           : ["/", "/explore"];
     for (const href of routes) {
       await open(href);
+      if (href === "/events") await expect(page).toHaveURL(base + "/explore");
       await expect(page.locator(".sidebar")).toHaveCount(0);
       if (width > 760) {
         await expect(nav()).toHaveCount(0);
@@ -888,8 +890,8 @@ try {
     "settings",
     "messages",
     "",
-    "events",
     "events/fixture",
+    "gyms/berlin-boxing-2",
     "coaches/fixture",
     "[handle]",
     "how-it-works",
@@ -1222,9 +1224,11 @@ try {
       ).toBeVisible();
     }
     await open("/settings");
-    await expect(page.getByRole("navigation", { name: "Mobile navigation" })
-      .getByRole("link", { name: "Settings", exact: true }))
-      .toHaveAttribute("aria-current", "page");
+    await expect(
+      page
+        .getByRole("navigation", { name: "Mobile navigation" })
+        .getByRole("link", { name: "Settings", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await open("/profile");
     await page
       .getByRole("button", {

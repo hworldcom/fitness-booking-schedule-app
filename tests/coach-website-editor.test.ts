@@ -147,10 +147,18 @@ test("owner DTO parsing rejects external/private images, unsafe content and malf
   assert.equal(
     parseOwnedWebsite({
       ...website,
-      content: { links: [{ label: "Bad", url: "javascript:alert(1)" }] },
+      content: { introduction: "<script>alert(1)</script>" },
     }),
     null,
   );
+  const legacy = parseOwnedWebsite({
+    ...website,
+    content: {
+      brandLabel: "Boxing",
+      links: [{ label: "Bad", url: "javascript:alert(1)" }],
+    },
+  });
+  assert.deepEqual(legacy?.content, { brandLabel: "Boxing", introduction: "" });
   const rate = {
     schemaVersion: 1,
     revision: 3,

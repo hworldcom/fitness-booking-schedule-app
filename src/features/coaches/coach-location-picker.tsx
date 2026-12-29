@@ -32,7 +32,7 @@ import {
   type PersistedLocationProvider,
 } from "@/location";
 import { LocationSearchAttribution } from "@/location/components/location-search-attribution";
-import type { LocationAddressSearchResult } from "@/server/location-address-search";
+import type { LocationAddressSearchResult } from "@/location/contracts";
 
 const LazyLocationPickerMap = dynamic(
   () =>
