@@ -18,6 +18,7 @@ export type GymApplicationStatus = (typeof GYM_APPLICATION_STATUSES)[number];
 
 export type PublicGymCommunity = Readonly<{
   id: string;
+  publicSlug?: string;
   name: string;
   description: string;
   disciplines: readonly CoachDiscipline[];
@@ -33,13 +34,31 @@ export type OwnedGymApplication = PublicGymCommunity &
     phoneNumber: string;
     decisionReason: string | null;
   }>;
-export type GymApplicationInput = Omit<PublicGymCommunity, "id"> &
+export type GymApplicationInput = Omit<
+  PublicGymCommunity,
+  "id" | "publicSlug"
+> &
   Readonly<{
     expectedRevision: number;
     phoneNumber: string;
   }>;
 
 export const gymCommunityPath = (id: string) => `/gyms/${id}`;
+export function isGymPublicSlug(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 64 &&
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) &&
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
+  );
+}
+
+export function gymProfilePath({
+  id,
+  publicSlug,
+}: Pick<PublicGymCommunity, "id" | "publicSlug">) {
+  return gymCommunityPath(isGymPublicSlug(publicSlug) ? publicSlug : id);
+}
 const plainText = (value: FormDataEntryValue | null) =>
   typeof value === "string" &&
   !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value)
@@ -163,6 +182,7 @@ export function parsePublicGymCommunity(value: unknown): PublicGymCommunity {
     throw new Error("Invalid gym profile.");
   const {
     id,
+    publicSlug,
     name,
     description,
     locationLabel,
@@ -172,6 +192,7 @@ export function parsePublicGymCommunity(value: unknown): PublicGymCommunity {
   } = item;
   return {
     id,
+    ...(isGymPublicSlug(publicSlug) ? { publicSlug } : {}),
     name,
     description,
     locationLabel,

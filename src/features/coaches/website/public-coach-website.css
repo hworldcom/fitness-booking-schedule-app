@@ -212,20 +212,6 @@
   font-weight: 800;
   letter-spacing: 0.12em;
 }
-.coach-website-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin: 12px 0;
-}
-.coach-website-tags span {
-  background: #f1ebf7;
-  color: #61417b;
-  border-radius: 999px;
-  font-size: 12px;
-  padding: 5px 11px;
-  font-weight: 700;
-}
 .coach-website-facts {
   display: flex;
   gap: 8px 18px;
@@ -244,9 +230,6 @@
 }
 .coach-website-details {
   margin-top: 32px;
-}
-.coach-website-main {
-  min-width: 0;
 }
 .coach-website-section {
   padding: 4px 0 32px;
@@ -271,11 +254,6 @@
   white-space: pre-line;
   color: var(--website-muted);
   margin: 12px 0;
-}
-.coach-website-section p.coach-website-intro {
-  font-size: 19px;
-  line-height: 1.7;
-  color: var(--website-ink);
 }
 .coach-personal-website .coach-website-note {
   font-size: 12px;
@@ -344,13 +322,6 @@
   font-weight: 790;
   text-underline-offset: 3px;
 }
-.coach-website-external-links a {
-  font-size: 13px;
-  font-weight: 800;
-  color: #61417b;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
 .coach-personal-website button {
   border: 1px solid #d3c6de;
   background: #fff;
@@ -379,56 +350,6 @@
   font-weight: 700;
   font-size: 14px;
   min-height: 24px;
-}
-.coach-website-external-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-}
-.coach-website-external-links a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-}
-.coach-website-profile-facts {
-  margin-top: 22px;
-}
-.coach-website-profile-facts h3 {
-  font-size: 14px;
-  margin: 0 0 10px;
-}
-.coach-website-languages {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.coach-website-languages li {
-  border: 1px solid var(--website-line);
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 12px;
-}
-.coach-website-social-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.coach-website-social-links a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 10px 14px;
-  border: 1px solid #d8cbe4;
-  border-radius: 12px;
-  color: #61417b;
-  font-size: 13px;
-  font-weight: 700;
-}
-.coach-website-social-links a:hover {
-  background: #f5f0fa;
 }
 .website-platform-icon {
   flex-shrink: 0;
@@ -692,16 +613,4 @@
   line-height: 1.2;
   margin-bottom: 20px;
   color: var(--website-ink);
-}
-
-.coach-website-membership {
-  padding: clamp(16px, 3vw, 28px);
-  border: 1px solid var(--website-line);
-  border-radius: 18px;
-  background: #faf4ff;
-}
-
-.coach-website-membership > p {
-  margin: 0;
-  color: var(--website-muted);
 }

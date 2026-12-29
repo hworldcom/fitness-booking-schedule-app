@@ -38,6 +38,7 @@ type PublicHeaderProps = {
   accountEntry?: boolean;
   pathname: string;
   messageBadge?: ReactNode;
+  homeHref?: string;
 };
 
 function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
@@ -170,6 +171,7 @@ export function PublicHeader({
   accountEntry = false,
   pathname,
   messageBadge,
+  homeHref = "/",
 }: PublicHeaderProps) {
   const { session } = useAuthSession();
   const assistantInMenu =
@@ -186,7 +188,11 @@ export function PublicHeader({
       data-assistant-in-menu={assistantInMenu || undefined}
     >
       <div className="public-header-inner">
-        <Link href="/" className="brand-home" aria-label="MovX Club home">
+        <Link
+          href={homeHref}
+          className="brand-home"
+          aria-label="MovX Club home"
+        >
           <Brand compact />
         </Link>
         <PublicNavigation key={pathname} pathname={pathname} />

@@ -1,4 +1,3 @@
-import { seedBeforeFitness } from "./lib/seed-compatibility.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
@@ -42,25 +41,14 @@ function psql(database, input) {
     input,
   );
 }
-const migrations = readdirSync("supabase/migration-history/20261223000200")
-  .filter(
-    (file) =>
-      file.endsWith(".sql") &&
-      file <= "20261018000300_coach_starting_rates.sql",
-  )
+const directory = "supabase/migrations";
+const cleanup = "20261229000400_remove_coach_website_links_and_focus.sql";
+const migrations = readdirSync(directory)
+  .filter((file) => file.endsWith(".sql"))
   .sort();
-const ownedMigrations = [
-  "20261018000100_coach_website_content.sql",
-  "20261018000200_coach_banner_cleanup_serialization.sql",
-  "20261018000300_coach_starting_rates.sql",
-];
-assert.equal(
-  migrations.at(-1),
-  ownedMigrations.at(-1),
-  "Review any later migrations before changing the isolated upgrade order.",
-);
-const readMigration = (file) =>
-  readFileSync("supabase/migration-history/20261223000200/" + file, "utf8");
+assert.ok(migrations.includes(cleanup));
+const readMigration = (file) => readFileSync(`${directory}/${file}`, "utf8");
+const seed = readFileSync("supabase/seed.sql", "utf8");
 // Schema only: copy no retained identities, tokens, objects or private records.
 const infrastructure = docker([
   "pg_dump",
@@ -82,41 +70,59 @@ try {
     docker(["createdb", "-U", "supabase_admin", "-O", "postgres", database]);
     created.push(database);
     psql(database, infrastructure + "\nDROP SCHEMA app CASCADE;\n");
-    for (const file of migrations.filter(
-      (file) => !ownedMigrations.includes(file),
-    ))
+    for (const file of migrations.filter((file) => file < cleanup))
       psql(database, readMigration(file));
     if (mode === "upgrade") {
+      psql(database, seed);
       psql(
         database,
-        seedBeforeFitness(readFileSync("supabase/seed.sql", "utf8")),
+        `
+        insert into app.coach_website_content(run_id, profile_id, revision, content, card_path, hero_path)
+        select run_id, profile_id, 7,
+          '{"brandLabel":"Original Studio","introduction":"Original introduction","focusLabels":["Boxing"],"links":[{"label":"Original link","url":"https://example.com/"}],"languages":["English","Tiếng Việt"],"socialLinks":{"instagram":"https://instagram.com/example"},"websiteUrl":"https://example.org/"}'::jsonb,
+          profile_id::text || '/93210000-0000-4000-8000-000000000101.webp',
+          profile_id::text || '/93210000-0000-4000-8000-000000000102.webp'
+        from app.coach_profiles order by profile_id limit 1;
+        insert into storage.objects(bucket_id, name, metadata)
+        select 'coach-banners', path, '{"mimetype":"image/webp","size":100}'::jsonb
+        from app.coach_website_content cross join lateral unnest(array[card_path, hero_path]) as banner(path)
+        where path is not null;
+      `,
       );
-      // Preserve an actual old avatar reference and Storage metadata row as well
-      // as seeded portraits, coaches and multiple training locations.
-      psql(
-        database,
-        `update app.profiles set avatar_storage_path=id::text||'/93210000-0000-4000-8000-000000000001.webp',avatar_updated_at='2026-10-01T10:00:00Z' where id=(select id from app.profiles order by id limit 1);
-        insert into storage.objects(bucket_id,name,metadata) select 'account-avatars',avatar_storage_path,'{"mimetype":"image/webp","size":100}'::jsonb from app.profiles where avatar_storage_path is not null;`,
-      );
+      const normalizeContent = `select to_jsonb(w) || jsonb_build_object(
+        'content', content - array['focusLabels', 'languages', 'socialLinks', 'websiteUrl', 'links']
+      ) from app.coach_website_content w order by run_id, profile_id;`;
+      const remaining = psql(database, normalizeContent);
       const before = psql(database, snapshot);
-      for (const file of ownedMigrations) psql(database, readMigration(file));
+      assert.match(remaining, /Original Studio/);
+      assert.equal(
+        psql(
+          database,
+          `select count(*) from app.coach_website_content
+        where content ?& array['focusLabels', 'languages', 'socialLinks', 'websiteUrl', 'links'];`,
+        ),
+        "1\n",
+      );
+      psql(database, readMigration(cleanup));
+      assert.equal(
+        psql(
+          database,
+          "select to_jsonb(w) from app.coach_website_content w order by run_id, profile_id;",
+        ),
+        remaining,
+        "Upgrade must remove exactly five keys and preserve revision, paths and timestamps.",
+      );
       assert.equal(
         psql(database, snapshot),
         before,
-        "Upgrade changed retained profile/coach/location/media data.",
-      );
-      assert.equal(
-        psql(database, "select count(*) from app.coach_website_content;"),
-        "0\n",
-        "No optional content backfill is needed.",
+        "Upgrade changed other records.",
       );
     } else {
-      for (const file of ownedMigrations) psql(database, readMigration(file));
-      psql(
-        database,
-        seedBeforeFitness(readFileSync("supabase/seed.sql", "utf8")),
-      );
+      psql(database, readMigration(cleanup));
+      psql(database, seed);
     }
+    for (const file of migrations.filter((file) => file > cleanup))
+      psql(database, readMigration(file));
     const output = execFileSync(
       process.execPath,
       [
@@ -138,7 +144,7 @@ try {
     );
     process.stdout.write(output);
     console.log(
-      `Passed DEV0321 ${mode} migration, restricted-runtime/RLS/revision/banner checks.`,
+      `Passed MOV-520 ${mode} migration, restricted-runtime/RLS/revision/banner checks.`,
     );
   }
 } catch (error) {

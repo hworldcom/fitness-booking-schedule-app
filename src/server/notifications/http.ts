@@ -9,7 +9,7 @@ export function notificationHandlers(
     input: unknown,
     version: 1 | 2 | 3 | 4 | 5 | 6,
   ) => Promise<NotificationResult>,
-  siteUrl: () => string | undefined,
+  siteUrl: (request: Request) => string | undefined,
 ) {
   function response(result: NotificationResult) {
     const status = {
@@ -74,7 +74,7 @@ export function notificationHandlers(
         version !== "6"
       )
         return response({ status: "invalid" });
-      const origin = siteUrl();
+      const origin = siteUrl(request);
       if (!origin || request.headers.get("origin") !== origin)
         return response({ status: "forbidden" });
       if (

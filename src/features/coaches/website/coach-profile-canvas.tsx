@@ -91,17 +91,6 @@ const INITIAL: CoachProfileActionState = {
   message: "",
   errors: [],
 };
-const CONTENT = new Set([
-  "brandLabel",
-  "introduction",
-  "approach",
-  "experience",
-  "focusLabels",
-  "faqs",
-  "links",
-  "languages",
-  "socialLinks",
-]);
 type Panel =
   | "content"
   | "banner"
@@ -260,13 +249,13 @@ function ScopedCanvas({
       }));
   }
   function edit(key: ProfileEditField) {
-    if (CONTENT.has(key)) {
+    if (key === "brandLabel" || key === "introduction") {
       requestedEdit.current = "content";
       open("content", key);
     } else if (key === "rate") {
       requestedEdit.current = "rate";
       open("rate");
-    } else if (["displayName", "bio", "disciplines"].includes(key))
+    } else if (key === "displayName" || key === "bio")
       open("details", key);
     else open(key as Panel);
   }
@@ -341,7 +330,7 @@ function ScopedCanvas({
           onChange={(event) => change("bio", event.target.value)}
         />
         <small>
-          40–1200 characters. This appears in your About me section.
+          40–1200 characters. This appears in your profile header.
         </small>
       </label>
       <fieldset className="profile-discipline-options">
@@ -562,11 +551,12 @@ function ScopedCanvas({
         }
         mediaContent={
           shownMedia ? (
-            <CoachMediaGallery media={shownMedia} slug={null} />
+            shownMedia.photos.length || shownMedia.video ? (
+              <CoachMediaGallery media={shownMedia} slug={null} />
+            ) : null
           ) : (
             <p role="status">
-              Training photos and video are not loaded yet. Open the media panel
-              to check them.
+              Training photos and video are unavailable right now.
             </p>
           )
         }

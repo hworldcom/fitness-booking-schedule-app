@@ -12,13 +12,16 @@ import { profileInitials } from "@/auth/profile-presentation";
 import { signInHref } from "@/auth/return-to";
 import { Avatar, Empty } from "@/components/ui";
 import type { CoachAccessProjection } from "@/domain/coaches";
+import type { ReactNode } from "react";
 import { accountProfileImagePresentation } from "@/profile-images/presentation";
 import { ProfileImageUploader } from "./profile-image-uploader";
 
 export function Profile({
   coachAccess,
+  sharing,
 }: {
   coachAccess: CoachAccessProjection | null;
+  sharing?: ReactNode;
 }) {
   const { actor } = useActor();
   const coachEntry = coachAccountEntry(coachAccess?.status ?? "not-applied");
@@ -118,6 +121,7 @@ export function Profile({
               </p>
             </div>
           </section>
+          {sharing}
         </div>
 
         <aside className="account-profile-summary">
@@ -183,15 +187,6 @@ export function coachAccountEntry(
   status: CoachAccessProjection["status"],
 ): CoachAccountEntryContent | null {
   switch (status) {
-    case "approved":
-    case "demo":
-      return Object.freeze({
-        title: "Coach workspace",
-        description:
-          "Manage your approved coach profile, athlete sessions and published availability.",
-        href: "/coach",
-        action: "Open coach workspace",
-      });
     case "suspended":
       return Object.freeze({
         title: "Coach access suspended",
@@ -216,6 +211,8 @@ export function coachAccountEntry(
         href: "/profile/coach",
         action: "Open coach application",
       });
+    case "approved":
+    case "demo":
     case "not-applied":
       return null;
   }

@@ -265,7 +265,9 @@ const sections = [
           media are public. Your private full name and account contact details
           are visible only where authorized. Other signed-in members can view
           basic member identity, such as a chosen display name and current
-          photo, where the service’s access rules permit.
+          photo, where the service’s access rules permit. If you enable a public
+          profile link, anyone with that link can view your display name and
+          current profile photo. You can disable the link from Profile.
         </p>
         <p>
           Booking participants can access their own session information.

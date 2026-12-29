@@ -1,8 +1,14 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { supabasePublicConfig } from "@/auth/config";
 import type { AuthenticationResult } from "@/auth/gateway";
 import { parseAuthenticationCommand } from "@/auth/operations";
 import { runAuthenticationCommand } from "@/server/auth/supabase-operations";
+
+import { isSameApplicationOrigin } from "@/server/auth/request-origin";
+import { workspaceCookieOptions } from "@/server/auth/workspace-flow";
+import { revokeWorkspaceSession } from "@/server/auth/workspace-session";
+import { workspaceHandoffForHost } from "@/server/auth/workspace-handoff-config";
 
 export const dynamic = "force-dynamic";
 
@@ -36,8 +42,11 @@ function response(result: AuthenticationResult) {
 export async function POST(request: Request) {
   const config = supabasePublicConfig();
   if (!config) return response({ status: "unavailable" });
-  if (request.headers.get("origin") !== config.siteUrl)
-    return response({ status: "forbidden" });
+  const pilot = workspaceHandoffForHost(request.headers.get("host"));
+  const correctOrigin = pilot
+    ? request.headers.get("origin") === pilot.origin
+    : isSameApplicationOrigin(request);
+  if (!correctOrigin) return response({ status: "forbidden" });
   if (
     request.headers.get("content-type")?.split(";", 1)[0] !== "application/json"
   )
@@ -71,6 +80,22 @@ export async function POST(request: Request) {
     reader.releaseLock();
   }
   const command = parseAuthenticationCommand(input);
+  if (pilot) {
+    if (command?.action !== "sign-out")
+      return response({ status: "forbidden" });
+    const name = pilot.sessionCookie;
+    try {
+      await revokeWorkspaceSession(
+        pilot.workspace,
+        (await cookies()).get(name)?.value,
+      );
+      const signedOut = response({ status: "success", email: null });
+      signedOut.cookies.set(name, "", workspaceCookieOptions(pilot, 0));
+      return signedOut;
+    } catch {
+      return response({ status: "unavailable" });
+    }
+  }
   return response(
     command
       ? await runAuthenticationCommand(command)

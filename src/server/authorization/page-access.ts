@@ -4,9 +4,10 @@ import { redirect } from "next/navigation";
 import { signInHref } from "@/auth/return-to";
 import { withAuthorizedActor } from "./service";
 
-export type ProtectedPageAccess = Readonly<{
-  status: "preview" | "authorized" | "unavailable";
-}>;
+export type ProtectedPageAccess = Readonly<
+  | { status: "authorized"; profileId: string }
+  | { status: "preview" | "unavailable" }
+>;
 
 export async function protectedPageAccess(
   returnTo: string,
@@ -16,5 +17,7 @@ export async function protectedPageAccess(
   if (result.status === "forbidden") {
     redirect(`${signInHref(returnTo)}&reason=forbidden`);
   }
-  return Object.freeze({ status: result.status });
+  return result.status === "authorized"
+    ? Object.freeze({ status: "authorized", profileId: result.actor.profileId })
+    : Object.freeze({ status: result.status });
 }

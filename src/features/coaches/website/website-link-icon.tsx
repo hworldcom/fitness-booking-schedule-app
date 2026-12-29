@@ -1,30 +1,11 @@
 // Brand paths: Tabler Icons, MIT © 2020–2026 Paweł Kuna.
 // Sources: https://github.com/tabler/tabler-icons/tree/main/icons/outline
 // Retained license: ./website-brand-icons.LICENSE.txt
-import { Globe2 } from "lucide-react";
-import {
-  COACH_SOCIAL_PLATFORMS,
-  coachSocialUrl,
-  type CoachSocialPlatform,
-} from "@/domain/coach-website";
-
-export function websiteLinkPlatform(url: string) {
-  return (
-    COACH_SOCIAL_PLATFORMS.find((platform) =>
-      coachSocialUrl(url, platform.host),
-    )?.key ?? "website"
-  );
-}
-
 export function WebsiteLinkIcon({
   platform,
 }: {
-  platform: CoachSocialPlatform | "website";
+  platform: "instagram" | "facebook" | "linkedin";
 }) {
-  if (platform === "website")
-    return (
-      <Globe2 size={18} aria-hidden="true" className="website-platform-icon" />
-    );
   return (
     <svg
       width="18"

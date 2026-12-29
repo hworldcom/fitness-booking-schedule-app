@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import sharp from "sharp";
-import { rehearseCoachSocialsLanguages } from "./coach-socials-languages-integration.mjs";
 import { expect as baseExpect } from "@playwright/test";
 const expect = baseExpect.configure({ timeout: 20000 });
 
@@ -119,36 +118,47 @@ export async function rehearseProfileEditing({
   }
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: 1000 });
+    const navigation = page.getByRole("navigation", {
+      name: width > 760 ? "Main navigation" : "Mobile navigation",
+      exact: true,
+    });
+    const settings = navigation.getByRole("link", { name: "Settings", exact: true });
+
     await page.goto(base + "/profile");
     await expect(page.locator(".account-profile-workspace")).toBeVisible();
     await checkAccountHeader();
+    await openAccountMenu();
+    await expect(accountPanel.getByRole("link", { name: "Profile", exact: true })).toHaveCount(0);
     await accountDestination("Switch to business", "/profile/coach");
-    await expect(canvas).toBeVisible();
-    await page.reload();
     await expect(canvas).toBeVisible();
     await checkAccountHeader();
-    await accountDestination("Profile", "/profile/coach");
-    await accountDestination("Switch to personal", "/profile");
-    await expect(page.locator(".account-profile-workspace")).toBeVisible();
-    await expect(canvas).toHaveCount(0);
-    await page.reload();
-    await accountDestination("My MovX", "/sessions");
-    await accountDestination("Profile", "/profile");
-    await accountDestination("Switch to business", "/profile/coach");
+    await openAccountMenu();
+    await expect(accountPanel.getByRole("link", { name: "Profile", exact: true })).toHaveCount(0);
     await accountDestination("Studio", "/coach", "/coach/get-started");
-    await accountDestination("Profile", "/profile/coach");
-    for (const neutral of ["/account", "/messages", "/"]) {
-      await page.goto(base + neutral);
-      await page.reload();
-      if (neutral === "/account") await checkAccountHeader();
-      await accountDestination("Profile", "/profile/coach");
-      await expect(canvas).toBeVisible();
-    }
+    await settings.press("Enter");
+    await expect(page).toHaveURL(base + "/coach/settings");
+    await expect(page.getByRole("link", { name: "View booking site" })).toHaveAttribute("href", publicPath);
+    await page.getByRole("link", { name: "Edit booking site" }).press("Enter");
+    await expect(canvas).toBeVisible();
+
+    await page.goto(base + "/sessions");
+    await settings.press("Enter");
+    await expect(page).toHaveURL(base + "/settings");
+    await expect(settings).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: "View personal profile", exact: true })).toHaveAttribute(
+      "href", `/members/${coach.profileId}`,
+    );
+    await page.getByRole("link", { name: "Edit personal profile", exact: true }).press("Enter");
+    await expect(page).toHaveURL(base + "/profile");
+    await expect(page.locator(".account-profile-workspace")).toBeVisible();
+    await checkAccountHeader();
+    await accountDestination("Account settings", "/account");
+    await checkAccountHeader();
+    await expect(page.getByRole("navigation", { name: "Account settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Edit personal profile", exact: true })).toHaveCount(0);
     await openAccountMenu();
     assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > innerWidth,
-      ),
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
       false,
     );
     await page.screenshot({
@@ -160,7 +170,7 @@ export async function rehearseProfileEditing({
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   pass(
-    "Profile view switching stays on Profile in both directions; coach Profile entry survives navigation/reload with keyboard menus and bounded 44px standalone Profile/Account controls at 1440/375/320px",
+    "personal and business Settings own their profile actions at 1440/375/320px, with keyboard navigation and no duplicate Profile menu entry",
   );
   await page.goto(base + "/profile/coach");
   await expect(canvas).toBeVisible();
@@ -287,42 +297,29 @@ export async function rehearseProfileEditing({
 
   await edit("introduction");
   await intro().fill("Saved through the actual production website API.");
-  await drawer
-    .getByRole("button", { name: "Add question", exact: true })
-    .click();
+  const brand = drawer.getByLabel("Brand label (optional)");
+  await brand.fill("<invalid>");
   await drawer
     .getByRole("button", { name: "Save website content", exact: true })
     .click();
   await expect(drawer.locator(".website-content-errors")).toBeFocused();
-  await expect(intro()).toHaveValue(
-    "Saved through the actual production website API.",
-  );
-  await drawer.getByLabel("FAQ 1 question").fill("What should I bring?");
-  await drawer.getByLabel("FAQ 1 answer").fill("Comfortable training clothes.");
+  await expect(intro()).toHaveValue("Saved through the actual production website API.");
+  await brand.fill("Verified profile fixture");
+  await expect(drawer.getByText("Website & other links", { exact: true })).toHaveCount(0);
   assert.equal((await saveContent()).status(), 200);
+  assert.deepEqual((await ownWebsite()).content, {
+    brandLabel: "Verified profile fixture",
+    introduction: "Saved through the actual production website API.",
+  });
   await close();
   await publicPage.goto(base + publicPath);
-  await expect(publicPage.locator(".coach-website-intro")).toHaveText(
+  await expect(publicPage.locator(".coach-website-name")).toContainText("Verified profile fixture");
+  await expect(publicPage.locator(".coach-website-intro")).not.toHaveText(
     "Saved through the actual production website API.",
   );
-  await expect(
-    publicPage.getByText("What should I bring?", { exact: true }),
-  ).toBeVisible();
-  pass(
-    "real optional content/FAQ save, invalid-row focus and public rendering round trip",
-  );
+  pass("real website header save, invalid-field focus, and public biography/brand rendering");
 
   const otherTab = await coach.context.newPage();
-  await rehearseCoachSocialsLanguages({
-    page,
-    publicPage,
-    base,
-    publicPath,
-    output,
-    pass,
-    database,
-    coach,
-  });
   otherTab.on("pageerror", (e) => errors.push(e.message));
   otherTab.on("dialog", (dialog) => dialog.accept());
   await otherTab.goto(base + "/profile/coach");
@@ -333,20 +330,10 @@ export async function rehearseProfileEditing({
   await otherDrawer
     .getByLabel("Short introduction (optional)")
     .fill("A different real tab saved this text.");
-  await otherDrawer
-    .getByLabel("Personal website (optional)", { exact: true })
-    .fill("https://remote.example.com/");
-  await otherDrawer
-    .getByLabel("Languages spoken (optional, one per line, up to 8)")
-    .fill("English\nDeutsch");
+  await otherDrawer.getByLabel("Brand label (optional)").fill("Remote saved brand");
   await edit("introduction");
   await intro().fill("Local draft kept through the real revision conflict.");
-  await drawer
-    .getByLabel("Personal website (optional)", { exact: true })
-    .fill("https://local.example.com/");
-  await drawer
-    .getByLabel("Languages spoken (optional, one per line, up to 8)")
-    .fill("Tiếng Việt");
+  await brand.fill("Local draft brand");
   const remoteSave = await responseDuring(
     otherTab,
     (r) =>
@@ -367,31 +354,12 @@ export async function rehearseProfileEditing({
     .click();
   await close();
   await savedPreview(true);
-  await expect(
-    canvas.getByRole("link", {
-      name: "Website (opens in a new tab)",
-      exact: true,
-    }),
-  ).toHaveAttribute("href", "https://remote.example.com/");
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
-    "A different real tab saved this text.",
-  );
-  await expect(
-    canvas.getByRole("list", { name: "Languages spoken" }),
-  ).toContainText("Deutsch");
+  await expect(canvas.locator(".coach-website-name")).toContainText("Remote saved brand");
   await savedPreview(false);
-  await expect(
-    canvas.getByRole("link", {
-      name: "Website (opens in a new tab)",
-      exact: true,
-    }),
-  ).toHaveAttribute("href", "https://local.example.com/");
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
+  await expect(canvas.locator(".coach-website-name")).toContainText("Local draft brand");
+  await expect(canvas.locator(".profile-edit-region-introduction")).toContainText(
     "Local draft kept through the real revision conflict.",
   );
-  await expect(
-    canvas.getByRole("list", { name: "Languages spoken" }),
-  ).toHaveText("Tiếng Việt");
   await edit("introduction");
   assert.equal((await saveContent()).status(), 200);
   await close();
@@ -456,7 +424,7 @@ export async function rehearseProfileEditing({
   assert.equal(bannerSave.status(), 200);
   await close();
   await expect(canvas.locator(".coach-website-banner img")).toBeVisible();
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
+  await expect(canvas.locator(".profile-edit-region-introduction p")).toHaveText(
     "This draft must survive a separately saved banner.",
   );
   await edit("introduction");
@@ -785,14 +753,14 @@ export async function rehearseProfileEditing({
   await expect(popup.locator(".coach-workspace")).toBeVisible();
   await popup.close();
   await page.bringToFront();
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
+  await expect(canvas.locator(".profile-edit-region-introduction p")).toHaveText(
     "Draft retained while editing the real calendar.",
   );
   await canvas
     .getByRole("button", { name: "Next 7 days", exact: true })
     .click();
   await expect(page).toHaveURL(/\/profile\/coach\?date=/);
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
+  await expect(canvas.locator(".profile-edit-region-introduction p")).toHaveText(
     "Draft retained while editing the real calendar.",
   );
   const refresh = canvas.getByRole("button", {
@@ -801,7 +769,7 @@ export async function rehearseProfileEditing({
   });
   if (await refresh.count()) await refresh.click();
   else await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
+  await expect(canvas.locator(".profile-edit-region-introduction p")).toHaveText(
     "Draft retained while editing the real calendar.",
   );
   assert.equal(

@@ -108,9 +108,6 @@ export async function loadCoachPagePresentation(
           content: {
             ...state.website.content,
             introduction: "",
-            approach: "",
-            experience: "",
-            faqs: [],
           },
         }
       : state.website;

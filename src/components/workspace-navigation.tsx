@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { PERSONAL_SETTINGS_PATH } from "@/auth/workspace-view";
+import { useWorkspaceNavigation } from "@/auth/client/session-provider";
 import { COACH_WORKSPACE_DESTINATIONS } from "./coach-workspace-destinations";
 import { selectedCoachWorkspaceDestination } from "@/domain/coach-workspace";
 import { isNavigationHrefActive } from "@/domain/workspace-navigation";
@@ -17,14 +19,19 @@ type Props = {
   pathname: string;
   mobile?: boolean;
   activityCreate?: ReactNode;
+  personalSettingsHref?: string;
 };
 
-export function WorkspaceNavigation(props: Props) {
+export function WorkspaceNavigation(
+  props: Omit<Props, "personalSettingsHref">,
+) {
+  const { personalSettingsHref } = useWorkspaceNavigation();
+  const items = { ...props, personalSettingsHref };
   return (
     <Suspense
-      fallback={<WorkspaceNavigationItems {...props} viewValues={null} />}
+      fallback={<WorkspaceNavigationItems {...items} viewValues={null} />}
     >
-      <QueryNavigation {...props} />
+      <QueryNavigation {...items} />
     </Suspense>
   );
 }
@@ -44,6 +51,7 @@ export function WorkspaceNavigationItems({
   pathname,
   mobile = false,
   activityCreate,
+  personalSettingsHref,
   viewValues,
 }: Props & { viewValues: readonly string[] | null }) {
   const selected =
@@ -59,7 +67,11 @@ export function WorkspaceNavigationItems({
       : isNavigationHrefActive(pathname, href);
     const link = (
       <Link
-        href={href}
+        href={
+          href === PERSONAL_SETTINGS_PATH
+            ? (personalSettingsHref ?? href)
+            : href
+        }
         key={href}
         className={
           mobile

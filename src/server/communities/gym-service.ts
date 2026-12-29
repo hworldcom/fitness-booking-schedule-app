@@ -1,10 +1,14 @@
 import "server-only";
-import type { GymApplicationInput } from "@/domain/gym-community";
+import {
+  isGymPublicSlug,
+  type GymApplicationInput,
+} from "@/domain/gym-community";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
 import { withAuthorizedActor } from "@/server/authorization/service";
 import { authorizedActorScope } from "@/server/authorization/contracts";
 import {
   ownedGymApplicationRecord,
+  publicGymBySlugRecord,
   publicGymRecords,
   saveGymApplicationRecord,
   setGymPublicationRecord,
@@ -80,9 +84,12 @@ export function setGymPublication(
 }
 
 export async function publicGymCommunity(id: string) {
-  if (!isCanonicalUuid(id)) return { status: "not-found" as const };
   try {
-    const [gym] = await publicGymRecords(id, null, 1);
+    const gym = isCanonicalUuid(id)
+      ? (await publicGymRecords(id, null, 1))[0]
+      : isGymPublicSlug(id)
+        ? await publicGymBySlugRecord(id)
+        : null;
     return gym
       ? { status: "ready" as const, gym }
       : { status: "not-found" as const };

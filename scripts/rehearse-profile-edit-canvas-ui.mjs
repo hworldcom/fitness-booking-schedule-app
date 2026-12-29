@@ -153,11 +153,6 @@ export const updateCoachTrainingLocationAction=createCoachTrainingLocationAction
     content: {
       brandLabel: "Alex Coaching",
       introduction: "Build confidence with deliberate practice.",
-      approach: "One step at a time.",
-      experience: "Coach-provided experience.",
-      focusLabels: ["Beginners"],
-      faqs: [],
-      links: [],
     },
     banner: null,
   };
@@ -318,7 +313,7 @@ export const updateCoachTrainingLocationAction=createCoachTrainingLocationAction
   await expect(introduction).toBeFocused();
   await introduction.fill("A draft introduction that stays with me.");
   await close();
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
+  await expect(canvas.locator(".profile-edit-region-introduction p")).toHaveText(
     "A draft introduction that stays with me.",
   );
   await canvas
@@ -337,7 +332,7 @@ export const updateCoachTrainingLocationAction=createCoachTrainingLocationAction
     .getByRole("button", { name: "Save website content", exact: true })
     .click();
   await close();
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
+  await expect(canvas.locator(".profile-edit-region-introduction p")).toHaveText(
     website.content.introduction,
   );
   report(
@@ -399,7 +394,7 @@ export const updateCoachTrainingLocationAction=createCoachTrainingLocationAction
   await canvas
     .getByRole("button", { name: "Back to editing", exact: true })
     .click();
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
+  await expect(canvas.locator(".profile-edit-region-introduction p")).toHaveText(
     "Retained through conflict and calendar navigation.",
   );
   const popupPromise = page.waitForEvent("popup");
@@ -412,12 +407,12 @@ export const updateCoachTrainingLocationAction=createCoachTrainingLocationAction
   );
   await popup.close();
   await page.bringToFront();
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
+  await expect(canvas.locator(".profile-edit-region-introduction p")).toHaveText(
     "Retained through conflict and calendar navigation.",
   );
   await canvas.getByRole("button", { name: "Next 7 days" }).click();
   await expect(page).toHaveURL(/\/profile\/coach\?date=/);
-  await expect(canvas.locator(".coach-website-intro")).toHaveText(
+  await expect(canvas.locator(".profile-edit-region-introduction p")).toHaveText(
     "Retained through conflict and calendar navigation.",
   );
   report(

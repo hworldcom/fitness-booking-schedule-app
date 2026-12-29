@@ -29,6 +29,7 @@ test("explicit private routes override preferences; neutral public pages use onl
     "/my-communities/history",
     "/profile",
     "/profile/details",
+    "/settings",
   ])
     assert.equal(resolveWorkspaceView(actor, path, "coach"), "athlete");
   for (const path of [

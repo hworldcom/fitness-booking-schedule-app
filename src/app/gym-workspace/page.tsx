@@ -6,7 +6,7 @@ import { signInHref } from "@/auth/return-to";
 import { BUSINESS_WORKSPACE_LABEL } from "@/auth/workspace-view";
 import { CommunitiesSelector } from "@/components/communities-selector";
 import { isCanonicalUuid } from "@/domain/coach-bookings";
-import { GYM_APPLICATION_PATH, gymCommunityPath } from "@/domain/gym-community";
+import { GYM_APPLICATION_PATH, gymProfilePath } from "@/domain/gym-community";
 import {
   GYM_VIEWS,
   GYM_WORKSPACE_PATH,
@@ -599,7 +599,7 @@ export default async function Page({
               {labels[view]}
             </h1>
             {gym.published && (
-              <Link className="gym-action" href={gymCommunityPath(gym.id)}>
+              <Link className="gym-action" href={gymProfilePath(gym)}>
                 Public gym
               </Link>
             )}

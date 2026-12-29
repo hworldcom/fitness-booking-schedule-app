@@ -18,6 +18,7 @@ import {
   ListChecks,
   MapPin,
   MessageSquare,
+  Settings,
   UserRound,
   UsersRound,
 } from "lucide-react";
@@ -27,6 +28,7 @@ import type { ActorSnapshot } from "@/auth/actor-contracts";
 import { useWorkspaceView } from "@/auth/client/use-workspace-view";
 import {
   PERSONAL_BOOKINGS_LABEL,
+  PERSONAL_SETTINGS_PATH,
   hasCoachWorkspace as hasCoachWorkspaceNavigation,
   resolveWorkspaceView,
   workspaceHref,
@@ -92,6 +94,12 @@ const athleteBookingsNavigation = {
   Icon: BookOpenCheck,
 };
 
+const personalSettingsNavigation = {
+  label: "Settings",
+  href: PERSONAL_SETTINGS_PATH,
+  Icon: Settings,
+};
+
 const messagesNavigation = {
   label: "Messages",
   href: "/messages",
@@ -151,6 +159,7 @@ function allNavigationForActor(
       : [
           athleteBookingsNavigation,
           myCommunitiesNavigation,
+          personalSettingsNavigation,
           messagesNavigation,
         ];
   }
@@ -169,7 +178,7 @@ function allNavigationForActor(
   );
 }
 
-// Header controls own Messages and Profile in both workspace views.
+// Messages lives in the header. Guests keep the separate Profile entry in mobile navigation.
 export function navigationForActor(
   actor: ActorSnapshot,
   path = "",
@@ -265,6 +274,7 @@ export function shouldRenderMobileNavigation(
     path === groupSessionCreationPath ||
     path === "/messages" ||
     path === "/account" ||
+    (path === PERSONAL_SETTINGS_PATH && actor.status !== "authorized") ||
     isProfilePath(path)
   )
     return false;
@@ -338,13 +348,20 @@ export function MessageShell({
   );
 }
 
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({
+  children,
+  discoveryApplicationOrigin,
+}: {
+  children: ReactNode;
+  discoveryApplicationOrigin?: string;
+}) {
   const path = usePathname();
   if (path === sessionTypesPath) return children;
   return (
     <WorkspaceShell
       path={path}
       creation={path === groupSessionCreationPath ? "group" : undefined}
+      discoveryApplicationOrigin={discoveryApplicationOrigin}
     >
       {children}
     </WorkspaceShell>
@@ -372,10 +389,12 @@ function WorkspaceShell({
   path,
   creation,
   children,
+  discoveryApplicationOrigin,
 }: {
   path: string;
   creation?: "group" | "private";
   children: ReactNode;
+  discoveryApplicationOrigin?: string;
 }) {
   const { actor } = useActor();
   const view = useWorkspaceView(actor, path);
@@ -452,6 +471,7 @@ function WorkspaceShell({
   const showCommunitiesSelector =
     canUseCoachTools && isCoachWorkspacePath(path);
   const customerWorkspace =
+    path === PERSONAL_SETTINGS_PATH ||
     isNavigationHrefActive(path, athleteBookingsNavigation.href) ||
     isNavigationHrefActive(path, myCommunitiesNavigation.href);
   const workspaceTheme =
@@ -537,6 +557,7 @@ function WorkspaceShell({
             accountEntry={accountEntry}
             pathname={path}
             messageBadge={messageBadge}
+            homeHref={discoveryApplicationOrigin}
           />
         ) : (
           <header className="topbar authenticated-topbar">

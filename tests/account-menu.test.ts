@@ -59,10 +59,6 @@ test("dropdown uses the workspace name for the selected capability-bounded view"
       "/profile/coach",
     ]) {
       const view = resolveWorkspaceView(value, path);
-      const profileHref =
-        view === "coach" && status !== "suspended"
-          ? "/profile/coach"
-          : "/profile";
       const html = render(value, path);
       assert.match(
         html,
@@ -79,7 +75,6 @@ test("dropdown uses the workspace name for the selected capability-bounded view"
       assert.deepEqual(
         [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]),
         [
-          profileHref,
           workspaceHref(view),
           "/account",
           ...(hasCoachWorkspace(value)
@@ -93,7 +88,7 @@ test("dropdown uses the workspace name for the selected capability-bounded view"
             : []),
         ],
       );
-      assert.match(html, />Profile<\/span>/);
+      assert.doesNotMatch(html, />Profile<\/span>/);
       assert.match(
         html,
         view === "coach" ? />Studio<\/span>/ : />My MovX<\/span>/,
@@ -126,31 +121,27 @@ test("dropdown uses the workspace name for the selected capability-bounded view"
   }
 });
 
-test("coach Profile entry and Profile view switches use their own pages, while workspace links use their default pages", () => {
+test("coach and personal menus remove the Profile shortcut while keeping view switching", () => {
   const hrefs = (html: string) =>
     [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   for (const status of ["approved", "demo"] as const) {
     assert.deepEqual(hrefs(render(actor(status), "/coach")), [
-      "/profile/coach",
       "/coach",
       "/account",
       "/sessions",
     ]);
     assert.deepEqual(hrefs(render(actor(status), "/profile/coach")), [
-      "/profile/coach",
       "/coach",
       "/account",
       "/profile",
     ]);
     assert.deepEqual(hrefs(render(actor(status), "/profile")), [
-      "/profile",
       "/sessions",
       "/account",
       "/profile/coach",
     ]);
   }
   assert.deepEqual(hrefs(render(actor("suspended"), "/profile")), [
-    "/profile",
     "/sessions",
     "/account",
     "/coach",

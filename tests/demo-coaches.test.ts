@@ -176,7 +176,7 @@ test("demo ownership validation accepts existing identities but rejects partial 
   assert.throws(() => assertDemoCoachStates(states().slice(0, 4)));
 });
 
-test("fixture content is valid, illustrated, explicitly fictional and collision free", () => {
+test("fixture content is valid, illustrated and collision free", () => {
   assert.equal(
     new Set(DEMO_COACH_FIXTURES.map((coach) => coach.email)).size,
     6,
@@ -184,8 +184,7 @@ test("fixture content is valid, illustrated, explicitly fictional and collision 
   for (const coach of DEMO_COACH_FIXTURES) {
     assert.match(coach.email, /@coaches\.movx\.test$/);
     assert.ok(coach.bio.length >= 40 && coach.bio.length <= 1200);
-    assert.ok(parseCoachWebsiteContent(coach.website));
-    assert.match(coach.website.experience, /Fictional development/);
+    assert.deepEqual(parseCoachWebsiteContent(coach.website), coach.website);
     assert.ok(readFileSync(`public${coach.portraitPath}`).length > 10000);
     assert.ok(
       readFileSync("supabase/seed.sql", "utf8").includes(coach.portraitPath),

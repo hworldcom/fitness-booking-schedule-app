@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { signInHref } from "@/auth/return-to";
 import { gymCommunityPath } from "@/domain/gym-community";
-import { gymBookingPath } from "@/domain/gym-workspace";
+import { gymAppointmentPath } from "@/domain/gym-workspace";
 import { TypeFirstBooking } from "@/features/session-types/public-booking";
 import { withAuthorizedActor } from "@/server/authorization/service";
 import { publicWebsiteProfile } from "@/server/coaches/public-website-page";
@@ -25,7 +25,12 @@ export default async function Page({
     searchParams,
   ]);
   const result = await publicGymActivities(id);
-  const appointmentPath = `${gymCommunityPath(id)}/appointments/${appointmentId}`;
+  const appointmentPath = gymAppointmentPath(
+    id,
+    appointmentId,
+    undefined,
+    query.date,
+  );
   if (result.status === "unavailable")
     return (
       <section className="protected-access-state" role="alert">
@@ -39,7 +44,7 @@ export default async function Page({
   );
   const offer = appointment?.offers.find((item) => item.memberId === memberId);
   if (!appointment || !offer) notFound();
-  const returnTo = gymBookingPath(id, appointmentId, memberId);
+  const returnTo = gymAppointmentPath(id, appointmentId, memberId, query.date);
   const actor = await withAuthorizedActor(
     async (_tx, verified) => verified.profileId,
   );

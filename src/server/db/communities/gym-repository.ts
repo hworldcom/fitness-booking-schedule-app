@@ -56,6 +56,15 @@ export async function publicGymRecords(
   });
 }
 
+export async function publicGymBySlugRecord(slug: string) {
+  return withDatabaseConnection(async ({ db }) => {
+    const [row] = await db.execute<{ value: unknown }>(
+      sql`select value from app.public_gym_community_by_slug(${slug}) value`,
+    );
+    return row ? parsePublicGymCommunity(row.value) : null;
+  });
+}
+
 export async function publicGymActivityRecords({
   dates,
   categories,

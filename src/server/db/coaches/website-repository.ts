@@ -167,7 +167,6 @@ export async function publicCoachWebsiteCards(profileIds: readonly string[]) {
             revision: row.revision,
             brandLabel: content.brandLabel,
             introduction: content.introduction,
-            focusLabels: content.focusLabels,
             banner: row.card_path
               ? Object.freeze({
                   url: coachBannerUrl(row.public_slug, row.revision, "card"),

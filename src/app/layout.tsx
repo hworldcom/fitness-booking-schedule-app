@@ -1,3 +1,4 @@
+import { PERSONAL_SETTINGS_PATH } from "@/auth/workspace-view";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import "@/features/coaches/website/public-profile-share.css";
@@ -34,6 +35,14 @@ import { AssistantProvider } from "@/assistant/client/assistant-provider";
 import "@/app/assistant.css";
 import "@/components/public-header.css";
 import { initialAuthorizationState } from "@/server/authorization/service";
+import { SIGNED_OUT_ACTOR } from "@/auth/actor-contracts";
+import { SIGNED_OUT_AUTH_SESSION } from "@/auth/contracts";
+import { personalPilotConfiguration } from "@/server/personal-pilot-config";
+import { personalStartUrl } from "@/server/personal-pilot-paths";
+import { studioPilotConfiguration } from "@/server/studio-pilot-config";
+import { studioStartUrl } from "@/server/studio-pilot-paths";
+import { StudioFrame } from "@/features/studio/studio-frame";
+import { discoveryApplicationOrigin } from "@/server/discovery-pilot";
 import { publicAnalyticsHost } from "@/features/public/analytics-policy";
 import { PublicWebAnalytics } from "@/features/public/web-analytics";
 
@@ -52,21 +61,67 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { session: initialSession, actor: initialActor } =
-    await initialAuthorizationState();
+  const host = (await headers()).get("host");
+  const pilotApplication = discoveryApplicationOrigin(host);
+  const personalPilot = personalPilotConfiguration();
+  const onPersonal = personalPilot?.personalHost === host;
+  const studioPilot = studioPilotConfiguration();
+  const onStudio = studioPilot?.studioHost === host;
+  const workspaceCanonical = onStudio
+    ? studioPilot.canonical
+    : onPersonal
+      ? personalPilot.canonical
+      : undefined;
+  const studioHref = onStudio
+    ? "/studio"
+    : studioPilot && (studioPilot.canonicalHost === host || onPersonal)
+      ? studioStartUrl(studioPilot, "/studio").href
+      : undefined;
+  const myMovxHref =
+    personalPilot && (personalPilot.canonicalHost === host || onStudio)
+      ? personalStartUrl(personalPilot, "/sessions").href
+      : undefined;
+  const { session: initialSession, actor: initialActor } = pilotApplication
+    ? { session: SIGNED_OUT_AUTH_SESSION, actor: SIGNED_OUT_ACTOR }
+    : await initialAuthorizationState();
   const enableAnalytics =
     process.env.VERCEL_ENV === "production" &&
     process.env.MOVX_HOSTED_ENVIRONMENT === "prod" &&
-    (await headers()).get("host") === publicAnalyticsHost;
+    host === publicAnalyticsHost;
 
+  const shell = onStudio ? (
+    <StudioFrame>{children}</StudioFrame>
+  ) : (
+    <Shell discoveryApplicationOrigin={pilotApplication ?? undefined}>
+      {children}
+    </Shell>
+  );
   return (
     <html lang="en" data-scroll-behavior="smooth">
       <body>
-        <AuthSessionProvider initialSession={initialSession}>
+        <AuthSessionProvider
+          initialSession={initialSession}
+          guestOnly={Boolean(pilotApplication)}
+          onWorkspaceHost={onPersonal || onStudio}
+          myMovxHref={
+            myMovxHref ??
+            (onStudio ? `${studioPilot.canonical}/sessions` : undefined)
+          }
+          workspaceSignInHref={
+            workspaceCanonical ? `${workspaceCanonical}/sign-in` : undefined
+          }
+          studioHref={studioHref}
+          studioCanonicalOrigin={onStudio ? studioPilot.canonical : undefined}
+          personalSettingsHref={
+            onPersonal ? personalPilot.canonical + PERSONAL_SETTINGS_PATH : undefined
+          }
+        >
           <ActorProvider initialActor={initialActor}>
-            <AssistantProvider>
-              <Shell>{children}</Shell>
-            </AssistantProvider>
+            {onPersonal || onStudio ? (
+              shell
+            ) : (
+              <AssistantProvider>{shell}</AssistantProvider>
+            )}
           </ActorProvider>
         </AuthSessionProvider>
         {enableAnalytics && <PublicWebAnalytics />}

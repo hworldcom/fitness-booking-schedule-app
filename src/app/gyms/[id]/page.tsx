@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CalendarDays, Clock, CreditCard } from "lucide-react";
 import { supabasePublicConfig } from "@/auth/config";
-import { gymCommunityPath } from "@/domain/gym-community";
+import { gymCommunityPath, gymProfilePath } from "@/domain/gym-community";
+import { validCalendarDate } from "@/domain/group-recurrence";
 import { gymClassPath } from "@/domain/gym-workspace";
 import { ProfileActivityCard } from "@/features/activities/profile-activity-card";
 import {
@@ -50,7 +51,14 @@ export default async function Page({
       </section>
     );
   const gym = result.gym;
-  const path = gymCommunityPath(id);
+  const path = gymProfilePath(gym);
+  if (gym.publicSlug && id !== gym.publicSlug) {
+    const search = new URLSearchParams();
+    if (typeof query.date === "string" && validCalendarDate(query.date))
+      search.set("date", query.date);
+    if (query.classes === "all") search.set("classes", "all");
+    redirect(search.size ? `${path}?${search}` : path);
+  }
   const siteUrl = supabasePublicConfig()?.siteUrl;
   const schedule = await publicGymActivities(gym.id);
   if (schedule.status === "not-found") notFound();
@@ -98,13 +106,14 @@ export default async function Page({
       {schedule.status === "unavailable" ? (
         <p id="gym-classes" role="status" tabIndex={-1}>
           We couldn’t verify this gym’s schedule, events or appointments.{" "}
-          <Link href={gymCommunityPath(gym.id)}>Try again</Link>.
+          <Link href={path}>Try again</Link>.
         </p>
       ) : (
         <>
           <GymClassSchedule
             gymId={gym.id}
             gymName={gym.name}
+            profilePath={path}
             classes={schedule.activities.classes}
             date={query.date}
             showAll={query.classes === "all"}

@@ -51,14 +51,8 @@ test("coach application states link to their bounded destinations", () => {
   });
 });
 
-test("approved and demo coaches receive the coach workspace entry", () => {
+test("approved and demo coaches have no workspace card on personal Profile", () => {
   for (const status of ["approved", "demo"] as const) {
-    assert.deepEqual(coachAccountEntry(status), {
-      title: "Coach workspace",
-      description:
-        "Manage your approved coach profile, athlete sessions and published availability.",
-      href: "/coach",
-      action: "Open coach workspace",
-    });
+    assert.equal(coachAccountEntry(status), null);
   }
 });

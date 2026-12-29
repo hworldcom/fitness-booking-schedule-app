@@ -4,12 +4,7 @@ import { useState } from "react";
 import { Avatar } from "@/components/ui";
 import { profileInitials } from "@/auth/profile-presentation";
 import type { CoachProjection } from "@/domain/coaches";
-import {
-  publicCoachProfileLinks,
-  type CoachWebsiteContent,
-} from "@/domain/coach-website";
-import { CoachSocialLinks } from "./website-social-links";
-import { WebsiteLinkIcon, websiteLinkPlatform } from "./website-link-icon";
+import type { CoachWebsiteContent } from "@/domain/coach-website";
 import { publicCoachStartingRate } from "@/domain/coach-starting-rate";
 
 export function CoachWebsitePreview({
@@ -75,9 +70,7 @@ export function CoachWebsitePreview({
             onError={() => setFailedBanner(bannerUrl)}
           />
         ) : (
-          <span>
-            {bannerUrl ? "Banner unavailable" : "Your coaching. Your approach."}
-          </span>
+          <span>{bannerUrl ? "Banner unavailable" : "No banner added"}</span>
         )}
       </div>
       <div className="website-preview-content">
@@ -94,9 +87,6 @@ export function CoachWebsitePreview({
           <p>{content.introduction || coach.bio}</p>
           <div className="website-preview-tags">
             {coach.disciplines.map((value) => (
-              <span key={value}>{value}</span>
-            ))}
-            {content.focusLabels.map((value) => (
               <span key={value}>{value}</span>
             ))}
           </div>
@@ -126,39 +116,10 @@ export function CoachWebsitePreview({
           <small>Preview only · No booking or message is sent.</small>
         </aside>
         <div className="website-preview-sections">
-          {!!content.languages?.length && (
-            <section>
-              <h3>Languages spoken</h3>
-              <ul>
-                {content.languages.map((language, index) => (
-                  <li key={index}>{language}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {!!publicCoachProfileLinks(content).length && (
-            <section>
-              <h3>Connect with me</h3>
-              <CoachSocialLinks content={content} />
-            </section>
-          )}
           <section>
             <h3>About your coach</h3>
             <p>{coach.bio}</p>
           </section>
-          {content.approach && (
-            <section>
-              <h3>My approach</h3>
-              <p>{content.approach}</p>
-            </section>
-          )}
-          {content.experience && (
-            <section>
-              <h3>Experience &amp; qualifications</h3>
-              <p>{content.experience}</p>
-              <small>Coach-provided information.</small>
-            </section>
-          )}
           {!!locations.length && (
             <section>
               <h3>Where we train</h3>
@@ -170,34 +131,6 @@ export function CoachWebsitePreview({
                     <small>Primary training location</small>
                   )}
                 </div>
-              ))}
-            </section>
-          )}
-          {!!content.faqs.length && (
-            <section>
-              <h3>Good to know</h3>
-              {content.faqs.map((faq, index) => (
-                <details key={index}>
-                  <summary>{faq.question}</summary>
-                  <p>{faq.answer}</p>
-                </details>
-              ))}
-            </section>
-          )}
-          {!!content.links.length && (
-            <section>
-              <h3>Find out more</h3>
-              {content.links.map((link, index) => (
-                <a
-                  key={index}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <WebsiteLinkIcon platform={websiteLinkPlatform(link.url)} />{" "}
-                  {link.label}
-                  <span className="sr-only"> (opens in a new tab)</span>
-                </a>
               ))}
             </section>
           )}

@@ -8,15 +8,14 @@ import {
   LogOut,
   Menu,
   Settings2,
-  UserRound,
 } from "lucide-react";
 import type { ActorSnapshot } from "@/auth/actor-contracts";
+import { useWorkspaceNavigation } from "@/auth/client/session-provider";
 import { authenticationGateway } from "@/auth/client/authentication-gateway";
 import { useWorkspaceView } from "@/auth/client/use-workspace-view";
 import {
   hasCoachWorkspace,
   workspaceHref,
-  workspaceProfileHref,
   workspaceSwitchHref,
   workspaceSwitchLabel,
   workspaceViewLabel,
@@ -55,8 +54,24 @@ function AccountDisclosure({
 }) {
   const profile = actor.profile;
   const view = useWorkspaceView(actor, pathname);
-  const profileHref = workspaceProfileHref(actor, view);
   const workspacePath = workspaceHref(view);
+  const {
+    myMovxHref,
+    workspaceSignInHref,
+    studioHref,
+    studioCanonicalOrigin,
+  } = useWorkspaceNavigation();
+  const coachWorkspaceHref =
+    actor.coachAccessStatus !== "suspended" && studioHref
+      ? studioHref
+      : studioCanonicalOrigin
+        ? `${studioCanonicalOrigin}/coach`
+        : "/coach";
+  const switchPath = workspaceSwitchHref(
+    actor,
+    pathname,
+    view === "coach" ? "athlete" : "coach",
+  );
   const otherView = view === "coach" ? "athlete" : "coach";
   const [open, setOpen] = useState(false);
   const [logout, setLogout] = useState<"idle" | "pending" | "failed">("idle");
@@ -105,7 +120,7 @@ function AccountDisclosure({
     setLogout("pending");
     const result = await authenticationGateway.signOut();
     if (result.status === "success") {
-      window.location.replace("/sign-in");
+      window.location.replace(workspaceSignInHref ?? "/sign-in");
       return;
     }
     logoutPending.current = false;
@@ -131,16 +146,11 @@ function AccountDisclosure({
       </button>
       <div id={panelId} className="account-menu-panel" hidden={!open}>
         <Link
-          href={profileHref}
-          className="account-menu-link"
-          aria-current={pathname === profileHref ? "page" : undefined}
-          onClick={choose}
-        >
-          <UserRound size={18} aria-hidden="true" />
-          <span>Profile</span>
-        </Link>
-        <Link
-          href={workspacePath}
+          href={
+            view === "athlete"
+              ? (myMovxHref ?? workspacePath)
+              : coachWorkspaceHref
+          }
           className="account-menu-link"
           aria-current={
             isNavigationHrefActive(pathname, workspacePath) ? "page" : undefined
@@ -151,7 +161,11 @@ function AccountDisclosure({
           <span>{view === "coach" ? "Studio" : "My MovX"}</span>
         </Link>
         <Link
-          href="/account"
+          href={
+            studioCanonicalOrigin
+              ? `${studioCanonicalOrigin}/account`
+              : "/account"
+          }
           className="account-menu-link"
           aria-current={pathname === "/account" ? "page" : undefined}
           onClick={choose}
@@ -165,7 +179,13 @@ function AccountDisclosure({
               {workspaceViewLabel(view)}
             </span>
             <Link
-              href={workspaceSwitchHref(actor, pathname, otherView)}
+              href={
+                switchPath === "/sessions"
+                  ? (myMovxHref ?? switchPath)
+                  : switchPath === "/coach"
+                    ? coachWorkspaceHref
+                    : switchPath
+              }
               className="account-menu-link"
               onClick={choose}
             >
