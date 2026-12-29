@@ -23,7 +23,6 @@ import type { PublicCoachProfileState } from "@/domain/coaches";
 import {
   EMPTY_COACH_WEBSITE_CONTENT,
   type CoachBannerImage,
-  publicCoachProfileLinks,
 } from "@/domain/coach-website";
 import {
   PublicActivityTime,
@@ -35,8 +34,6 @@ import {
   DEFAULT_GYM_COVER,
   DEFAULT_GYM_COVER_LABEL,
 } from "@/features/communities/gym-cover";
-import { CoachSocialLinks } from "./website-social-links";
-import { WebsiteLinkIcon, websiteLinkPlatform } from "./website-link-icon";
 import type { SessionCatalog } from "@/domain/typed-sessions";
 import type { CoachMediaResult, PublicCoachMedia } from "@/domain/coach-media";
 import { PublicCoachMediaSection } from "./coach-media-gallery";
@@ -105,9 +102,6 @@ export function PublicCoachWebsite({
     ) : (
       children
     );
-  const placeholder = (label: string) => (
-    <p className="profile-edit-placeholder">{label}</p>
-  );
   const content = website?.content ?? EMPTY_COACH_WEBSITE_CONTENT;
   const locations = coach.locations.filter(
     (location) => location.status === "active",
@@ -125,9 +119,6 @@ export function PublicCoachWebsite({
     groups.sessions.length > 0;
   const showServices =
     sectionControls?.services || !catalog || types.length > 0;
-  const intro = onEdit
-    ? content.introduction || "Add a short introduction"
-    : coach.bio.trim();
   return (
     <article className="coach-personal-website">
       <div className="coach-website-topline">
@@ -228,11 +219,19 @@ export function PublicCoachWebsite({
                 />
               )}
             </div>
-            {intro &&
+            {(coach.bio.trim() || onEdit) &&
+              region(
+                "bio",
+                "biography",
+                <p id="about" className="coach-website-intro">
+                  {coach.bio.trim() || "Add your biography"}
+                </p>,
+              )}
+            {onEdit &&
               region(
                 "introduction",
                 "introduction",
-                <p className="coach-website-intro">{intro}</p>,
+                <p>{content.introduction || "Add a short introduction"}</p>,
               )}
           </div>
         </header>
@@ -254,7 +253,7 @@ export function PublicCoachWebsite({
                   {website.startingRate.label}
                 </strong>
               ) : (
-                placeholder("Add a starting rate")
+                <p className="profile-edit-placeholder">Add a starting rate</p>
               ),
             )}
           {marketplace}
@@ -392,132 +391,38 @@ export function PublicCoachWebsite({
         </section>
       )}
       <div className="coach-website-details">
-        <div className="coach-website-main">
-          {!!locations.length && (
-            <div
-              id="locations"
-              tabIndex={-1}
-              className="coach-website-section"
-            >
-              {sectionControls?.locations}
-              <CoachProfileLocations
-                coachName={coach.displayName}
-                locations={locations}
-              />
-            </div>
-          )}
-          <section id="about" tabIndex={-1} className="coach-website-section">
-            <h2>Training with {coach.displayName}</h2>
-            {onEdit &&
-              coach.bio &&
-              region("bio", "biography", <p>{coach.bio}</p>)}
-            {region(
-              "disciplines",
-              "disciplines",
-              <div className="coach-website-tags">
-                {coach.disciplines.map((discipline) => (
-                  <span key={discipline}>{discipline}</span>
-                ))}
-              </div>,
-            )}
-            {(!!content.focusLabels.length || onEdit) &&
-              region(
-                "focusLabels",
-                "coaching focus",
-                <div
-                  className="coach-website-tags"
-                  aria-label="Coaching focus"
-                >
-                  {content.focusLabels.map((label, index) => (
-                    <span key={index}>{label}</span>
-                  ))}
-                  {!content.focusLabels.length &&
-                    placeholder("Add coaching focus and levels")}
-                </div>,
-              )}
-            {(!!content.languages?.length || onEdit) &&
-              region(
-                "languages",
-                "languages spoken",
-                <div className="coach-website-profile-facts">
-                  <h3>Languages spoken</h3>
-                  {content.languages?.length ? (
-                    <ul
-                      className="coach-website-tags coach-website-languages"
-                      aria-label="Languages spoken"
-                    >
-                      {content.languages.map((language, index) => (
-                        <li key={index}>{language}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    placeholder("Add languages you coach in")
-                  )}
-                </div>,
-              )}
-            {(!!publicCoachProfileLinks(content).length || onEdit) &&
-              region(
-                "socialLinks",
-                "social profiles",
-                <div className="coach-website-profile-facts">
-                  <h3>Connect with me</h3>
-                  {publicCoachProfileLinks(content).length ? (
-                    <CoachSocialLinks content={content} />
-                  ) : (
-                    placeholder(
-                      "Add your website, Instagram, Facebook or LinkedIn",
-                    )
-                  )}
-                </div>,
-              )}
-            <p className="coach-website-note">
-              {coach.trustKind === "verified"
-                ? "MovX verification covers identity and application review only. It does not guarantee licensing, competence, safety or presence at this place."
-                : "This fictional profile uses a public discovery point—not live tracking, current presence or a gym endorsement."}
-            </p>
-            {region(
-              "media",
-              "training photos and video",
-              mediaContent !== undefined ? (
-                mediaContent
-              ) : (
-                <PublicCoachMediaSection
-                  key={coach.slug}
-                  slug={coach.slug}
-                  initial={media}
-                />
-              ),
-            )}
-          </section>
-          {(!!content.links.length || onEdit) &&
-            region(
-              "links",
-              "external links",
-              <section className="coach-website-section">
-                <h2>Website &amp; other links</h2>
-                {!content.links.length &&
-                  placeholder("Add your website or other links")}
-                <div className="coach-website-external-links">
-                  {content.links.map((link, index) => (
-                    <a
-                      key={index}
-                      href={
-                        /^https:\/\//i.test(link.url) ? link.url : undefined
-                      }
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <WebsiteLinkIcon
-                        platform={websiteLinkPlatform(link.url)}
-                      />{" "}
-                      {link.label}
-                      <span className="sr-only"> (opens in a new tab)</span>
-                    </a>
-                  ))}
-                </div>
-              </section>,
-            )}
-        </div>
+        {!!locations.length && (
+          <div
+            id="locations"
+            tabIndex={-1}
+            className="coach-website-section"
+          >
+            {sectionControls?.locations}
+            <CoachProfileLocations
+              coachName={coach.displayName}
+              locations={locations}
+            />
+          </div>
+        )}
+        {mediaContent === undefined ? (
+          <PublicCoachMediaSection
+            key={coach.slug}
+            slug={coach.slug}
+            initial={media}
+          />
+        ) : (
+          (mediaContent !== null || onEdit) && (
+            <section className="coach-website-section">
+              <h2>Training photos and video</h2>
+              {region("media", "training photos and video", mediaContent)}
+            </section>
+          )
+        )}
+        <p className="coach-website-note">
+          {coach.trustKind === "verified"
+            ? "MovX verification covers identity and application review only. It does not guarantee licensing, competence, safety or presence at this place."
+            : "This fictional profile uses a public discovery point—not live tracking, current presence or a gym endorsement."}
+        </p>
       </div>
     </article>
   );

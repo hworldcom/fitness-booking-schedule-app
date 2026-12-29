@@ -136,20 +136,14 @@ test("an uncertain save retains the draft without promoting it to saved content;
   );
 });
 
-test("owner layout exposes absent editable fields, keeps real locations and never creates unsafe draft links", () => {
+test("owner layout keeps the biography editable and omits the unused fields", () => {
   const html = renderToStaticMarkup(
     createElement(PublicCoachWebsite, {
       state: {
         status: "ready",
         coach,
         slots: [],
-        website: {
-          ...saved,
-          content: {
-            ...EMPTY_COACH_WEBSITE_CONTENT,
-            links: [{ label: "Incomplete draft", url: "javascript:alert(1)" }],
-          },
-        },
+        website: { ...saved, content: EMPTY_COACH_WEBSITE_CONTENT },
       },
       marketplace: createElement(
         "section",
@@ -166,12 +160,9 @@ test("owner layout exposes absent editable fields, keeps real locations and neve
     "banner",
     "portrait",
     "displayName",
-    "disciplines",
     "bio",
     "introduction",
     "brandLabel",
-    "focusLabels",
-    "links",
     "rate",
     "media",
   ])
@@ -179,5 +170,5 @@ test("owner layout exposes absent editable fields, keeps real locations and neve
   assert.ok(html.includes(coach.locations[0]!.publicName));
   assert.ok(html.includes("Actual schedule slot"));
   assert.ok(html.includes('href="#private-schedule"'));
-  assert.doesNotMatch(html, /href="javascript:|Message coach|Share website/);
+  assert.doesNotMatch(html, /Training with |Website &amp; other links|data-edit-field="(?:disciplines|focusLabels|languages|socialLinks|links)"|Message coach|Share website/);
 });

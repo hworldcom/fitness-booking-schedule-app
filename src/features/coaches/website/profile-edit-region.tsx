@@ -7,14 +7,9 @@ export type ProfileEditField =
   | "banner"
   | "portrait"
   | "displayName"
-  | "disciplines"
   | "bio"
   | "brandLabel"
   | "introduction"
-  | "focusLabels"
-  | "links"
-  | "languages"
-  | "socialLinks"
   | "rate"
   | "media";
 

@@ -21,8 +21,6 @@ const content = parseCoachWebsiteContent({
   ...retiredContent,
   brandLabel: "Deliberate practice",
   introduction: "Find a rhythm that works for you.",
-  focusLabels: ["Beginners"],
-  links: [{ label: "My coaching story", url: "https://example.org/coaching" }],
 })!;
 const website = projectCoachWebsite(
   content,
@@ -46,57 +44,26 @@ const page = (
       ...options,
     }),
   );
-test("explicit public social links and languages render only when supplied; legacy website links survive", () => {
-  const html = page({
-    state: {
-      status: "ready",
-      coach,
-      slots: [],
-      website: {
-        ...website,
-        content: {
-          ...content,
-          languages: ["English", "Tiếng Việt"],
-          websiteUrl: "https://coach.example.com/",
-          socialLinks: {
-            instagram: "https://instagram.com/example",
-            facebook: "https://facebook.com/example",
-            linkedin: "https://linkedin.com/in/example",
-          },
-        },
-      },
+test("coach pages and editor omit the retired profile sections and legacy field values", () => {
+  const legacy = {
+    ...website,
+    content: {
+      ...content,
+      focusLabels: ["Legacy focus"],
+      languages: ["Legacy language"],
+      links: [{ label: "Legacy link", url: "https://example.com/retired" }],
+      websiteUrl: "https://example.org/retired",
+      socialLinks: { instagram: "https://instagram.com/retired" },
     },
-  });
-  for (const text of [
-    "Languages spoken",
-    "English",
-    "Tiếng Việt",
-    "Connect with me",
-    "Instagram",
-    "Facebook",
-    "LinkedIn",
-    "Website",
-    content.links[0].label,
-  ])
-    assert.ok(html.includes(text), text);
-  assert.match(
-    html,
-    /href="https:\/\/instagram.com\/example" target="_blank" rel="noopener noreferrer"/,
-  );
-  assert.match(html, /opens in a new tab/);
-  assert.match(html, /href="https:\/\/coach.example.com\/"/);
-  assert.equal(
-    (html.match(/class="[^"]*\bwebsite-platform-icon\b[^"]*"/g) ?? []).length,
-    5,
-  );
-  assert.match(html, /href="https:\/\/example.org\/coaching"/);
-  assert.doesNotMatch(page(), /Languages spoken|Connect with me|Add Instagram/);
-  const owner = page({ onEdit: () => {} });
-  assert.match(owner, /Edit languages spoken/);
-  assert.match(owner, /Edit social profiles/);
+  };
+  for (const options of [{}, { ownerPreview: true }, { ownerPreview: true, onEdit: () => {} }]) {
+    const html = page({ state: { status: "ready", coach, website: legacy, slots: [] }, ...options });
+    assert.doesNotMatch(html, /Training with |Coaching focus|Languages spoken|Connect with me|Website &amp; other links|Legacy focus|Legacy language|Legacy link|example.com.retired|example.org.retired|instagram.com.retired/i);
+  }
+  assert.doesNotMatch(page(), /Training photos and video/);
 });
 
-test("training media stays within the About section with no separate media navigation", () => {
+test("training media remains a stand-alone gallery with published photos", () => {
   const id = "93290000-0000-4000-8000-000000000001";
   const html = page({
     media: {
@@ -116,15 +83,9 @@ test("training media stays within the About section with no separate media navig
       },
     },
   });
-  assert.ok(html.indexOf(coach.bio) < html.indexOf('<section id="about"'));
-  assert.ok(
-    html.indexOf('<section id="about"') < html.indexOf("Training with me"),
-  );
-  assert.ok(
-    html.indexOf('id="services"') < html.indexOf('<section id="about"'),
-  );
-  assert.match(html, /<section id="about"/);
-  assert.doesNotMatch(html, /href="#(?:media|approach|experience)"/);
+  assert.match(html, /<section class="coach-website-section coach-about-media">.*<h2>.*Training photos and video/);
+  assert.ok(html.indexOf(coach.bio) < html.indexOf("Training photos and video"));
+  assert.match(html, /Partner pad work/);
   assert.match(html, /loading="lazy"/);
 });
 
@@ -133,7 +94,6 @@ test("the public profile keeps schedule and sessions without reviews", () => {
   for (const text of [
     content.brandLabel,
     coach.bio,
-    content.focusLabels[0],
     "Sessions start from",
     "45",
   ])
@@ -142,10 +102,9 @@ test("the public profile keeps schedule and sessions without reviews", () => {
     html,
     /class="coach-website-private-panel"><strong class="coach-website-rate">Sessions start from/,
   );
-  assert.match(html, /rel="noopener noreferrer"/);
   assert.equal((html.match(/id="private-schedule"/g) ?? []).length, 1);
   for (const markup of [html, page({ ownerPreview: true })]) {
-    assert.match(markup, /<h2>Training with /);
+    assert.doesNotMatch(markup, /<h2>Training with /);
     assert.doesNotMatch(markup, /id="reviews"|href="#reviews"|public reviews/i);
   }
   for (const id of ["about", "services", "locations", "groups"]) {

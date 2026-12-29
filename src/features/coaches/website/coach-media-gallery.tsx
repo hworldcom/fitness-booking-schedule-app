@@ -258,17 +258,17 @@ export function PublicCoachMediaSection({
   if (result.status === "ready" || result.status === "saved") {
     if (!result.media.photos.length && !result.media.video) return null;
     return (
-      <div className="coach-about-media">
-        <h3>
-          <Images size={18} aria-hidden="true" /> Training with me
-        </h3>
+      <section className="coach-website-section coach-about-media">
+        <h2>
+          <Images size={18} aria-hidden="true" /> Training photos and video
+        </h2>
         <CoachMediaGallery media={result.media} slug={slug} />
-      </div>
+      </section>
     );
   }
   return (
-    <div className="coach-about-media">
-      <h3>Training with me</h3>
+    <section className="coach-website-section coach-about-media">
+      <h2>Training photos and video</h2>
       <p role="status">Training photos and video are unavailable right now.</p>
       <button
         type="button"
@@ -278,6 +278,6 @@ export function PublicCoachMediaSection({
       >
         {busy ? "Checking media…" : "Retry training media"}
       </button>
-    </div>
+    </section>
   );
 }

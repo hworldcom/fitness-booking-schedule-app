@@ -285,7 +285,14 @@ test(
             introduction: "Existing content remains separate.",
           };
           // This rehearsal exercises the archived validator before MOV-519.
-          const archivedContent = { ...content, approach: "", experience: "", faqs: [] };
+          const archivedContent = {
+            ...content,
+            approach: "",
+            experience: "",
+            faqs: [],
+            focusLabels: [],
+            links: [],
+          };
           await work(owner, (tx) =>
             mutateOwnedCoachWebsiteRecord(tx, owner, 0, archivedContent),
           );

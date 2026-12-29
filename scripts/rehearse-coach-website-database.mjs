@@ -42,7 +42,7 @@ function psql(database, input) {
   );
 }
 const directory = "supabase/migrations";
-const cleanup = "20261229000300_remove_unused_coach_website_content.sql";
+const cleanup = "20261229000400_remove_coach_website_links_and_focus.sql";
 const migrations = readdirSync(directory)
   .filter((file) => file.endsWith(".sql"))
   .sort();
@@ -79,7 +79,7 @@ try {
         `
         insert into app.coach_website_content(run_id, profile_id, revision, content, card_path, hero_path)
         select run_id, profile_id, 7,
-          '{"brandLabel":"Original Studio","introduction":"Original introduction","focusLabels":["Boxing"],"links":[{"label":"Original link","url":"https://example.com/"}],"languages":["English","Tiếng Việt"],"socialLinks":{"instagram":"https://instagram.com/example"},"websiteUrl":"https://example.org/","approach":"Old approach","experience":"Old qualifications","faqs":[{"question":"Old question","answer":"Old answer"}]}'::jsonb,
+          '{"brandLabel":"Original Studio","introduction":"Original introduction","focusLabels":["Boxing"],"links":[{"label":"Original link","url":"https://example.com/"}],"languages":["English","Tiếng Việt"],"socialLinks":{"instagram":"https://instagram.com/example"},"websiteUrl":"https://example.org/"}'::jsonb,
           profile_id::text || '/93210000-0000-4000-8000-000000000101.webp',
           profile_id::text || '/93210000-0000-4000-8000-000000000102.webp'
         from app.coach_profiles order by profile_id limit 1;
@@ -90,7 +90,7 @@ try {
       `,
       );
       const normalizeContent = `select to_jsonb(w) || jsonb_build_object(
-        'content', content - array['approach', 'experience', 'faqs']
+        'content', content - array['focusLabels', 'languages', 'socialLinks', 'websiteUrl', 'links']
       ) from app.coach_website_content w order by run_id, profile_id;`;
       const remaining = psql(database, normalizeContent);
       const before = psql(database, snapshot);
@@ -99,7 +99,7 @@ try {
         psql(
           database,
           `select count(*) from app.coach_website_content
-        where content ?& array['approach', 'experience', 'faqs'];`,
+        where content ?& array['focusLabels', 'languages', 'socialLinks', 'websiteUrl', 'links'];`,
         ),
         "1\n",
       );
@@ -110,7 +110,7 @@ try {
           "select to_jsonb(w) from app.coach_website_content w order by run_id, profile_id;",
         ),
         remaining,
-        "Upgrade must remove exactly three keys and preserve revision, paths and timestamps.",
+        "Upgrade must remove exactly five keys and preserve revision, paths and timestamps.",
       );
       assert.equal(
         psql(database, snapshot),
@@ -144,7 +144,7 @@ try {
     );
     process.stdout.write(output);
     console.log(
-      `Passed MOV-519 ${mode} migration, restricted-runtime/RLS/revision/banner checks.`,
+      `Passed MOV-520 ${mode} migration, restricted-runtime/RLS/revision/banner checks.`,
     );
   }
 } catch (error) {

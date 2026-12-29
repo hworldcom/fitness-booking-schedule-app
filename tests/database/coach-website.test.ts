@@ -86,8 +86,6 @@ test(
       const content = parseCoachWebsiteContent({
         brandLabel: "Example Boxing",
         introduction: "Personal coaching",
-        focusLabels: ["Beginner"],
-        links: [{ label: "Site", url: "https://example.com/" }],
       })!;
       await t.test(
         "old profiles need no content row; hidden drafts are exact-owner and direct writes are denied",
@@ -100,6 +98,11 @@ test(
           assert.equal(await publicCoachWebsiteRecord(slug), null);
           const legacy = {
             ...content,
+            focusLabels: ["Previously published"],
+            languages: ["English"],
+            socialLinks: { instagram: "https://instagram.com/retired" },
+            websiteUrl: "https://example.org/",
+            links: [{ label: "Site", url: "https://example.com/" }],
             approach: "Retired approach",
             experience: "Retired qualifications",
             faqs: [{ question: "Retired question", answer: "Retired answer" }],
@@ -149,7 +152,7 @@ test(
         },
       );
       await t.test(
-        "database content constraints reject injected fields, unsafe links and overlong nested content",
+        "database constraints reject retired fields, unknown properties and invalid header fields",
         async () => {
           for (const invalid of [
             { ...content, brandLabel: "x".repeat(81) },
@@ -157,14 +160,13 @@ test(
             { ...content, approach: "Retired" },
             { ...content, experience: "Retired" },
             { ...content, faqs: [] },
-            {
-              ...content,
-              links: [{ label: "Bad", url: "javascript:alert(1)" }],
-            },
-            {
-              ...content,
-              links: [{ label: "x".repeat(61), url: "https://example.com" }],
-            },
+            { ...content, focusLabels: [] },
+            { ...content, languages: [] },
+            { ...content, socialLinks: {} },
+            { ...content, websiteUrl: "" },
+            { ...content, links: [] },
+            { brandLabel: "Missing introduction" },
+            { ...content, introduction: null },
             { ...content, privateAvatar: "secret" },
           ]) {
             assert.equal(
@@ -222,6 +224,10 @@ test(
             (await publicCoachWebsiteRecord(slug))?.content.brandLabel,
             content.brandLabel,
           );
+          const [publicRow] = await runtime`select content from app.public_coach_website(${slug})`;
+          assert.deepEqual(publicRow?.content, content);
+          const [cardRow] = await runtime`select content from app.public_coach_website_cards(array[${owner.profileId}::uuid])`;
+          assert.deepEqual(cardRow?.content, content);
           const cards = await publicCoachWebsiteCards([
             owner.profileId,
             pending.profileId,
@@ -230,7 +236,6 @@ test(
           assert.deepEqual(Object.keys(cards.get(owner.profileId)!).sort(), [
             "banner",
             "brandLabel",
-            "focusLabels",
             "introduction",
             "revision",
             "schemaVersion",

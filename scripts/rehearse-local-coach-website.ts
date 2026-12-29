@@ -67,8 +67,6 @@ const api = "/api/coach/website";
 const content = {
   brandLabel: "DEV0321 Boxing",
   introduction: "Individual coaching with clear feedback.",
-  focusLabels: ["Beginner confidence"],
-  links: [{ label: "Website", url: "https://example.com/" }],
 };
 function textInput(revision: number, value: unknown = content): RequestInit {
   return {
@@ -134,7 +132,6 @@ try {
     owner,
     textInput(1, {
       ...content,
-      links: [{ label: "Unsafe", url: "javascript:alert(1)" }],
     }),
     400,
   );

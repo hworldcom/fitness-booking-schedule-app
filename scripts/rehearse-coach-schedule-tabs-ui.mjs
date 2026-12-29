@@ -673,7 +673,6 @@ rehearsal: try {
   let finishDescriptionDraft;
   const websiteContent = {
     brandLabel: "", introduction: "",
-    focusLabels: [], links: [],
   };
   const coverBytes = Buffer.from(coverPreviewUrl.split(",")[1], "base64");
   const replacementCover = await sharp({

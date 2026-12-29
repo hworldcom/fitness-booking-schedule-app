@@ -3,22 +3,47 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { sql } from "drizzle-orm";
-import { parseCoachWebsiteContent } from "@/domain/coach-website";
-import { withActorDatabaseContext } from "@/server/db/authorization/repository";
+import {
+  withActorDatabaseContext,
+  type ActorDatabaseTransaction,
+} from "@/server/db/authorization/repository";
 import type { AuthorizedActor } from "@/server/authorization/contracts";
 import { enrollApplicationProfile } from "@/server/db/identity/repository";
 import { submitOwnedCoachApplicationRecord } from "@/server/db/coaches/application-repository";
 import { saveOwnedCoachApplicationContact } from "@/server/db/coaches/application-contact-repository";
 import { upsertOwnedCoachProfileRecord } from "@/server/db/coaches/repository";
-import {
-  ownedCoachWebsiteRecord,
-  mutateOwnedCoachWebsiteRecord,
-  publicCoachWebsiteRecord,
-  publicCoachWebsiteCards,
-} from "@/server/db/coaches/website-repository";
-
-// This rehearsal runs the archived MOV-135 validator before MOV-519.
-const retiredDefaults = { approach: "", experience: "", faqs: [] };
+// The MOV-135 rehearsal tests its archived SQL before MOV-520 removed these keys.
+type ArchivedContent = {
+  brandLabel: string;
+  introduction: string;
+  approach: string;
+  experience: string;
+  faqs: [];
+  focusLabels: string[];
+  links: { label: string; url: string }[];
+  languages?: string[];
+  websiteUrl?: string;
+  socialLinks?: Record<string, string>;
+};
+const archivedEmpty: ArchivedContent = {
+  brandLabel: "",
+  introduction: "",
+  approach: "",
+  experience: "",
+  faqs: [],
+  focusLabels: [],
+  links: [],
+};
+async function ownedCoachWebsiteRecord(tx: ActorDatabaseTransaction, actor: AuthorizedActor) {
+  const [record] = await tx.execute<{ revision: number; content: ArchivedContent }>(sql`
+    select coalesce(w.revision, 0) as revision,
+      coalesce(w.content, ${JSON.stringify(archivedEmpty)}::jsonb) as content
+    from app.coach_profiles c
+    left join app.coach_website_content w on w.run_id = c.run_id and w.profile_id = c.profile_id
+    where c.run_id = ${actor.runId}::uuid and c.profile_id = ${actor.profileId}::uuid
+  `);
+  return record;
+}
 const target = process.env.DATABASE_TEST_URL;
 test(
   "MOV-135 current-chain SQL public socials/languages, privacy, bounds and revisions",
@@ -86,10 +111,11 @@ test(
         );
       }
       const [owner, pending] = actors;
-      const legacy = parseCoachWebsiteContent({
+      const legacy: ArchivedContent = {
+        ...archivedEmpty,
         links: [{ label: "Existing website", url: "https://example.com/" }],
-      })!;
-      const extended = parseCoachWebsiteContent({
+      };
+      const extended: ArchivedContent = {
         ...legacy,
         languages: ["English", "Deutsch", "Tiếng Việt"],
         websiteUrl: "https://coach.example.com/",
@@ -98,15 +124,23 @@ test(
           facebook: "https://facebook.com/public-coach",
           linkedin: "https://www.linkedin.com/in/public-coach",
         },
-      })!;
+      };
       const save = (
         actor: AuthorizedActor,
         revision: number,
         content = extended,
       ) =>
         work(actor, (tx) =>
-          mutateOwnedCoachWebsiteRecord(tx, actor, revision, { ...content, ...retiredDefaults }),
+          tx.execute(sql`
+            select * from app.mutate_owned_coach_website(
+              ${revision}::integer, ${JSON.stringify(content)}::jsonb, null, null, false
+            )
+          `),
         );
+      const publicRecord = async (slug: string) =>
+        (await runtime`select * from app.public_coach_website(${slug})`)[0] ?? null;
+      const publicCards = (profileId: string) =>
+        runtime`select * from app.public_coach_website_cards(array[${profileId}::uuid])`;
       await t.test(
         "legacy reads do not publish private contacts or create content; extension reloads without touching links",
         async () => {
@@ -128,7 +162,7 @@ test(
             JSON.stringify(saved),
             /private-application-contact|phoneNumber|491512/,
           );
-          assert.equal(await publicCoachWebsiteRecord(slugs[0]), null);
+          assert.equal(await publicRecord(slugs[0]), null);
         },
       );
       await t.test(
@@ -173,7 +207,7 @@ test(
             },
           ];
           for (const patch of invalid) {
-            const input = { ...extended, ...retiredDefaults, ...patch };
+            const input = { ...extended, ...patch };
             const [result] =
               await admin`select app.valid_coach_website_content(${admin.json(input)}::jsonb) valid`;
             assert.equal(result.valid, false, JSON.stringify(patch));
@@ -248,24 +282,24 @@ test(
           await admin`select app.review_coach_application(${owner.profileId},'pending','approved','Disposable social QA','test','movx-identity-application-v1')`;
           await admin`update app.coach_profiles set visibility='visible' where profile_id=${owner.profileId}::uuid`;
           await save(owner, 3);
-          const published = await publicCoachWebsiteRecord(slugs[0]);
+          const published = await publicRecord(slugs[0]);
           assert.deepEqual(published?.content, extended);
           assert.doesNotMatch(
             JSON.stringify(published),
             /private-application-contact|phoneNumber|491512/,
           );
-          const cards = await publicCoachWebsiteCards([owner.profileId]);
-          assert.ok(cards.has(owner.profileId));
+          const cards = await publicCards(owner.profileId);
+          assert.equal(cards[0]?.profile_id, owner.profileId);
           assert.doesNotMatch(
-            JSON.stringify([...cards.values()]),
+            JSON.stringify(cards),
             /websiteUrl|coach.example.com|languages|socialLinks|instagram|linkedin|facebook|private-application/,
           );
           await save(pending, 0);
-          assert.equal(await publicCoachWebsiteRecord(slugs[1]), null);
+          assert.equal(await publicRecord(slugs[1]), null);
           await admin`update app.coach_profiles set visibility='hidden' where profile_id=${owner.profileId}::uuid`;
-          assert.equal(await publicCoachWebsiteRecord(slugs[0]), null);
+          assert.equal(await publicRecord(slugs[0]), null);
           assert.equal(
-            (await publicCoachWebsiteCards([owner.profileId])).size,
+            (await publicCards(owner.profileId)).length,
             0,
           );
         },

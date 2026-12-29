@@ -7,25 +7,9 @@ export const COACH_BANNER_VARIANTS = {
   hero: { width: 1600, height: 600, maxBytes: 1024 * 1024 },
 } as const;
 export type CoachBannerVariant = keyof typeof COACH_BANNER_VARIANTS;
-export const COACH_SOCIAL_PLATFORMS = [
-  { key: "instagram", label: "Instagram", host: "instagram.com" },
-  { key: "facebook", label: "Facebook", host: "facebook.com" },
-  { key: "linkedin", label: "LinkedIn", host: "linkedin.com" },
-] as const;
-export type CoachSocialPlatform =
-  (typeof COACH_SOCIAL_PLATFORMS)[number]["key"];
-export type CoachSocialLinks = Readonly<
-  Partial<Record<CoachSocialPlatform, string>>
->;
 export type CoachWebsiteContent = Readonly<{
   brandLabel: string;
   introduction: string;
-  focusLabels: readonly string[];
-  links: readonly Readonly<{ label: string; url: string }>[];
-  // Absent on legacy rows; reading or editing unrelated fields never backfills them.
-  socialLinks?: CoachSocialLinks;
-  languages?: readonly string[];
-  websiteUrl?: string;
 }>;
 export type CoachBannerImage = Readonly<{
   url: string;
@@ -44,7 +28,6 @@ export type CoachWebsiteCard = Readonly<{
   revision: number;
   brandLabel: string;
   introduction: string;
-  focusLabels: readonly string[];
   banner: CoachBannerImage | null;
   startingRate?: PublicCoachStartingRate;
 }>;
@@ -68,8 +51,6 @@ export type CoachWebsiteResult =
 export const EMPTY_COACH_WEBSITE_CONTENT: CoachWebsiteContent = Object.freeze({
   brandLabel: "",
   introduction: "",
-  focusLabels: Object.freeze([]),
-  links: Object.freeze([]),
 });
 
 export function isWebsiteRecord(
@@ -84,88 +65,6 @@ export function isWebsiteRevision(value: unknown): value is number {
     Number(value) <= 2147483647
   );
 }
-function externalUrl(
-  value: unknown,
-  problem: (message: string) => void,
-): string | null {
-  if (typeof value !== "string") {
-    problem("address must be text.");
-    return null;
-  }
-  if (!value.trim()) {
-    problem("address is empty. Add a full HTTPS address or remove this link.");
-    return null;
-  }
-  let invalid = false;
-  const reject = (message: string) => {
-    invalid = true;
-    problem(message);
-  };
-  if (value.length > 2048)
-    reject("address is too long. Use 2,048 characters or fewer.");
-  if (/\s/u.test(value))
-    reject("address contains spaces or line breaks. Remove them from the URL.");
-  if (/\\/u.test(value))
-    reject(
-      "address contains a backslash. Remove it or use a forward slash (/).",
-    );
-  if (invalid) return null;
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:")
-      reject("address must use HTTPS. Start it with https://.");
-    if (url.username || url.password)
-      reject(
-        "address contains login details. Remove the username and password from the URL.",
-      );
-    if (!url.hostname.includes(".") || url.hostname.endsWith(".localhost"))
-      reject(
-        "address needs a public domain, such as example.com. Localhost addresses are not supported.",
-      );
-    const normalized = url.toString();
-    if (normalized.length > 2048 && !invalid)
-      reject("address is too long. Use 2,048 characters or fewer.");
-    return invalid ? null : normalized;
-  } catch {
-    problem(
-      "address is not a complete URL. Use a full address such as https://example.com.",
-    );
-    return null;
-  }
-}
-
-export function coachSocialUrl(value: string, host: string): string | null {
-  const parsed = externalUrl(value, () => {});
-  if (!parsed) return null;
-  const url = new URL(parsed);
-  const hostname = new RegExp(
-    `^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)*${host.replaceAll(".", "\\.")}$`,
-    "i",
-  );
-  return !url.port && hostname.test(url.hostname) ? parsed : null;
-}
-
-/** Drafts are untrusted too: never make an invalid social address clickable. */
-export function publicCoachSocialLinks(content: CoachWebsiteContent) {
-  return COACH_SOCIAL_PLATFORMS.flatMap((platform) => {
-    const value = content.socialLinks?.[platform.key];
-    const url = value ? coachSocialUrl(value, platform.host) : null;
-    return url ? [{ ...platform, url }] : [];
-  });
-}
-
-export function publicCoachProfileLinks(content: CoachWebsiteContent) {
-  const website = content.websiteUrl
-    ? externalUrl(content.websiteUrl, () => {})
-    : null;
-  return [
-    ...(website
-      ? [{ key: "website" as const, label: "Website", url: website }]
-      : []),
-    ...publicCoachSocialLinks(content),
-  ];
-}
-
 export type CoachWebsiteContentIssue = Readonly<{
   field: string;
   message: string;
@@ -195,9 +94,17 @@ export function validateCoachWebsiteContent(value: unknown): {
     Object.keys(value).some(
       (key) =>
         !Object.hasOwn(EMPTY_COACH_WEBSITE_CONTENT, key) &&
-        !["socialLinks", "languages", "websiteUrl"].includes(key) &&
-        // Older rows and requests may still carry retired fields. The DTO drops them.
-        !["approach", "experience", "faqs"].includes(key),
+        // Accept old requests and rows without carrying these fields into the DTO.
+        ![
+          "approach",
+          "experience",
+          "faqs",
+          "focusLabels",
+          "languages",
+          "socialLinks",
+          "websiteUrl",
+          "links",
+        ].includes(key),
     )
   )
     issue(
@@ -209,7 +116,6 @@ export function validateCoachWebsiteContent(value: unknown): {
     field: string,
     label: string,
     max: number,
-    emptyMessage?: string,
   ) {
     if (typeof raw !== "string") {
       issue(field, `${label} must be text.`);
@@ -232,7 +138,6 @@ export function validateCoachWebsiteContent(value: unknown): {
       );
     if (/[\n\t]/.test(result))
       issue(field, `${label} must be on one line, without tabs.`);
-    if (!result && emptyMessage) issue(field, emptyMessage);
     return result;
   }
   const optional = (key: string) =>
@@ -249,130 +154,12 @@ export function validateCoachWebsiteContent(value: unknown): {
     "Short introduction",
     220,
   );
-  function rows(key: string, max: number, label: string): unknown[] {
-    const raw = record[key] === undefined ? [] : record[key];
-    if (!Array.isArray(raw)) {
-      issue(
-        key,
-        `${label} could not be read. Reload the saved version before editing.`,
-      );
-      return [];
-    }
-    if (raw.length > max)
-      issue(
-        key,
-        `${label} allows up to ${max} entries. Remove the extra entries.`,
-      );
-    return raw;
-  }
-  const labels = rows("focusLabels", 8, "Focus & levels");
-  const seen = new Map<string, number>();
-  const focusLabels = labels.map((raw, i) => {
-    const label = text(
-      raw,
-      "focusLabels",
-      `Focus & levels line ${i + 1}`,
-      60,
-      `Focus & levels line ${i + 1} is empty. Add a label or remove this line.`,
-    );
-    if (label && seen.has(label))
-      issue(
-        "focusLabels",
-        `Focus & levels line ${i + 1} duplicates line ${seen.get(label)! + 1}. Change or remove the duplicate label.`,
-      );
-    else if (label) seen.set(label, i);
-    return label;
-  });
-  const links = rows("links", 4, "External links").map((raw, i) => {
-    const field = `links.${i}`;
-    if (
-      !isWebsiteRecord(raw) ||
-      Object.keys(raw).some((key) => !["label", "url"].includes(key))
-    ) {
-      issue(
-        "links",
-        `Link ${i + 1} could not be read. Remove it and add the link again.`,
-      );
-      return { label: "", url: "" };
-    }
-    const label = text(
-      raw.label,
-      `${field}.label`,
-      `Link ${i + 1} label`,
-      60,
-      `Link ${i + 1} label is empty. Add a label or remove link ${i + 1}.`,
-    );
-    const url = externalUrl(raw.url, (message) =>
-      issue(`${field}.url`, `Link ${i + 1} ${message}`),
-    );
-    return Object.freeze({ label, url: url ?? "" });
-  });
-  const socialLinks: Partial<Record<CoachSocialPlatform, string>> = {};
-  const websiteUrl =
-    record.websiteUrl === undefined || record.websiteUrl === ""
-      ? ""
-      : (externalUrl(record.websiteUrl, (message) =>
-          issue("websiteUrl", `Personal website ${message}`),
-        ) ?? "");
-  if (record.socialLinks !== undefined) {
-    if (
-      !isWebsiteRecord(record.socialLinks) ||
-      Object.keys(record.socialLinks).some(
-        (key) =>
-          !COACH_SOCIAL_PLATFORMS.some((platform) => platform.key === key),
-      )
-    )
-      issue(
-        "socialLinks",
-        "Social links could not be read. Reload the saved version before editing.",
-      );
-    else
-      for (const platform of COACH_SOCIAL_PLATFORMS) {
-        const raw = record.socialLinks[platform.key];
-        if (raw === undefined || raw === "") continue;
-        const url =
-          typeof raw === "string" ? coachSocialUrl(raw, platform.host) : null;
-        if (!url)
-          issue(
-            `socialLinks.${platform.key}`,
-            `${platform.label} needs a full HTTPS address on ${platform.host}, without login details or a custom port. Clear the field to remove it.`,
-          );
-        else socialLinks[platform.key] = url;
-      }
-  }
-  const languageNames = new Set<string>();
-  const languages = rows("languages", 8, "Languages spoken").map((raw, i) => {
-    const language = text(
-      raw,
-      "languages",
-      `Language line ${i + 1}`,
-      60,
-      `Language line ${i + 1} is empty. Add a language or remove this line.`,
-    );
-    const key = language.toLowerCase();
-    if (language && languageNames.has(key))
-      issue(
-        "languages",
-        `Language line ${i + 1} is repeated. Change or remove the duplicate language.`,
-      );
-    languageNames.add(key);
-    return language;
-  });
   return {
     content: issues.length
       ? null
       : Object.freeze({
           brandLabel,
           introduction,
-          focusLabels: Object.freeze(focusLabels),
-          links: Object.freeze(links),
-          ...(record.socialLinks !== undefined
-            ? { socialLinks: Object.freeze(socialLinks) }
-            : {}),
-          ...(record.languages !== undefined
-            ? { languages: Object.freeze(languages) }
-            : {}),
-          ...(record.websiteUrl !== undefined ? { websiteUrl } : {}),
         }),
     issues: Object.freeze(issues),
   };
