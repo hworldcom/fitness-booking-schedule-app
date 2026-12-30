@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canonicalExploreHref,
+  discoveryExplorePaths,
   eventExploreDates,
   exploreFilters,
   exploreHref,
@@ -12,6 +13,41 @@ import {
 import { legacyEventsHref } from "@/explore/event-redirect";
 
 const today = "2026-12-21";
+
+test("the app host keeps search, filters and map state at its root", () => {
+  const search = { query: "Boxing", layout: "map", format: "event" };
+  const filters = exploreFilters(search, "activities", today);
+  assert.equal(
+    exploreHref("activities", filters, discoveryExplorePaths),
+    "/?query=Boxing&layout=map&format=event",
+  );
+  assert.equal(
+    exploreHref("activities", filters),
+    "/explore?query=Boxing&layout=map&format=event",
+  );
+  assert.equal(
+    canonicalExploreHref(
+      "activities",
+      filters,
+      { ...search, pin: "listing-1", old: "1" },
+      discoveryExplorePaths,
+    ),
+    "/?query=Boxing&layout=map&format=event&pin=listing-1",
+  );
+  assert.equal(
+    legacyCoachExploreHref(
+      { q: "Boxing", format: "event" },
+      today,
+      discoveryExplorePaths,
+    ),
+    "/?query=Boxing&format=event",
+  );
+  const community = exploreFilters({ host: "gym" }, "communities", today);
+  assert.equal(
+    exploreHref("communities", community, discoveryExplorePaths),
+    "/explore/communities?host=gym",
+  );
+});
 
 test("old event bookmarks map to canonical Explore filters and drop directory cursors", () => {
   const sessionType = "3a638b75-18fb-49b2-94ce-7eae1e140d28";

@@ -23,12 +23,13 @@ import { AssistantEntry } from "@/assistant/client/assistant-provider";
 import { isPublicCoachProfilePath } from "@/domain/coach-public-url";
 import { GUIDE_PATHS, HOW_IT_WORKS_PATH } from "@/domain/public-guides";
 import { isNavigationHrefActive } from "@/domain/workspace-navigation";
+import { discoveryExplorePaths, explorePaths } from "@/explore/contracts";
 import { HeaderAccountControl } from "./header-account-control";
 import { NotificationBell } from "./notification-bell";
 import { Brand } from "./ui";
 
 const browseLinks = [
-  { href: "/explore", label: "Explore" },
+  { href: explorePaths.activities, label: "Explore" },
   { href: "/create-community", label: "Create a community" },
   { href: HOW_IT_WORKS_PATH, label: "How it works", exact: true },
 ];
@@ -39,6 +40,7 @@ type PublicHeaderProps = {
   pathname: string;
   messageBadge?: ReactNode;
   homeHref?: string;
+  discovery?: boolean;
 };
 
 function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
@@ -48,7 +50,13 @@ function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
   event.currentTarget.querySelector("summary")?.focus();
 }
 
-function PublicNavigation({ pathname }: { pathname: string }) {
+function PublicNavigation({
+  pathname,
+  discovery,
+}: {
+  pathname: string;
+  discovery: boolean;
+}) {
   return (
     <nav className="public-navigation" aria-label="Public navigation">
       {browseLinks.map(({ href, label, exact }) => {
@@ -58,7 +66,11 @@ function PublicNavigation({ pathname }: { pathname: string }) {
         return (
           <Link
             key={href}
-            href={href}
+            href={
+              discovery && href === explorePaths.activities
+                ? discoveryExplorePaths.activities
+                : href
+            }
             prefetch={false}
             aria-current={active ? "page" : undefined}
           >
@@ -106,9 +118,11 @@ function PublicNavigation({ pathname }: { pathname: string }) {
 function MobileNavigation({
   pathname,
   assistantInMenu,
+  discovery,
 }: {
   pathname: string;
   assistantInMenu: boolean;
+  discovery: boolean;
 }) {
   return (
     <details className="public-mobile-menu" onKeyDown={closeOnEscape}>
@@ -116,7 +130,7 @@ function MobileNavigation({
         <Menu size={23} aria-hidden="true" />
       </summary>
       <div className="public-mobile-panel">
-        <PublicNavigation pathname={pathname} />
+        <PublicNavigation pathname={pathname} discovery={discovery} />
         {assistantInMenu && <AssistantEntry />}
       </div>
     </details>
@@ -172,6 +186,7 @@ export function PublicHeader({
   pathname,
   messageBadge,
   homeHref = "/",
+  discovery = false,
 }: PublicHeaderProps) {
   const { session } = useAuthSession();
   const assistantInMenu =
@@ -195,7 +210,11 @@ export function PublicHeader({
         >
           <Brand compact />
         </Link>
-        <PublicNavigation key={pathname} pathname={pathname} />
+        <PublicNavigation
+          key={pathname}
+          pathname={pathname}
+          discovery={discovery}
+        />
         <div className="public-header-actions">
           <AssistantEntry />
           {actor.status === "authorized" && (
@@ -230,6 +249,7 @@ export function PublicHeader({
             key={pathname}
             pathname={pathname}
             assistantInMenu={assistantInMenu}
+            discovery={discovery}
           />
         </div>
       </div>

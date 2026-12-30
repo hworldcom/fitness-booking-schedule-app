@@ -11,6 +11,7 @@ import {
   SIGNED_OUT_AUTH_SESSION,
   type AuthSessionSnapshot,
 } from "../contracts";
+import { workspaceResumeHref } from "../workspace-resume";
 import { authenticationGateway } from "./authentication-gateway";
 import { fetchVerifiedAuthSession } from "./session-client";
 import { createSessionRefresh } from "./session-refresh";
@@ -21,6 +22,7 @@ type AuthSessionContextValue = Readonly<{
   myMovxHref?: string;
   workspaceSignInHref?: string;
   studioHref?: string;
+  studioDirectoryHref?: string;
   studioCanonicalOrigin?: string;
   personalSettingsHref?: string;
 }>;
@@ -35,6 +37,7 @@ export function AuthSessionProvider({
   myMovxHref,
   workspaceSignInHref,
   studioHref,
+  studioDirectoryHref,
   studioCanonicalOrigin,
   personalSettingsHref,
 }: {
@@ -45,6 +48,7 @@ export function AuthSessionProvider({
   myMovxHref?: string;
   workspaceSignInHref?: string;
   studioHref?: string;
+  studioDirectoryHref?: string;
   studioCanonicalOrigin?: string;
   personalSettingsHref?: string;
 }) {
@@ -84,6 +88,7 @@ export function AuthSessionProvider({
         myMovxHref,
         workspaceSignInHref,
         studioHref,
+        studioDirectoryHref,
         studioCanonicalOrigin,
         personalSettingsHref,
       }}
@@ -107,10 +112,20 @@ export function useAuthSession() {
 
 export function useWorkspaceNavigation() {
   const context = useContext(AuthSessionContext);
+  const session = context?.session;
+  const loginContext =
+    session?.status === "signed-in" ? session.loginContext : undefined;
   return {
-    myMovxHref: context?.myMovxHref,
+    myMovxHref:
+      context?.myMovxHref &&
+      workspaceResumeHref(context.myMovxHref, loginContext),
     workspaceSignInHref: context?.workspaceSignInHref,
-    studioHref: context?.studioHref,
+    studioHref:
+      context?.studioHref &&
+      workspaceResumeHref(context.studioHref, loginContext),
+    studioDirectoryHref:
+      context?.studioDirectoryHref &&
+      workspaceResumeHref(context.studioDirectoryHref, loginContext),
     studioCanonicalOrigin: context?.studioCanonicalOrigin,
     personalSettingsHref: context?.personalSettingsHref,
   };

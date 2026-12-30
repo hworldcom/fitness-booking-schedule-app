@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { explorePaths } from "@/explore/contracts";
+import { discoveryExplorePaths, explorePaths } from "@/explore/contracts";
 import { MAPLIBRE_WORKER_URL } from "@/location/providers/maplibre";
 import {
   discoveryPilotConfiguration,
@@ -32,7 +32,6 @@ const publicMediaRoutes = [
 function isPublicExploreResource(url: Pick<URL, "pathname" | "searchParams">) {
   const path = url.pathname;
   if (
-    path === explorePaths.activities ||
     path === explorePaths.communities ||
     path === "/_next/image" ||
     path === "/favicon.ico" ||
@@ -49,6 +48,13 @@ function isPublicExploreResource(url: Pick<URL, "pathname" | "searchParams">) {
     url.searchParams.has("slot") &&
     (view === "public" || view === "community")
   );
+}
+
+function discoveryGuestHeaders(request: NextRequest) {
+  const headers = new Headers(request.headers);
+  headers.delete("cookie");
+  headers.delete("authorization");
+  return headers;
 }
 
 export function discoveryPilotResponse(
@@ -73,17 +79,27 @@ export function discoveryPilotResponse(
     });
 
   const url = request.nextUrl;
-  if (url.pathname === "/") {
-    const destination = new URL(explorePaths.activities, pilot.discovery);
+  if (url.pathname === explorePaths.activities) {
+    const destination = new URL(
+      discoveryExplorePaths.activities,
+      pilot.discovery,
+    );
     destination.search = url.search;
     return NextResponse.redirect(destination);
   }
 
+  if (url.pathname === discoveryExplorePaths.activities) {
+    const destination = new URL(explorePaths.activities, pilot.discovery);
+    destination.search = url.search;
+    return NextResponse.rewrite(destination, {
+      request: { headers: discoveryGuestHeaders(request) },
+    });
+  }
+
   if (isPublicExploreResource(url)) {
-    const headers = new Headers(request.headers);
-    headers.delete("cookie");
-    headers.delete("authorization");
-    return NextResponse.next({ request: { headers } });
+    return NextResponse.next({
+      request: { headers: discoveryGuestHeaders(request) },
+    });
   }
 
   if (/^\/(?:api|auth|_next)(?:\/|$)/.test(url.pathname)) return unavailable();

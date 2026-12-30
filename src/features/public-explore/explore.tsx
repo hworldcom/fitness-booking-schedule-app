@@ -57,6 +57,7 @@ import {
   type ExploreFilters,
   type ExploreHost,
   type ExploreItem,
+  type ExplorePaths,
   type ExploreResults,
   type ExploreSection,
 } from "@/explore/contracts";
@@ -292,16 +293,21 @@ function Card({
 
 export function PublicExplore({
   section,
+  paths = explorePaths,
   filters,
   today,
   results,
 }: {
   section: ExploreSection;
+  paths?: ExplorePaths;
   filters: ExploreFilters;
   today: string;
   results: ExploreResults;
 }) {
   const router = useRouter();
+  const sectionPath = paths[section];
+  const hrefFor = (filters: ExploreFilters) =>
+    exploreHref(section, filters, paths);
   const search = useSearchParams();
   const interactive = useSyncExternalStore(
     subscribe,
@@ -330,9 +336,9 @@ export function PublicExplore({
     ...filters,
     layout: mapped ? "map" : "cards",
   };
-  const currentHref = exploreHref(section, activeFilters);
-  const cardsHref = exploreHref(section, { ...activeFilters, layout: "cards" });
-  const mapHref = exploreHref(section, { ...activeFilters, layout: "map" });
+  const currentHref = hrefFor(activeFilters);
+  const cardsHref = hrefFor({ ...activeFilters, layout: "cards" });
+  const mapHref = hrefFor({ ...activeFilters, layout: "map" });
   const showMap = mapped && interactive && !mapError;
   const items = useMemo(() => {
     if (!devicePosition) return results.items;
@@ -424,7 +430,7 @@ export function PublicExplore({
   function apply(update: Partial<ExploreFilters>) {
     closeDialog();
     router.push(
-      exploreHref(section, {
+      hrefFor({
         ...activeFilters,
         limit: exploreListPageSize,
         ...update,
@@ -455,12 +461,13 @@ export function PublicExplore({
       const url = new URL(saved, window.location.origin);
       if (
         url.origin !== window.location.origin ||
-        url.pathname !== explorePaths[otherSection]
+        (url.pathname !== paths[otherSection] &&
+          url.pathname !== explorePaths[otherSection])
       )
         return;
       event.preventDefault();
       if (devicePosition) url.searchParams.delete("area");
-      router.push(`${url.pathname}${url.search}`);
+      router.push(`${paths[otherSection]}${url.search}`);
     } catch {
       /* The ordinary link is still available. */
     }
@@ -478,7 +485,7 @@ export function PublicExplore({
     window.history.pushState(
       null,
       "",
-      `${explorePaths[section]}${parameters.size ? `?${parameters}` : ""}`,
+      `${sectionPath}${parameters.size ? `?${parameters}` : ""}`,
     );
     window.scrollTo(0, 0);
   }
@@ -486,7 +493,7 @@ export function PublicExplore({
   function selectPin(id: string) {
     const params = exploreParams(activeFilters);
     params.set("pin", id);
-    window.history.replaceState(null, "", `${explorePaths[section]}?${params}`);
+    window.history.replaceState(null, "", `${sectionPath}?${params}`);
     const container = rail.current;
     const target = container?.querySelector<HTMLElement>(
       `[data-rail-id="${CSS.escape(id)}"]`,
@@ -530,7 +537,7 @@ export function PublicExplore({
   const more = results.hasMore && (
     <Link
       className="explore-chip explore-more"
-      href={exploreHref(section, {
+      href={hrefFor({
         ...activeFilters,
         limit: filters.limit + exploreListPageSize,
       })}
@@ -551,7 +558,7 @@ export function PublicExplore({
           <div className="explore-search-wrap">
             <div className="explore-search-pill">
               <form
-                action={explorePaths[section]}
+                action={sectionPath}
                 method="get"
                 aria-label="Search Explore"
                 key={currentHref}
@@ -608,9 +615,7 @@ export function PublicExplore({
                 <Link
                   key={destination}
                   href={
-                    destination === section
-                      ? currentHref
-                      : explorePaths[destination]
+                    destination === section ? currentHref : paths[destination]
                   }
                   aria-current={destination === section ? "page" : undefined}
                   onClick={
@@ -651,7 +656,7 @@ export function PublicExplore({
               <Link
                 className="explore-chip"
                 aria-current={!activeDates ? "true" : undefined}
-                href={exploreHref(section, {
+                href={hrefFor({
                   ...activeFilters,
                   dates: [],
                   limit: exploreListPageSize,
@@ -676,7 +681,7 @@ export function PublicExplore({
                         ? true
                         : undefined
                     }
-                    href={exploreHref(section, {
+                    href={hrefFor({
                       ...activeFilters,
                       dates:
                         !active && activeDates >= exploreDateLimit
@@ -710,7 +715,7 @@ export function PublicExplore({
                 key={host}
                 className="explore-chip"
                 aria-current={filters.host === host ? "true" : undefined}
-                href={exploreHref(section, {
+                href={hrefFor({
                   ...activeFilters,
                   host,
                   limit: exploreListPageSize,
@@ -726,7 +731,7 @@ export function PublicExplore({
           {filters.sessionTypeId && (
             <Link
               className="explore-chip"
-              href={exploreHref(section, {
+              href={hrefFor({
                 ...activeFilters,
                 sessionTypeId: null,
                 formats: ["group", "event"],
@@ -876,10 +881,7 @@ export function PublicExplore({
             <div className="explore-empty">
               <h3>{emptyTitle}</h3>
               {!results.unavailable && (
-                <Link
-                  href={exploreHref(section, defaultFilters)}
-                  prefetch={false}
-                >
+                <Link href={hrefFor(defaultFilters)} prefetch={false}>
                   Clear filters
                 </Link>
               )}

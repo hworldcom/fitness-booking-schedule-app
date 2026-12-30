@@ -1,5 +1,7 @@
 import { discoveryPilotConfiguration } from "./discovery-pilot-config";
 
+export { PERSONAL_START_PATH } from "../auth/workspace-resume";
+
 export const UAT_PERSONAL_HOST = "my-uat.movx.club";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -49,7 +51,6 @@ export type PersonalPilot = NonNullable<
 >;
 
 export const PERSONAL_BOOKINGS_PATH = "/sessions";
-export const PERSONAL_START_PATH = "/auth/personal/start";
 export const PERSONAL_AUTHORIZE_PATH = "/personal/authorize";
 export const PERSONAL_COMPLETE_PATH = "/auth/personal/complete";
 export const PERSONAL_POST_HEADER = "x-movx-personal-action";

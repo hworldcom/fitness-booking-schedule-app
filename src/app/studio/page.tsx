@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
-import { businessWorkspaceHref } from "@/domain/business-workspaces";
+import { notFound, redirect } from "next/navigation";
 import { MembershipDirectoryAccess } from "@/features/communities/directory-access";
 import { businessWorkspaceDirectory } from "@/server/communities/business-workspace-service";
 import {
+  STUDIO_DIRECTORY_PATH,
   STUDIO_PATH,
   studioPilotConfiguration,
 } from "@/server/studio-pilot-config";
-import { studioStartUrl } from "@/server/studio-pilot-paths";
+import {
+  automaticStudioWorkspaceHref,
+  studioStartUrl,
+  studioWorkspaceHref,
+} from "@/server/studio-pilot-paths";
 
 export const metadata = { title: "Studio" };
 
@@ -19,17 +23,23 @@ function workspacePageHref(after: string) {
 export default async function StudioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ after?: string | string[] }>;
+  searchParams: Promise<{
+    after?: string | string[];
+    view?: string | string[];
+  }>;
 }) {
   const pilot = studioPilotConfiguration();
   if (!pilot || (await headers()).get("host") !== pilot.studioHost) notFound();
 
-  const { after } = await searchParams;
+  const query = await searchParams;
+  const { after, view } = query;
   const result = Array.isArray(after)
     ? { status: "invalid" as const }
     : await businessWorkspaceDirectory(after ?? null);
+  const directoryHref =
+    view === "workspaces" ? STUDIO_DIRECTORY_PATH : STUDIO_PATH;
   const href =
-    typeof after === "string" ? workspacePageHref(after) : STUDIO_PATH;
+    typeof after === "string" ? workspacePageHref(after) : directoryHref;
 
   if (result.status !== "authorized") {
     const signedOut = result.status === "signed-out";
@@ -50,7 +60,7 @@ export default async function StudioPage({
             signedOut
               ? studioStartUrl(pilot, href).href
               : invalid
-                ? STUDIO_PATH
+                ? STUDIO_DIRECTORY_PATH
                 : href
           }
         >
@@ -61,6 +71,9 @@ export default async function StudioPage({
   }
 
   const { page, actorIdentity } = result.value;
+  const workspaceHref = automaticStudioWorkspaceHref(page, query, pilot);
+  if (workspaceHref) redirect(workspaceHref);
+
   return (
     <MembershipDirectoryAccess
       subject={result.actor.authUserId}
@@ -81,7 +94,6 @@ export default async function StudioPage({
         ) : (
           <ul className="studio-workspaces" role="list" aria-label="Workspaces">
             {page.workspaces.map((workspace) => {
-              const route = businessWorkspaceHref(workspace);
               const instructor = workspace.role === "instructor";
               return (
                 <li
@@ -103,7 +115,7 @@ export default async function StudioPage({
                         ? `View my classes at ${workspace.name}`
                         : `Open ${workspace.name}`
                     }
-                    href={instructor ? route : pilot.canonical + route}
+                    href={studioWorkspaceHref(workspace, pilot)}
                   >
                     {instructor ? "View my classes" : "Open workspace"}
                   </Link>
@@ -118,7 +130,7 @@ export default async function StudioPage({
             aria-label="Workspace pages"
           >
             {after && (
-              <Link className="button secondary" href={STUDIO_PATH}>
+              <Link className="button secondary" href={STUDIO_DIRECTORY_PATH}>
                 First page
               </Link>
             )}

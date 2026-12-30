@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { WORKSPACE_RESUME_FRAGMENT } from "@/auth/workspace-resume";
 import { boundedRequestBody } from "@/server/http/bounded-body";
 import { workspaceProof } from "./workspace-session";
 import type { WorkspaceHandoff } from "./workspace-handoff-config";
@@ -92,8 +93,15 @@ export async function workspaceFlowForm(request: Request) {
 const initialFormScript = `
 const form = document.querySelector("form");
 const fragment = document.querySelector("#fragment");
+const loginContext = document.querySelector("#login-context");
 if (fragment) {
-  fragment.value = location.hash.slice(1);
+  const value = location.hash.slice(1);
+  const marker = ${JSON.stringify(WORKSPACE_RESUME_FRAGMENT)};
+  if (loginContext && value.startsWith(marker)) {
+    loginContext.value = value.slice(marker.length);
+  } else {
+    fragment.value = value;
+  }
   history.replaceState(null, "", location.pathname + location.search);
 }
 `;
@@ -101,40 +109,54 @@ if (fragment) {
 const completeScript = (label: string) => `
 const workspaceLabel = ${JSON.stringify(label)};
 const status = document.querySelector("#flow-status");
-const button = form.querySelector("button");
+const button = document.querySelector("#flow-retry");
+const restart = document.querySelector("#flow-restart");
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (button.disabled) return;
   button.disabled = true;
+  button.hidden = true;
+  restart.hidden = true;
   status.textContent = "";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  const recover = (message) => {
+    status.textContent = message;
+    button.hidden = false;
+    restart.hidden = false;
+  };
   try {
     const redeemed = await fetch(location.pathname, {
       method: "POST",
       credentials: "same-origin",
       headers: { accept: "application/json" },
       body: new URLSearchParams(new FormData(form)),
+      signal: controller.signal,
     });
-    if (!redeemed.ok) {
-      status.textContent = redeemed.status === 400
-        ? "This sign-in link expired. Open " + workspaceLabel + " again."
-        : workspaceLabel + " is temporarily unavailable. Try again.";
+    if (redeemed.status === 400) {
+      status.textContent = "This sign-in link has expired. Open " + workspaceLabel + " again.";
+      restart.hidden = false;
       return;
     }
+    if (!redeemed.ok) throw Error("Sign-in could not be completed");
     const result = await redeemed.json();
     const response = await fetch("/api/auth/session", {
       credentials: "same-origin",
       cache: "no-store",
+      signal: controller.signal,
     });
     const session = await response.json();
     if (session.status !== "signed-in" || session.loginContext !== result.loginContext) {
-      status.textContent = "Your browser could not confirm this sign-in. Try again.";
+      recover("Your browser could not confirm this sign-in. Try again.");
       return;
     }
     const next = new URL(result.next, location.origin);
     if (next.origin !== location.origin) throw Error("Unexpected destination");
     location.replace(next.href);
   } catch {
-    status.textContent = workspaceLabel + " is temporarily unavailable. Try again.";
+    recover(workspaceLabel + " is temporarily unavailable. Try again.");
   } finally {
+    clearTimeout(timeout);
     button.disabled = false;
   }
 });
@@ -143,6 +165,7 @@ form.addEventListener("submit", async (event) => {
 export function workspaceFlowDocument(
   pilot: WorkspaceHandoff,
   stage: "start" | "authorize" | "complete" | "retry" | "unavailable",
+  resume = false,
 ) {
   const complete = stage === "complete";
   const form = stage === "start" || stage === "authorize" || complete;
@@ -151,22 +174,26 @@ export function workspaceFlowDocument(
       ? `Open ${pilot.label} again`
       : stage === "unavailable"
         ? `${pilot.label} is temporarily unavailable`
-        : `Opening ${pilot.label}`;
+        : pilot.label;
   const script =
     initialFormScript +
     (complete ? completeScript(pilot.label) : "") +
     "form.requestSubmit();";
   const hash = createHash("sha256").update(script).digest("base64");
+  const submit = complete
+    ? '<button id="flow-retry" type="submit" hidden>Try again</button>'
+    : `<noscript><button type="submit">Continue to ${pilot.destinationLabel}</button></noscript>`;
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title><main><h1>${title}</h1>
+<title>${title}</title><main>${form ? "" : `<h1>${title}</h1>`}
 ${
   form
     ? `<form method="post">
 ${stage !== "authorize" ? '<input id="fragment" type="hidden" name="fragment">' : ""}
-<button type="submit">Continue to ${pilot.destinationLabel}</button></form>
-${complete ? `<p id="flow-status" role="status"></p><noscript>Turn on JavaScript, then open ${pilot.label} again.</noscript><p><a href="${pilot.landingPath}">Open ${pilot.label} again</a></p>` : ""}
+${resume && stage === "start" ? '<input id="login-context" type="hidden" name="loginContext">' : ""}
+${submit}</form>
+${complete ? `<p id="flow-status" role="status"></p><p id="flow-restart" hidden><a href="${pilot.landingPath}">Open ${pilot.label} again</a></p><noscript><p>Turn on JavaScript, then <a href="${pilot.landingPath}">open ${pilot.label} again</a>.</p></noscript>` : ""}
 <script>${script}</script>`
     : `<p>${stage === "retry" ? "This sign-in link expired or the browser started a newer sign-in." : "Try again in a moment."}</p>
 <a href="${pilot.origin}${pilot.landingPath}">Go to ${pilot.destinationLabel}</a>`

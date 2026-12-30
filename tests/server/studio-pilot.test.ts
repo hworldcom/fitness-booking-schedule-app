@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { NextRequest } from "next/server";
+import { workspaceResumeHref } from "@/auth/workspace-resume";
 import {
+  STUDIO_DIRECTORY_PATH,
   studioPilotConfiguration,
   studioSessionCookie,
 } from "@/server/studio-pilot-config";
-import { studioReturnTo } from "@/server/studio-pilot-paths";
+import {
+  automaticStudioWorkspaceHref,
+  studioReturnTo,
+  studioStartUrl,
+} from "@/server/studio-pilot-paths";
 import { studioPilotResponse } from "@/server/studio-pilot";
 import { workspaceHandoffHandlers } from "@/server/auth/workspace-handoff";
+import { workspaceHandoff } from "@/server/auth/workspace-handoff-config";
+import { workspaceFlowDocument } from "@/server/auth/workspace-flow";
 
 const uat = {
   MOVX_STUDIO_PILOT_ORIGIN: "https://studio-uat.movx.club",
@@ -17,6 +25,90 @@ const uat = {
   MOVX_HOSTED_ENVIRONMENT: "dev",
   VERCEL: "1",
 };
+
+function usePilotEnvironment(t: TestContext) {
+  const previous = Object.fromEntries(
+    Object.keys(uat).map((key) => [key, process.env[key]]),
+  );
+  Object.assign(process.env, uat);
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+}
+
+test("the Studio link carries a login hint only on a cross-host start", () => {
+  const pilot = studioPilotConfiguration(uat);
+  assert.ok(pilot);
+  const target = "/studio?after=cursor#workspaces";
+  const hint = "e".repeat(64);
+  const start = new URL(
+    workspaceResumeHref(studioStartUrl(pilot, target).href, hint),
+  );
+  assert.equal(start.searchParams.get("returnTo"), target);
+  assert.equal(start.searchParams.get("resume"), "1");
+  assert.equal(start.hash, `#movx-login=${hint}`);
+  assert.equal(workspaceResumeHref("/studio", hint), "/studio");
+});
+
+test("Studio's automatic pages stay quiet and retain error recovery", async (t) => {
+  usePilotEnvironment(t);
+  const pilot = workspaceHandoff("studio");
+  assert.ok(pilot);
+  for (const stage of ["start", "authorize", "complete"] as const) {
+    const response = workspaceFlowDocument(pilot, stage, true);
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(html, /<title>Studio<\/title>/);
+    assert.doesNotMatch(html, /<h1>|Opening Studio/);
+    assert.match(html, /form\.requestSubmit\(\)/);
+    const withScript = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, "");
+    assert.doesNotMatch(withScript, />Continue to Studio</);
+    if (stage === "complete") {
+      assert.match(withScript, /id="flow-retry" type="submit" hidden/);
+      assert.match(withScript, /id="flow-restart" hidden/);
+      assert.match(withScript, /role="status"/);
+    } else {
+      assert.match(html, /<noscript><button type="submit">Continue to Studio/);
+    }
+    assert.equal(html.includes('name="loginContext"'), stage === "start");
+  }
+  const error = workspaceFlowDocument(pilot, "unavailable");
+  assert.equal(error.status, 503);
+  assert.match(
+    await error.text(),
+    /<h1>Studio is temporarily unavailable<\/h1>/,
+  );
+});
+
+test("a Personal cookie and a Studio resume hint still require the Studio exchange", async (t) => {
+  usePilotEnvironment(t);
+  const pilot = studioPilotConfiguration(uat);
+  assert.ok(pilot);
+  const start = studioStartUrl(pilot, "/studio");
+  start.searchParams.set("resume", "1");
+  const response = await workspaceHandoffHandlers("studio").start(
+    new NextRequest(start, {
+      method: "POST",
+      headers: {
+        host: pilot.studioHost,
+        origin: pilot.studio,
+        cookie: "__Host-movx-personal-session=" + "a".repeat(43),
+      },
+      body: new URLSearchParams({ loginContext: "e".repeat(64) }),
+    }),
+  );
+  assert.equal(response.status, 303);
+  const location = new URL(response.headers.get("location") ?? "");
+  assert.equal(location.origin, pilot.canonical);
+  assert.equal(location.pathname, "/studio/authorize");
+  assert.match(
+    response.headers.get("set-cookie") ?? "",
+    /^__Host-movx-studio-flow=/,
+  );
+});
 
 test("Studio activates on the UAT pair and a non-colliding loopback pair", () => {
   const pilot = studioPilotConfiguration(uat);
@@ -61,6 +153,10 @@ test("Studio retains directory and exact instructor destinations", () => {
     studioReturnTo("/studio?after=cursor", pilot),
     "/studio?after=cursor",
   );
+  assert.equal(
+    studioReturnTo(STUDIO_DIRECTORY_PATH, pilot),
+    STUDIO_DIRECTORY_PATH,
+  );
   for (const path of [
     "/coach",
     "/gym-workspace",
@@ -71,6 +167,84 @@ test("Studio retains directory and exact instructor destinations", () => {
     "/studio/%5c%5celsewhere.example",
   ])
     assert.equal(studioReturnTo(path, pilot), "/studio");
+});
+
+test("the first Studio visit opens its sole verified workspace on the correct host", () => {
+  const pilot = studioPilotConfiguration(uat);
+  assert.ok(pilot);
+  const id = "12345678-9abc-4def-8123-456789abcdef";
+  const coach = { kind: "coach", role: "owner", id, name: "Coach" } as const;
+  const gym = { kind: "gym", role: "owner", id, name: "Gym" } as const;
+  const instructor = { ...gym, role: "instructor" } as const;
+
+  assert.equal(
+    automaticStudioWorkspaceHref(
+      { workspaces: [coach], nextAfter: null },
+      {},
+      pilot,
+    ),
+    pilot.canonical + "/coach",
+  );
+  assert.equal(
+    automaticStudioWorkspaceHref(
+      { workspaces: [gym], nextAfter: null },
+      {},
+      pilot,
+    ),
+    pilot.canonical + `/gym-workspace?view=activities&gymId=${id}`,
+  );
+  const instructorHref = automaticStudioWorkspaceHref(
+    { workspaces: [instructor], nextAfter: null },
+    {},
+    pilot,
+  );
+  assert.ok(instructorHref);
+  assert.equal(
+    new URL(instructorHref, pilot.studio).href,
+    pilot.studio + `/gym-workspace/${id}/assigned-classes`,
+  );
+});
+
+test("Studio retains the directory for choices, pagination, and explicit browsing", () => {
+  const pilot = studioPilotConfiguration(uat);
+  assert.ok(pilot);
+  const id = "12345678-9abc-4def-8123-456789abcdef";
+  const coach = { kind: "coach", role: "owner", id, name: "Coach" } as const;
+  const gym = {
+    kind: "gym",
+    role: "owner",
+    id: "23456789-9abc-4def-8123-456789abcdef",
+    name: "Gym",
+  } as const;
+  const singlePage = { workspaces: [coach], nextAfter: null };
+  assert.equal(
+    automaticStudioWorkspaceHref(singlePage, { view: "workspaces" }, pilot),
+    null,
+  );
+  assert.equal(
+    automaticStudioWorkspaceHref(singlePage, { after: id }, pilot),
+    null,
+  );
+  assert.equal(
+    automaticStudioWorkspaceHref({ ...singlePage, nextAfter: id }, {}, pilot),
+    null,
+  );
+  assert.equal(
+    automaticStudioWorkspaceHref(
+      { workspaces: [], nextAfter: null },
+      {},
+      pilot,
+    ),
+    null,
+  );
+  assert.equal(
+    automaticStudioWorkspaceHref(
+      { workspaces: [coach, gym], nextAfter: null },
+      {},
+      pilot,
+    ),
+    null,
+  );
 });
 
 test("Studio validates the host and origin before granting the narrow route scope", async () => {

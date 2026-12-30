@@ -1,9 +1,11 @@
 import { discoveryPilotConfiguration } from "./discovery-pilot-config";
 import { personalPilotConfiguration } from "./personal-pilot-config";
 
+export { STUDIO_START_PATH } from "../auth/workspace-resume";
+
 export const UAT_STUDIO_HOST = "studio-uat.movx.club";
 export const STUDIO_PATH = "/studio";
-export const STUDIO_START_PATH = "/auth/studio/start";
+export const STUDIO_DIRECTORY_PATH = `${STUDIO_PATH}?view=workspaces`;
 export const STUDIO_AUTHORIZE_PATH = "/studio/authorize";
 export const STUDIO_COMPLETE_PATH = "/auth/studio/complete";
 
